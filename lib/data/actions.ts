@@ -2,6 +2,8 @@
 
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
+import { exceedsCapacity, isEmptyTouch, touchedBy, type CapacityData, type CapacityTouch } from "@/lib/capacity";
+import { DEFAULT_SETTINGS } from "@/lib/constants";
 import { db } from "@/lib/db";
 import {
   blockedPeriods,
@@ -138,6 +140,36 @@ async function mergeStudents(tx: Tx, userId: string, edited: Student[], bases: S
   });
 }
 
+/**
+ * What the capacity check needs, as saved right now inside the transaction: every
+ * student (fixed seats), the bookings of the touched dates and of the students
+ * who got a makeup (their credits), the blocked periods, the grid and the capacity.
+ */
+async function loadCapacityData(tx: Tx, userId: string, touch: CapacityTouch): Promise<CapacityData> {
+  const dates = [...new Set(touch.sessions.map((s) => s.date))];
+  const bookingRows = [];
+  for (const part of chunks(dates))
+    bookingRows.push(...(await tx.select().from(bookings).where(and(eq(bookings.userId, userId), inArray(bookings.date, part)))));
+  for (const part of chunks(touch.makeupStudentIds))
+    bookingRows.push(
+      ...(await tx.select().from(bookings).where(and(eq(bookings.userId, userId), inArray(bookings.studentId, part)))),
+    );
+  const [studentRows, periodRows, slotRows, [settingsRow]] = [
+    await tx.select().from(students).where(eq(students.userId, userId)),
+    await tx.select().from(blockedPeriods).where(eq(blockedPeriods.userId, userId)),
+    await tx.select().from(slots).where(eq(slots.userId, userId)),
+    await tx.select().from(studioSettings).where(eq(studioSettings.userId, userId)),
+  ];
+  const unique = new Map(bookingRows.map((row) => [row.id, bookingFromRow(row)]));
+  return {
+    students: studentRows.map(studentFromRow),
+    bookings: [...unique.values()],
+    blockedPeriods: periodRows.map(blockedFromRow),
+    slots: slotRows.map(slotFromRow),
+    capacity: settingsRow ? settingsFromRow(settingsRow).capacity : DEFAULT_SETTINGS.capacity,
+  };
+}
+
 /** Applies one batch of changes from the app, all or nothing. */
 export async function saveChanges(owner: unknown, input: unknown): Promise<SaveResult> {
   const userId = await requireUserId(owner);
@@ -149,6 +181,10 @@ export async function saveChanges(owner: unknown, input: unknown): Promise<SaveR
     const account = await lockAccount(tx, userId);
     const editedStudents = await mergeStudents(tx, userId, changes.upsert.students, before.students);
     const upsert = await mergeOthers(tx, userId, changes);
+    // Vacancies and credits are checked on screen, but two devices can both see the
+    // last free seat: compare what is saved before and after this batch.
+    const touch = touchedBy(upsert.bookings, editedStudents);
+    const capacityBefore = isEmptyTouch(touch) ? null : await loadCapacityData(tx, userId, touch);
     if (changes.settings && before.settings) {
       if (!account) throw new ConflictError();
       const grid = await tx.select().from(slots).where(eq(slots.userId, userId));
@@ -241,6 +277,9 @@ export async function saveChanges(owner: unknown, input: unknown): Promise<SaveR
       if (breaksPlans(remove.plans, savedStudents, planRows.map(planFromRow), changes.upsert.students, before.students))
         throw new ConflictError();
     }
+
+    if (capacityBefore && exceedsCapacity(capacityBefore, await loadCapacityData(tx, userId, touch), touch))
+      throw new ConflictError();
   };
 
   try {
