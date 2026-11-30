@@ -21,12 +21,16 @@ const PASSWORD = "senha-de-teste-123";
 let auth: typeof import("@/lib/auth").auth;
 let ACCOUNT_HEADER: string;
 
+// Importar o Better Auth inteiro leva alguns segundos e passava dos 10 s padrão com a
+// máquina ocupada (a suíte toda em paralelo): o passo de preparo tem o seu próprio limite.
+const IMPORT_TIMEOUT_MS = 60_000;
+
 beforeAll(async () => {
   vi.stubEnv("BETTER_AUTH_SECRET", "segredo-so-dos-testes-0123456789-abcdefghij");
   vi.stubEnv("BETTER_AUTH_URL", ORIGIN);
   ({ auth } = await import("@/lib/auth"));
   ({ ACCOUNT_HEADER } = await import("@/lib/auth-form"));
-});
+}, IMPORT_TIMEOUT_MS);
 
 beforeEach(() => {
   for (const model of ["user", "session", "account", "verification", "rateLimit"]) store[model] = [];
