@@ -71,3 +71,30 @@ test("ficha apagada num aparelho não volta pelo outro", async ({ page, browser,
   await expect(page.getByText(NAME)).toHaveCount(0);
   await context.close();
 });
+
+test("dois aparelhos não ocupam a mesma última vaga do horário fixo", async ({ page, browser, baseURL }) => {
+  // Um aluno por horário: a primeira vaga do primeiro horário é a última.
+  await page.goto("/app/horarios");
+  await page.getByLabel("Alunos por horário").fill("1");
+  await page.getByRole("button", { name: "Salvar configurações" }).click();
+  await saved(page);
+  await createSlots(page);
+
+  // O segundo aparelho abre a ficha nova enquanto a vaga ainda está livre.
+  const context = await browser.newContext({ baseURL, storageState: await page.context().storageState() });
+  const other = await context.newPage();
+  await other.goto("/app/alunos");
+  await other.getByRole("button", { name: "Novo aluno" }).click();
+  await other.getByLabel("Nome", { exact: true }).fill("Segundo da vaga");
+  await other.getByRole("group", { name: "Horários fixos" }).getByRole("checkbox").first().check();
+
+  await createStudent(page, "Primeiro da vaga");
+
+  await other.getByRole("button", { name: "Salvar aluno" }).click();
+  await expect(other.getByRole("alert").filter({ hasText: "mudou em outro aparelho" })).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByText("Primeiro da vaga")).toBeVisible();
+  await expect(page.getByText("Segundo da vaga")).toHaveCount(0);
+  await context.close();
+});
