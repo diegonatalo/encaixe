@@ -38,6 +38,14 @@ describe("diffStudio", () => {
     expect(countChanges(diffStudio(base, next))).toBe(0);
   });
 
+  it("manda como o registro removido era, para o servidor não apagar o que outro aparelho editou", () => {
+    const changes = diffStudio(base, { ...base, slots: [base.slots[0]], students: [], payments: [] });
+    expect(changes.before.slots).toEqual([base.slots[1]]);
+    expect(changes.before.students).toEqual(base.students);
+    expect(changes.before.payments).toEqual(base.payments);
+    expect(parseChanges(changes)).not.toBeNull();
+  });
+
   it("pagamentos são identificados pelo aluno e pelo mês", () => {
     const changes = diffStudio(base, { ...base, payments: [] });
     expect(changes.remove.payments).toEqual([{ studentId: "a", month: "2026-11" }]);

@@ -38,7 +38,10 @@ export type PaymentKey = { studentId: string; month: MonthKey };
 /** Rows to write and to delete, per table. Lists keep the shape of `StudioState`. */
 export type StudioChanges = {
   settings?: StudioSettings;
-  /** How each edited row was before the edit: the server saves only what changed since. */
+  /**
+   * How each edited or removed row was before: the server saves only what changed
+   * since, and deletes a row only if no other device edited it meanwhile.
+   */
   before: StudioChanges["upsert"] & { settings?: StudioSettings };
   upsert: {
     plans: Plan[];
@@ -96,6 +99,7 @@ export const diffStudio = (prev: StudioState, next: StudioState): StudioChanges 
     }
     for (const [key, item] of before) {
       if (seen.has(key)) continue;
+      (changes.before[list] as unknown[]).push(item);
       if (list === "payments") {
         const { studentId, month } = item as MonthlyPayment;
         changes.remove.payments.push({ studentId, month });
@@ -142,7 +146,8 @@ export const parseChanges = (input: unknown): StudioChanges | null => {
   if (before.settings !== undefined && !isSettings(before.settings)) return null;
   for (const list of LIST_KEYS) {
     const old = before[list];
-    if (!Array.isArray(old) || old.length > (upsert[list] as unknown[]).length) return null;
+    const rows = (upsert[list] as unknown[]).length + (remove[list] as unknown[]).length;
+    if (!Array.isArray(old) || old.length > rows) return null;
     if (!old.every(UPSERT_GUARDS[list])) return null;
   }
   return input as unknown as StudioChanges;
