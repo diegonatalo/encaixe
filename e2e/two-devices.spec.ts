@@ -98,3 +98,20 @@ test("dois aparelhos não ocupam a mesma última vaga do horário fixo", async (
   await expect(page.getByText("Segundo da vaga")).toHaveCount(0);
   await context.close();
 });
+
+test("excluir a ficha que o outro aparelho acabou de editar avisa em vez de apagar", async ({ page, browser, baseURL }) => {
+  const { context, other } = await secondDevice(page, browser, baseURL!);
+  await page.getByLabel("Objetivos").fill("Anotado no primeiro aparelho");
+  await save(page);
+  await saved(page);
+
+  // O segundo aparelho ainda vê a ficha antiga e a exclui.
+  await other.getByRole("button", { name: "Excluir aluno" }).click();
+  await other.getByRole("button", { name: "Confirmar exclusão" }).click();
+  await expect(other.getByRole("alert").filter({ hasText: "mudou em outro aparelho" })).toBeVisible();
+
+  await page.reload();
+  await openRecord(page);
+  await expect(page.getByLabel("Objetivos")).toHaveValue("Anotado no primeiro aparelho");
+  await context.close();
+});

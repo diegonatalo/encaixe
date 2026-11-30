@@ -16,6 +16,7 @@ import {
 } from "@/lib/db/schema";
 import { getCurrentUser } from "@/lib/session";
 import { mergeStudent } from "@/lib/student-merge";
+import { same } from "@/lib/three-way";
 import { parseChanges, paymentKey, type StudioChanges } from "@/lib/studio-changes";
 import { breaksPlans, mergeBookings, mergePayment, mergeRows, mergeSettings } from "@/lib/studio-merge";
 import type { SaveResult } from "@/lib/studio-store";
@@ -170,6 +171,50 @@ async function loadCapacityData(tx: Tx, userId: string, touch: CapacityTouch): P
   };
 }
 
+/**
+ * Deleting what another device edited since this screen loaded it would lose that
+ * edit without a word: the batch sends each removed row as it saw it, and the
+ * delete only goes ahead if the saved row is still the same (or already gone).
+ */
+async function removalsAreStale(tx: Tx, userId: string, { remove, before }: StudioChanges): Promise<boolean> {
+  const stale = async <T extends { id: string }>(
+    table: typeof plans | typeof slots | typeof students | typeof bookings | typeof blockedPeriods,
+    ids: string[],
+    bases: T[],
+    fromRow: (row: never) => T,
+  ) => {
+    const baseById = new Map(bases.map((row) => [row.id, row]));
+    const checked = ids.filter((id) => baseById.has(id));
+    for (const part of chunks(checked)) {
+      const rows = await tx
+        .select()
+        .from(table)
+        .where(and(eq(table.userId, userId), inArray(table.id, part)))
+        .for("update");
+      if (rows.some((row) => !same(baseById.get(row.id), fromRow(row as never)))) return true;
+    }
+    return false;
+  };
+  if (await stale(plans, remove.plans, before.plans, planFromRow)) return true;
+  if (await stale(slots, remove.slots, before.slots, slotFromRow)) return true;
+  if (await stale(students, remove.students, before.students, studentFromRow)) return true;
+  if (await stale(bookings, remove.bookings, before.bookings, bookingFromRow)) return true;
+  if (await stale(blockedPeriods, remove.blockedPeriods, before.blockedPeriods, blockedFromRow)) return true;
+
+  const paymentBases = new Map(before.payments.map((p) => [paymentKey(p), p]));
+  for (const key of remove.payments) {
+    const base = paymentBases.get(paymentKey(key));
+    if (!base) continue;
+    const [row] = await tx
+      .select()
+      .from(payments)
+      .where(and(eq(payments.userId, userId), eq(payments.studentId, key.studentId), eq(payments.month, key.month)))
+      .for("update");
+    if (row && !same(base, paymentFromRow(row))) return true;
+  }
+  return false;
+}
+
 /** Applies one batch of changes from the app, all or nothing. */
 export async function saveChanges(owner: unknown, input: unknown): Promise<SaveResult> {
   const userId = await requireUserId(owner);
@@ -179,6 +224,7 @@ export async function saveChanges(owner: unknown, input: unknown): Promise<SaveR
 
   const write = async (tx: Tx) => {
     const account = await lockAccount(tx, userId);
+    if (await removalsAreStale(tx, userId, changes)) throw new ConflictError();
     const editedStudents = await mergeStudents(tx, userId, changes.upsert.students, before.students);
     const upsert = await mergeOthers(tx, userId, changes);
     // Vacancies and credits are checked on screen, but two devices can both see the
