@@ -7,7 +7,9 @@ vi.mock("@/lib/db", () => ({ db: { transaction } }));
 vi.mock("@/lib/session", () => ({ getCurrentUser: async () => ({ id: "u1" }) }));
 
 import { saveChanges } from "./actions";
-import { studentToRow } from "./rows";
+import { DEFAULT_SETTINGS } from "@/lib/constants";
+import { slots, studioSettings } from "@/lib/db/schema";
+import { settingsToRow, slotToRow, studentToRow } from "./rows";
 
 const base = { ...createEmptyStudent("a", "2026-01-01"), name: "Ana" };
 
@@ -49,5 +51,47 @@ describe("saveChanges", () => {
 
     expect(await saveChanges("u1", changes)).toBe("conflict");
     expect(insert).not.toHaveBeenCalled();
+  });
+
+  /** A transaction whose slots table holds `saved`, plus what the batch inserted. */
+  const gridTx = (saved: Parameters<typeof slotToRow>[1][]) => {
+    const settings = settingsToRow("u1", DEFAULT_SETTINGS);
+    const grid = saved.map((slot) => slotToRow("u1", slot));
+    const rowsOf = (table: unknown) => (table === studioSettings ? [settings] : table === slots ? [...grid] : []);
+    const select = () => ({
+      from: (table: unknown) => ({
+        where: () => {
+          const rows = rowsOf(table);
+          return { then: (resolve: (r: unknown) => unknown) => resolve(rows), for: async () => rows };
+        },
+      }),
+    });
+    const insert = vi.fn((table: unknown) => ({
+      values: (rows: ReturnType<typeof slotToRow>[]) => ({
+        onConflictDoUpdate: async () => {
+          if (table === slots) grid.push(...rows);
+        },
+      }),
+    }));
+    transaction.mockImplementation(async (run: (tx: unknown) => unknown) => run({ select, insert }));
+  };
+
+  it("devolve conflito quando outro aparelho criou um horário que se sobrepõe", async () => {
+    gridTx([{ id: "s1", weekday: 1, startTime: "08:00" }]);
+    const changes = emptyChanges();
+    changes.upsert.slots.push({ id: "s2", weekday: 1, startTime: "08:30" });
+
+    expect(await saveChanges("u1", changes)).toBe("conflict");
+  });
+
+  it("horários sobrepostos salvos antes da regra não impedem de criar outro que não conflita", async () => {
+    gridTx([
+      { id: "s1", weekday: 1, startTime: "08:00" },
+      { id: "s2", weekday: 1, startTime: "08:30" },
+    ]);
+    const changes = emptyChanges();
+    changes.upsert.slots.push({ id: "s3", weekday: 2, startTime: "08:00" });
+
+    expect(await saveChanges("u1", changes)).toBe("saved");
   });
 });

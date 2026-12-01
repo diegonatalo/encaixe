@@ -13,6 +13,7 @@ import {
   validateGuestName,
   type Session,
 } from "@/lib/schedule";
+import { LIMITS } from "@/lib/limits";
 import type { Booking, Student } from "@/types/pilates";
 import { useBusiness } from "@/hooks/use-studio";
 
@@ -153,6 +154,7 @@ export const AddToSession = ({
           <input
             className={INPUT_CLASS}
             value={guestName}
+            maxLength={LIMITS.shortText}
             onChange={(e) => setGuestName(e.target.value)}
             autoComplete="off"
           />

@@ -13,11 +13,13 @@ import {
 import { businessOf } from "@/lib/business";
 import { toDateKey } from "@/lib/dates";
 import { newId } from "@/lib/ids";
+import { LIMITS } from "@/lib/limits";
 import { formatCurrency } from "@/lib/payments";
 import { findPlan, formatWeeklyClasses, slotsOverPlan } from "@/lib/plans";
 import { formatSlot } from "@/lib/slots";
 import {
   studentsInSlot,
+  validateNote,
   validateStudent,
   whatsappLink,
 } from "@/lib/students";
@@ -64,6 +66,14 @@ export const StudentForm = ({
   const [error, setError] = useState<string | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [noteText, setNoteText] = useState("");
+  /** A ficha como estava salva; a nova não tem. */
+  const saved = isNew ? undefined : initial;
+  /**
+   * Fichas antigas podem ter textos acima do limite de hoje: o campo não corta o
+   * que já existe, só não deixa crescer.
+   */
+  const lengthLimit = (limit: number, pick: (s: Student) => string) =>
+    Math.max(limit, saved ? pick(saved).length : 0);
   const business = businessOf(settings);
   const { client, record } = business;
 
@@ -101,6 +111,12 @@ export const StudentForm = ({
   const addNote = () => {
     const text = noteText.trim();
     if (!text) return;
+    const problem = validateNote(text, draft.evolution.length);
+    if (problem) {
+      setError(problem);
+      return;
+    }
+    setError(null);
     setField("evolution", [
       ...draft.evolution,
       { id: newId(), date: toDateKey(new Date()), text },
@@ -117,7 +133,7 @@ export const StudentForm = ({
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
     const candidate = { ...draft, name: draft.name.trim() };
-    const problem = validateStudent(candidate, plans);
+    const problem = validateStudent(candidate, plans, saved);
     if (problem) {
       setError(problem);
       return;
@@ -145,6 +161,7 @@ export const StudentForm = ({
           <input
             className={INPUT_CLASS}
             value={draft.name}
+            maxLength={lengthLimit(LIMITS.shortText, (s) => s.name)}
             onChange={(e) => setField("name", e.target.value)}
             autoComplete="off"
           />
@@ -154,6 +171,7 @@ export const StudentForm = ({
             type="tel"
             className={INPUT_CLASS}
             value={draft.phone}
+            maxLength={lengthLimit(LIMITS.phone, (s) => s.phone)}
             onChange={(e) => setField("phone", e.target.value)}
           />
         </Field>
@@ -199,6 +217,7 @@ export const StudentForm = ({
             <input
               className={INPUT_CLASS}
               value={draft.health.emergencyContact}
+              maxLength={lengthLimit(LIMITS.shortText, (s) => s.health.emergencyContact)}
               onChange={(e) => setHealth("emergencyContact", e.target.value)}
             />
           </Field>
@@ -254,6 +273,7 @@ export const StudentForm = ({
                 <textarea
                   className={TEXTAREA}
                   value={draft.health[key]}
+                  maxLength={lengthLimit(LIMITS.longText, (s) => s.health[key])}
                   onChange={(e) => setHealth(key, e.target.value)}
                 />
               </Field>
@@ -279,6 +299,7 @@ export const StudentForm = ({
           <textarea
             className={TEXTAREA}
             value={draft.attention}
+            maxLength={lengthLimit(LIMITS.longText, (s) => s.attention)}
             onChange={(e) => setField("attention", e.target.value)}
           />
         </Field>
@@ -287,6 +308,7 @@ export const StudentForm = ({
             <textarea
               className={TEXTAREA}
               value={draft.goals}
+              maxLength={lengthLimit(LIMITS.longText, (s) => s.goals)}
               onChange={(e) => setField("goals", e.target.value)}
             />
           </Field>
@@ -407,6 +429,7 @@ export const StudentForm = ({
           <textarea
             className={TEXTAREA}
             value={noteText}
+            maxLength={LIMITS.noteText}
             onChange={(e) => setNoteText(e.target.value)}
           />
         </Field>

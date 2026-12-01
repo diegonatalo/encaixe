@@ -79,7 +79,7 @@ export const useStudio = () => {
 
   /** Devolve a mensagem de erro, ou `null` quando salvou. */
   const saveSettings = (next: StudioSettings) => {
-    const error = validateSettings(next, current().slots);
+    const error = validateSettings(next, current().slots, current().settings);
     if (error) return error;
     update((s) => ({ ...s, settings: next }));
     return null;

@@ -6,9 +6,11 @@ import {
   slotHasVacancy,
   sortStudents,
   studentsInSlot,
+  validateNote,
   validateStudent,
   whatsappLink,
 } from "@/lib/students";
+import { LIMITS } from "@/lib/limits";
 import type { Student } from "@/types/pilates";
 
 const student = (id: string, overrides: Partial<Student> = {}): Student => ({
@@ -30,8 +32,39 @@ describe("createEmptyStudent", () => {
   });
 });
 
+describe("validateNote", () => {
+  it("aceita nota até o limite e recusa a maior ou a que passa do número de notas", () => {
+    expect(validateNote("x".repeat(LIMITS.noteText), 0)).toBeNull();
+    expect(validateNote("x".repeat(LIMITS.noteText + 1), 0)).toMatch(/caracteres/);
+    expect(validateNote("ok", LIMITS.evolutionNotes - 1)).toBeNull();
+    expect(validateNote("ok", LIMITS.evolutionNotes)).toMatch(/limite de 300 notas/);
+  });
+});
+
 describe("validateStudent", () => {
   const plans = [{ id: "p1", name: "2x", weeklyClasses: 2, amount: 280 }];
+
+  it("ficha salva antes dos limites de hoje: aceita editar e encurtar, recusa crescer", () => {
+    const saved = student("a", { goals: "x".repeat(3000) });
+    expect(validateStudent({ ...saved, phone: "11 99999-0000" }, plans, saved)).toBeNull();
+    expect(validateStudent({ ...saved, goals: "x".repeat(2500) }, plans, saved)).toBeNull();
+    expect(validateStudent({ ...saved, goals: "x".repeat(3001) }, plans, saved)).toMatch(/caracteres/);
+    expect(validateStudent({ ...saved, attention: "x".repeat(LIMITS.longText + 1) }, plans, saved)).toMatch(
+      /caracteres/,
+    );
+  });
+
+  it("recusa com mensagem clara a ficha acima dos limites de tamanho", () => {
+    const long = "x".repeat(LIMITS.longText + 1);
+    expect(validateStudent(student("a", { goals: long }), plans)).toMatch(/2\.000 caracteres/);
+    expect(validateStudent(student("a", { name: "x".repeat(LIMITS.shortText + 1) }), plans)).toMatch(/nome/);
+    const notes = Array.from({ length: LIMITS.evolutionNotes + 1 }, (_, i) => ({
+      id: `n${i}`,
+      date: "2026-01-01",
+      text: "ok",
+    }));
+    expect(validateStudent(student("a", { evolution: notes }), plans)).toMatch(/notas de evolução/);
+  });
 
   it("exige nome", () => {
     expect(validateStudent(student("a", { name: "  " }), plans)).toMatch(/nome/);
