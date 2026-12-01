@@ -1,6 +1,6 @@
 import { createContext, useContext, useSyncExternalStore } from "react";
 import { businessOf, countOf, pickBusiness } from "@/lib/business";
-import { toDateKey } from "@/lib/dates";
+import { todayKey } from "@/lib/dates";
 import { newId } from "@/lib/ids";
 import { removePaymentsOfStudent, setPayment } from "@/lib/payments";
 import {
@@ -133,7 +133,7 @@ export const useStudio = () => {
       ...s,
       slots: s.slots.filter((slot) => slot.id !== slotId),
       students: removeSlotFromStudents(s.students, slotId),
-      bookings: removeUpcomingBookingsOfSlot(s.bookings, slotId, toDateKey(new Date())),
+      bookings: removeUpcomingBookingsOfSlot(s.bookings, slotId, todayKey()),
     }));
 
   const saveStudent = (student: Student) =>

@@ -3,6 +3,7 @@ import {
   addDays,
   formatDateBr,
   formatDayMonth,
+  todayKey,
   isValidDateKey,
   parseDateKey,
   startOfWeek,
@@ -73,5 +74,11 @@ describe("formatação", () => {
   it("formata em dia/mês/ano e dia/mês", () => {
     expect(formatDateBr("2026-11-09")).toBe("09/11/2026");
     expect(formatDayMonth("2026-11-09")).toBe("09/11");
+  });
+});
+
+describe("todayKey", () => {
+  it("usa a data local do aparelho, sem passar por UTC", () => {
+    expect(todayKey(new Date(2026, 0, 31, 23, 30))).toBe("2026-01-31");
   });
 });

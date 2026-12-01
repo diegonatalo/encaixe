@@ -12,7 +12,7 @@ import { cn } from "@/lib/cn";
 import { useStudio } from "@/hooks/use-studio";
 import { useToday } from "@/hooks/use-today";
 import { creditBalance } from "@/lib/credits";
-import { toDateKey } from "@/lib/dates";
+import { todayKey } from "@/lib/dates";
 import { newId } from "@/lib/ids";
 import { monthOf, paymentStatus, summarizeMonth } from "@/lib/payments";
 import { createEmptyStudent } from "@/lib/students";
@@ -49,7 +49,7 @@ export const StudentsScreen = () => {
   };
 
   const startCreating = () =>
-    setCreating(createEmptyStudent(newId(), toDateKey(new Date())));
+    setCreating(createEmptyStudent(newId(), todayKey()));
 
   const statusOf = (student: Student) =>
     month && today
