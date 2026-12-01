@@ -11,7 +11,7 @@ import {
   LINK_BUTTON,
 } from "@/components/form-styles";
 import { businessOf } from "@/lib/business";
-import { toDateKey } from "@/lib/dates";
+import { todayKey } from "@/lib/dates";
 import { newId } from "@/lib/ids";
 import { LIMITS } from "@/lib/limits";
 import { formatCurrency } from "@/lib/payments";
@@ -119,7 +119,7 @@ export const StudentForm = ({
     setError(null);
     setField("evolution", [
       ...draft.evolution,
-      { id: newId(), date: toDateKey(new Date()), text },
+      { id: newId(), date: todayKey(), text },
     ]);
     setNoteText("");
   };

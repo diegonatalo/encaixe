@@ -6,6 +6,13 @@ const pad = (value: number): string => String(value).padStart(2, "0");
 export const toDateKey = (date: Date): DateKey =>
   `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 
+/**
+ * "Hoje" no relógio e no fuso do aparelho, para quem grava uma data (anotação,
+ * aluno novo, horário excluído). A tela usa `useToday`, que segue o modelo e
+ * calcula o mesmo valor.
+ */
+export const todayKey = (now: Date = new Date()): DateKey => toDateKey(now);
+
 /** Data local à meia-noite. */
 export const parseDateKey = (key: DateKey): Date => {
   const [year, month, day] = key.split("-").map(Number);
