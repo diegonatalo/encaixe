@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { LIMITS } from "@/lib/limits";
 import { createEmptyStudent } from "@/lib/students";
+import { emptyChanges, parseChanges } from "@/lib/studio-changes";
 import { isBlocked, isBooking, isPlan, isSettings, isStudent } from "@/lib/studio-validation";
 import type { Booking } from "@/types/pilates";
 
@@ -94,5 +95,88 @@ describe("isStudent", () => {
     expect(isStudent({ ...ok, evolution: [note("x".repeat(LIMITS.noteText + 1))] })).toBe(false);
     const many = Array.from({ length: LIMITS.evolutionNotes + 1 }, (_, i) => ({ ...note("x"), id: `n${i}` }));
     expect(isStudent({ ...ok, evolution: many })).toBe(false);
+  });
+});
+
+describe("parseChanges com registros salvos antes dos limites de hoje", () => {
+  const legacyStudent = {
+    ...createEmptyStudent("a1", "2020-01-01"),
+    name: "Ana",
+    goals: "x".repeat(3000),
+    evolution: Array.from({ length: 400 }, (_, i) => ({ id: `n${i}`, date: "2020-01-01", text: "y".repeat(800) })),
+  };
+  const edit = (list: "students" | "blockedPeriods" | "bookings" | "plans", next: unknown, saved?: unknown) => {
+    const changes = emptyChanges();
+    (changes.upsert[list] as unknown[]).push(next);
+    if (saved) (changes.before[list] as unknown[]).push(saved);
+    return parseChanges(changes);
+  };
+
+  it("ficha antiga acima do limite salva ao editar outro campo", () => {
+    expect(edit("students", { ...legacyStudent, phone: "11 99999-0000" }, legacyStudent)).not.toBeNull();
+  });
+
+  it("encurtar um texto antigo pode, mesmo ainda acima do limite", () => {
+    const shorter = { ...legacyStudent, goals: "x".repeat(2500) };
+    expect(edit("students", shorter, legacyStudent)).not.toBeNull();
+  });
+
+  it("crescer acima do limite não pode", () => {
+    expect(edit("students", { ...legacyStudent, goals: "x".repeat(3001) }, legacyStudent)).toBeNull();
+    const longerNote = {
+      ...legacyStudent,
+      evolution: [{ ...legacyStudent.evolution[0], text: "y".repeat(801) }, ...legacyStudent.evolution.slice(1)],
+    };
+    expect(edit("students", longerNote, legacyStudent)).toBeNull();
+    const moreNotes = {
+      ...legacyStudent,
+      evolution: [...legacyStudent.evolution, { id: "novo", date: "2026-01-01", text: "ok" }],
+    };
+    expect(edit("students", moreNotes, legacyStudent)).toBeNull();
+  });
+
+  it("ficha nova segue os limites de hoje", () => {
+    expect(edit("students", { ...legacyStudent, id: "novo" })).toBeNull();
+    expect(edit("students", { ...legacyStudent, id: "novo" }, legacyStudent)).toBeNull();
+  });
+
+  it("bloqueio antigo invertido aceita mudar o motivo, mas mexer nas datas exige deixá-lo válido", () => {
+    const inverted = { id: "b1", startDate: "2026-12-31", endDate: "2026-12-01", reason: "" };
+    expect(edit("blockedPeriods", { ...inverted, reason: "Férias" }, inverted)).not.toBeNull();
+    expect(edit("blockedPeriods", { ...inverted, endDate: "2026-12-02" }, inverted)).toBeNull();
+    expect(edit("blockedPeriods", { ...inverted, endDate: "2027-01-05" }, inverted)).not.toBeNull();
+  });
+
+  it("presença antiga sem aluno aceita mudar o status, mas não outro registro incoerente", () => {
+    const orphan: Booking = {
+      id: "k1",
+      slotId: "s1",
+      date: "2026-01-05",
+      kind: "regular",
+      status: "scheduled",
+      studentId: null,
+      guestName: null,
+    };
+    expect(edit("bookings", { ...orphan, status: "present" }, orphan)).not.toBeNull();
+    expect(edit("bookings", { ...orphan, kind: "trial" }, orphan)).toBeNull();
+  });
+
+  it("plano antigo fora das regras aceita mudar outro campo", () => {
+    const legacyPlan = { id: "p1", name: "Livre", weeklyClasses: 0, amount: 200 };
+    expect(edit("plans", { ...legacyPlan, amount: 220 }, legacyPlan)).not.toBeNull();
+    expect(edit("plans", { ...legacyPlan, weeklyClasses: 9 }, legacyPlan)).toBeNull();
+  });
+
+  it("configurações antigas fora da faixa aceitam mudar outro campo", () => {
+    const legacy = { businessType: null, sessionMinutes: 50, breakMinutes: 0, capacity: 40 };
+    const save = (next: object) => {
+      const changes = emptyChanges();
+      changes.settings = next as never;
+      changes.before.settings = legacy as never;
+      return parseChanges(changes);
+    };
+    expect(save({ ...legacy, businessType: "pilates" })).not.toBeNull();
+    expect(save({ ...legacy, capacity: 35 })).toBeNull();
+    expect(save({ ...legacy, capacity: 30 })).not.toBeNull();
   });
 });

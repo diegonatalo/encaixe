@@ -2,16 +2,21 @@ import type { MonthlyFee, Plan, Student } from "@/types/pilates";
 
 export type PlanDraft = Pick<Plan, "name" | "weeklyClasses" | "amount">;
 
-/** Confere os campos do plano, sem comparar com os outros planos. */
-export const validatePlanFields = (draft: PlanDraft): string | null => {
-  if (!draft.name.trim()) return "Informe o nome do plano.";
+/**
+ * Confere os campos do plano, sem comparar com os outros planos. Um valor que
+ * já estava salvo assim (`saved`) continua aceito enquanto não muda.
+ */
+export const validatePlanFields = (draft: PlanDraft, saved?: PlanDraft): string | null => {
+  const kept = (key: keyof PlanDraft) => saved !== undefined && saved[key] === draft[key];
+  if (!kept("name") && !draft.name.trim()) return "Informe o nome do plano.";
   if (
-    !Number.isInteger(draft.weeklyClasses) ||
-    draft.weeklyClasses < 1 ||
-    draft.weeklyClasses > 7
+    !kept("weeklyClasses") &&
+    (!Number.isInteger(draft.weeklyClasses) ||
+      draft.weeklyClasses < 1 ||
+      draft.weeklyClasses > 7)
   )
     return "A frequência deve ficar entre 1 e 7 vezes por semana.";
-  if (!Number.isFinite(draft.amount) || draft.amount <= 0)
+  if (!kept("amount") && (!Number.isFinite(draft.amount) || draft.amount <= 0))
     return "Informe um valor de mensalidade maior que zero.";
   return null;
 };
@@ -24,13 +29,15 @@ export const validatePlan = (
 ): string | null => {
   const name = draft.name.trim();
   if (!name) return "Informe o nome do plano.";
-  const duplicated = plans.some(
+  const saved = plans.find((p) => p.id === editingId);
+  // um nome repetido que já estava salvo não impede de mudar o resto
+  const duplicated = saved?.name.trim() !== name && plans.some(
     (p) =>
       p.id !== editingId &&
       p.name.trim().toLocaleLowerCase("pt-BR") === name.toLocaleLowerCase("pt-BR"),
   );
   if (duplicated) return "Já existe um plano com esse nome.";
-  return validatePlanFields(draft);
+  return validatePlanFields(draft, saved);
 };
 
 /** Do plano com menos aulas para o com mais; empate pelo valor. */

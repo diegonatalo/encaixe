@@ -123,6 +123,17 @@ describe("StudentForm: evolução, validação e exclusão", () => {
     expect(saved(onSave).evolution).toHaveLength(LIMITS.evolutionNotes);
   });
 
+  it("ficha antiga com texto acima do limite abre sem cortar e salva ao editar outro campo", async () => {
+    const goals = "x".repeat(LIMITS.longText + 500);
+    const { onSave } = setup({ name: "Ana", goals }, { isNew: false });
+    const field = screen.getByDisplayValue(goals);
+    expect(field).toHaveValue(goals);
+    expect(field).toHaveAttribute("maxLength", String(goals.length));
+    await userEvent.type(screen.getByLabelText("Telefone (com DDD)"), "11999990000");
+    await save();
+    expect(saved(onSave)).toMatchObject({ goals, phone: "11999990000" });
+  });
+
   it("exige o nome e tira espaços antes de salvar", async () => {
     const { onSave } = setup();
     await save();

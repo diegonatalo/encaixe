@@ -20,5 +20,16 @@ export const LIMITS = {
   amount: 1_000_000,
 } as const;
 
+/**
+ * What earlier versions accepted. Rows saved back then may be this large: they
+ * still load and save, as long as the oversized field does not grow (see
+ * `validateStudentFields`). Nothing new goes past `LIMITS`.
+ */
+export const LEGACY_LIMITS = {
+  longText: 4000,
+  noteText: 4000,
+  evolutionNotes: 1000,
+} as const;
+
 /** The body limit of a Server Action (Next's default `serverActions.bodySizeLimit`). */
 export const ACTION_BODY_BYTES = 1024 * 1024;

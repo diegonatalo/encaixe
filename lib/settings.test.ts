@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS } from "@/lib/constants";
-import { findOverlap, formatMinutes, validateSettings } from "@/lib/settings";
+import { findOverlap, formatMinutes, overlappingPairs, validateSettings } from "@/lib/settings";
 import type { ClassSlot, StudioSettings } from "@/types/pilates";
 
 const settings = (overrides: Partial<StudioSettings> = {}): StudioSettings => ({
@@ -40,6 +40,25 @@ describe("validateSettings", () => {
       /Seg 08:00 e Seg 09:00 ficariam sobrepostos/,
     );
     expect(validateSettings(settings({ breakMinutes: 10 }), slots)).toMatch(/sobrepostos/);
+  });
+});
+
+describe("validateSettings com a configuração salva", () => {
+  it("valor salvo fora da faixa e grade antiga sobreposta não impedem de mudar outro campo", () => {
+    const saved = settings({ capacity: 40 });
+    const grid = [slot("a", 1, "08:00"), slot("b", 1, "08:30")];
+    expect(validateSettings({ ...saved, businessType: "pilates" }, grid, saved)).toBeNull();
+    expect(validateSettings({ ...saved, capacity: 35 }, grid, saved)).toMatch(/vagas/);
+    expect(validateSettings({ ...saved, sessionMinutes: 45 }, grid, saved)).toMatch(/sobrepostos/);
+  });
+});
+
+describe("overlappingPairs", () => {
+  it("lista cada par sobreposto e trata um horário movido como par novo", () => {
+    const pairs = overlappingPairs([slot("a", 1, "08:00"), slot("b", 1, "08:30"), slot("c", 2, "08:00")], DEFAULT_SETTINGS);
+    expect([...pairs]).toEqual(["a@1-08:00|b@1-08:30"]);
+    const moved = overlappingPairs([slot("a", 1, "08:00"), slot("b", 1, "08:15")], DEFAULT_SETTINGS);
+    expect(pairs.has([...moved][0])).toBe(false);
   });
 });
 

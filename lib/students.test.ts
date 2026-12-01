@@ -44,6 +44,16 @@ describe("validateNote", () => {
 describe("validateStudent", () => {
   const plans = [{ id: "p1", name: "2x", weeklyClasses: 2, amount: 280 }];
 
+  it("ficha salva antes dos limites de hoje: aceita editar e encurtar, recusa crescer", () => {
+    const saved = student("a", { goals: "x".repeat(3000) });
+    expect(validateStudent({ ...saved, phone: "11 99999-0000" }, plans, saved)).toBeNull();
+    expect(validateStudent({ ...saved, goals: "x".repeat(2500) }, plans, saved)).toBeNull();
+    expect(validateStudent({ ...saved, goals: "x".repeat(3001) }, plans, saved)).toMatch(/caracteres/);
+    expect(validateStudent({ ...saved, attention: "x".repeat(LIMITS.longText + 1) }, plans, saved)).toMatch(
+      /caracteres/,
+    );
+  });
+
   it("recusa com mensagem clara a ficha acima dos limites de tamanho", () => {
     const long = "x".repeat(LIMITS.longText + 1);
     expect(validateStudent(student("a", { goals: long }), plans)).toMatch(/2\.000 caracteres/);

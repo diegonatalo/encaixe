@@ -35,35 +35,50 @@ export const validateNote = (text: string, notes: number): string | null => {
   return null;
 };
 
+const LONG_TEXTS = [
+  (s: Student) => s.health.injuries,
+  (s: Student) => s.health.surgeries,
+  (s: Student) => s.health.restrictions,
+  (s: Student) => s.attention,
+  (s: Student) => s.goals,
+];
+
 /**
  * Confere a ficha sem olhar os planos salvos: é o que o servidor também exige
  * de cada ficha que chega.
+ *
+ * `saved` é a ficha como estava salva. Fichas antigas podem ter campos acima
+ * dos limites de hoje: eles continuam aceitos enquanto não crescem (editar e
+ * encurtar pode), e uma regra que a ficha salva já não cumpria só é cobrada
+ * quando o campo muda.
  */
-export const validateStudentFields = (student: Student): string | null => {
-  if (!student.name.trim()) return "Informe o nome.";
-  if (student.name.length > LIMITS.shortText)
+export const validateStudentFields = (student: Student, saved?: Student): string | null => {
+  /** Cabe no limite, ou não cresceu desde a versão salva. */
+  const fits = (size: (s: Student) => number, limit: number) =>
+    size(student) <= limit || (saved !== undefined && size(student) <= size(saved));
+  const kept = (pick: (s: Student) => unknown) =>
+    saved !== undefined && JSON.stringify(pick(student)) === JSON.stringify(pick(saved));
+
+  if (!kept((s) => s.name) && !student.name.trim()) return "Informe o nome.";
+  if (!fits((s) => s.name.length, LIMITS.shortText))
     return `O nome passou de ${formatCount(LIMITS.shortText)} caracteres.`;
-  if (student.phone.length > LIMITS.phone)
+  if (!fits((s) => s.phone.length, LIMITS.phone))
     return `O telefone passou de ${formatCount(LIMITS.phone)} caracteres.`;
-  if (student.health.emergencyContact.length > LIMITS.shortText)
+  if (!fits((s) => s.health.emergencyContact.length, LIMITS.shortText))
     return `O contato de emergência passou de ${formatCount(LIMITS.shortText)} caracteres.`;
-  const texts = [
-    student.health.injuries,
-    student.health.surgeries,
-    student.health.restrictions,
-    student.attention,
-    student.goals,
-  ];
-  if (texts.some((text) => text.length > LIMITS.longText))
+  if (LONG_TEXTS.some((text) => !fits((s) => text(s).length, LIMITS.longText)))
     return `Um dos textos da ficha passou de ${formatCount(LIMITS.longText)} caracteres. Encurte antes de salvar.`;
-  if (student.evolution.length > LIMITS.evolutionNotes)
+  if (!fits((s) => s.evolution.length, LIMITS.evolutionNotes))
     return `A ficha passou do limite de ${formatCount(LIMITS.evolutionNotes)} notas de evolução. Remova as mais antigas antes de salvar.`;
-  if (student.evolution.some((note) => note.text.length > LIMITS.noteText))
+  const savedNotes = new Map(saved?.evolution.map((note) => [note.id, note.text.length]));
+  const noteFits = (note: Student["evolution"][number]) =>
+    note.text.length <= LIMITS.noteText || note.text.length <= (savedNotes.get(note.id) ?? 0);
+  if (!student.evolution.every(noteFits))
     return `Uma nota de evolução passou de ${formatCount(LIMITS.noteText)} caracteres. Encurte antes de salvar.`;
-  if (student.slotIds.length > LIMITS.slotsPerStudent)
+  if (!fits((s) => s.slotIds.length, LIMITS.slotsPerStudent))
     return `A ficha passou do limite de ${LIMITS.slotsPerStudent} horários fixos.`;
   const fee = student.monthlyFee;
-  if (fee) {
+  if (fee && !kept((s) => s.monthlyFee)) {
     if (fee.planId === null && fee.customAmount === null)
       return "Escolha um plano ou informe o valor da mensalidade.";
     if (
@@ -77,15 +92,19 @@ export const validateStudentFields = (student: Student): string | null => {
   return null;
 };
 
-/** Devolve a mensagem de erro, ou `null` se a ficha pode ser salva. */
+/**
+ * Devolve a mensagem de erro, ou `null` se a ficha pode ser salva. `saved` é a
+ * ficha como estava ao abrir (veja `validateStudentFields`).
+ */
 export const validateStudent = (
   student: Student,
   plans: Plan[],
+  saved?: Student,
 ): string | null => {
   const fee = student.monthlyFee;
   if (student.name.trim() && fee?.planId != null && !findPlan(fee.planId, plans))
     return "O plano escolhido não existe mais. Escolha outro.";
-  return validateStudentFields(student);
+  return validateStudentFields(student, saved);
 };
 
 /** Alunos ativos matriculados no horário. */

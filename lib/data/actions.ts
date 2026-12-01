@@ -15,7 +15,7 @@ import {
   studioSettings,
 } from "@/lib/db/schema";
 import { getCurrentUser } from "@/lib/session";
-import { findOverlap } from "@/lib/settings";
+import { overlappingPairs } from "@/lib/settings";
 import { mergeStudent } from "@/lib/student-merge";
 import { same } from "@/lib/three-way";
 import { parseChanges, paymentKey, type StudioChanges } from "@/lib/studio-changes";
@@ -232,6 +232,15 @@ export async function saveChanges(owner: unknown, input: unknown): Promise<SaveR
     // last free seat: compare what is saved before and after this batch.
     const touch = touchedBy(upsert.bookings, editedStudents);
     const capacityBefore = isEmptyTouch(touch) ? null : await loadCapacityData(tx, userId, touch);
+    // The screen refuses overlapping slots, but two devices can each add one that
+    // fits its own grid. Overlaps saved before these rules existed stay allowed.
+    const checksGrid = upsert.slots.length > 0 || changes.settings !== undefined;
+    const overlapsBefore = checksGrid
+      ? overlappingPairs(
+          (await tx.select().from(slots).where(eq(slots.userId, userId))).map(slotFromRow),
+          account ? settingsFromRow(account) : DEFAULT_SETTINGS,
+        )
+      : new Set<string>();
     if (changes.settings && before.settings) {
       if (!account) throw new ConflictError();
       const grid = await tx.select().from(slots).where(eq(slots.userId, userId));
@@ -314,15 +323,14 @@ export async function saveChanges(owner: unknown, input: unknown): Promise<SaveR
           set: excluded(payments, ["paid", "paidAt", "amount"]),
         });
 
-    // The screen refuses overlapping slots, but two devices can each add one that
-    // fits its own grid: check the saved grid with this batch, as the screen does.
-    if (upsert.slots.length || changes.settings) {
+    if (checksGrid) {
       const [slotRows, [settingsRow]] = [
         await tx.select().from(slots).where(eq(slots.userId, userId)),
         await tx.select().from(studioSettings).where(eq(studioSettings.userId, userId)),
       ];
       const timing = settingsRow ? settingsFromRow(settingsRow) : DEFAULT_SETTINGS;
-      if (findOverlap(slotRows.map(slotFromRow), timing)) throw new ConflictError();
+      const overlapsAfter = overlappingPairs(slotRows.map(slotFromRow), timing);
+      if ([...overlapsAfter].some((pair) => !overlapsBefore.has(pair))) throw new ConflictError();
     }
 
     if (remove.plans.length || editedStudents.some((s) => s.monthlyFee?.planId)) {
