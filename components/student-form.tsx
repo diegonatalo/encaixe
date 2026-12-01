@@ -13,11 +13,13 @@ import {
 import { businessOf } from "@/lib/business";
 import { toDateKey } from "@/lib/dates";
 import { newId } from "@/lib/ids";
+import { LIMITS } from "@/lib/limits";
 import { formatCurrency } from "@/lib/payments";
 import { findPlan, formatWeeklyClasses, slotsOverPlan } from "@/lib/plans";
 import { formatSlot } from "@/lib/slots";
 import {
   studentsInSlot,
+  validateNote,
   validateStudent,
   whatsappLink,
 } from "@/lib/students";
@@ -101,6 +103,12 @@ export const StudentForm = ({
   const addNote = () => {
     const text = noteText.trim();
     if (!text) return;
+    const problem = validateNote(text, draft.evolution.length);
+    if (problem) {
+      setError(problem);
+      return;
+    }
+    setError(null);
     setField("evolution", [
       ...draft.evolution,
       { id: newId(), date: toDateKey(new Date()), text },
@@ -145,6 +153,7 @@ export const StudentForm = ({
           <input
             className={INPUT_CLASS}
             value={draft.name}
+            maxLength={LIMITS.shortText}
             onChange={(e) => setField("name", e.target.value)}
             autoComplete="off"
           />
@@ -154,6 +163,7 @@ export const StudentForm = ({
             type="tel"
             className={INPUT_CLASS}
             value={draft.phone}
+            maxLength={LIMITS.phone}
             onChange={(e) => setField("phone", e.target.value)}
           />
         </Field>
@@ -199,6 +209,7 @@ export const StudentForm = ({
             <input
               className={INPUT_CLASS}
               value={draft.health.emergencyContact}
+              maxLength={LIMITS.shortText}
               onChange={(e) => setHealth("emergencyContact", e.target.value)}
             />
           </Field>
@@ -254,6 +265,7 @@ export const StudentForm = ({
                 <textarea
                   className={TEXTAREA}
                   value={draft.health[key]}
+                  maxLength={LIMITS.longText}
                   onChange={(e) => setHealth(key, e.target.value)}
                 />
               </Field>
@@ -279,6 +291,7 @@ export const StudentForm = ({
           <textarea
             className={TEXTAREA}
             value={draft.attention}
+            maxLength={LIMITS.longText}
             onChange={(e) => setField("attention", e.target.value)}
           />
         </Field>
@@ -287,6 +300,7 @@ export const StudentForm = ({
             <textarea
               className={TEXTAREA}
               value={draft.goals}
+              maxLength={LIMITS.longText}
               onChange={(e) => setField("goals", e.target.value)}
             />
           </Field>
@@ -407,6 +421,7 @@ export const StudentForm = ({
           <textarea
             className={TEXTAREA}
             value={noteText}
+            maxLength={LIMITS.noteText}
             onChange={(e) => setNoteText(e.target.value)}
           />
         </Field>

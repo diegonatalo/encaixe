@@ -15,6 +15,7 @@ import {
   studioSettings,
 } from "@/lib/db/schema";
 import { getCurrentUser } from "@/lib/session";
+import { findOverlap } from "@/lib/settings";
 import { mergeStudent } from "@/lib/student-merge";
 import { same } from "@/lib/three-way";
 import { parseChanges, paymentKey, type StudioChanges } from "@/lib/studio-changes";
@@ -312,6 +313,17 @@ export async function saveChanges(owner: unknown, input: unknown): Promise<SaveR
           target: [payments.userId, payments.studentId, payments.month],
           set: excluded(payments, ["paid", "paidAt", "amount"]),
         });
+
+    // The screen refuses overlapping slots, but two devices can each add one that
+    // fits its own grid: check the saved grid with this batch, as the screen does.
+    if (upsert.slots.length || changes.settings) {
+      const [slotRows, [settingsRow]] = [
+        await tx.select().from(slots).where(eq(slots.userId, userId)),
+        await tx.select().from(studioSettings).where(eq(studioSettings.userId, userId)),
+      ];
+      const timing = settingsRow ? settingsFromRow(settingsRow) : DEFAULT_SETTINGS;
+      if (findOverlap(slotRows.map(slotFromRow), timing)) throw new ConflictError();
+    }
 
     if (remove.plans.length || editedStudents.some((s) => s.monthlyFee?.planId)) {
       const [studentRows, planRows] = [

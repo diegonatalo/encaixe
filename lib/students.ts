@@ -1,4 +1,5 @@
 import { DEFAULT_SETTINGS } from "@/lib/constants";
+import { LIMITS } from "@/lib/limits";
 import { findPlan } from "@/lib/plans";
 import type { DateKey, Plan, Student } from "@/types/pilates";
 
@@ -23,16 +24,46 @@ export const createEmptyStudent = (id: string, today: DateKey): Student => ({
   monthlyFee: null,
 });
 
-/** Devolve a mensagem de erro, ou `null` se a ficha pode ser salva. */
-export const validateStudent = (
-  student: Student,
-  plans: Plan[],
-): string | null => {
+const formatCount = (n: number) => n.toLocaleString("pt-BR");
+
+/** Erro de uma nota de evolução nova, ou `null` se ela cabe na ficha. */
+export const validateNote = (text: string, notes: number): string | null => {
+  if (text.length > LIMITS.noteText)
+    return `A nota passou de ${formatCount(LIMITS.noteText)} caracteres. Encurte antes de adicionar.`;
+  if (notes >= LIMITS.evolutionNotes)
+    return `A ficha chegou ao limite de ${formatCount(LIMITS.evolutionNotes)} notas de evolução. Remova as mais antigas antes de adicionar outra.`;
+  return null;
+};
+
+/**
+ * Confere a ficha sem olhar os planos salvos: é o que o servidor também exige
+ * de cada ficha que chega.
+ */
+export const validateStudentFields = (student: Student): string | null => {
   if (!student.name.trim()) return "Informe o nome.";
+  if (student.name.length > LIMITS.shortText)
+    return `O nome passou de ${formatCount(LIMITS.shortText)} caracteres.`;
+  if (student.phone.length > LIMITS.phone)
+    return `O telefone passou de ${formatCount(LIMITS.phone)} caracteres.`;
+  if (student.health.emergencyContact.length > LIMITS.shortText)
+    return `O contato de emergência passou de ${formatCount(LIMITS.shortText)} caracteres.`;
+  const texts = [
+    student.health.injuries,
+    student.health.surgeries,
+    student.health.restrictions,
+    student.attention,
+    student.goals,
+  ];
+  if (texts.some((text) => text.length > LIMITS.longText))
+    return `Um dos textos da ficha passou de ${formatCount(LIMITS.longText)} caracteres. Encurte antes de salvar.`;
+  if (student.evolution.length > LIMITS.evolutionNotes)
+    return `A ficha passou do limite de ${formatCount(LIMITS.evolutionNotes)} notas de evolução. Remova as mais antigas antes de salvar.`;
+  if (student.evolution.some((note) => note.text.length > LIMITS.noteText))
+    return `Uma nota de evolução passou de ${formatCount(LIMITS.noteText)} caracteres. Encurte antes de salvar.`;
+  if (student.slotIds.length > LIMITS.slotsPerStudent)
+    return `A ficha passou do limite de ${LIMITS.slotsPerStudent} horários fixos.`;
   const fee = student.monthlyFee;
   if (fee) {
-    if (fee.planId !== null && !findPlan(fee.planId, plans))
-      return "O plano escolhido não existe mais. Escolha outro.";
     if (fee.planId === null && fee.customAmount === null)
       return "Escolha um plano ou informe o valor da mensalidade.";
     if (
@@ -44,6 +75,17 @@ export const validateStudent = (
       return "O dia de vencimento deve estar entre 1 e 31.";
   }
   return null;
+};
+
+/** Devolve a mensagem de erro, ou `null` se a ficha pode ser salva. */
+export const validateStudent = (
+  student: Student,
+  plans: Plan[],
+): string | null => {
+  const fee = student.monthlyFee;
+  if (student.name.trim() && fee?.planId != null && !findPlan(fee.planId, plans))
+    return "O plano escolhido não existe mais. Escolha outro.";
+  return validateStudentFields(student);
 };
 
 /** Alunos ativos matriculados no horário. */

@@ -10,6 +10,7 @@ import {
 } from "@/components/form-styles";
 import { useBusiness, useStudio } from "@/hooks/use-studio";
 import { formatDateBr } from "@/lib/dates";
+import { LIMITS } from "@/lib/limits";
 
 export const BlockedPeriodsSection = () => {
   const { ready, blockedPeriods, addBlockedPeriod, removeBlockedPeriod } =
@@ -68,6 +69,7 @@ export const BlockedPeriodsSection = () => {
           <input
             className={INPUT_CLASS}
             value={reason}
+            maxLength={LIMITS.shortText}
             onChange={(e) => setReason(e.target.value)}
             placeholder="Feriado, férias..."
           />

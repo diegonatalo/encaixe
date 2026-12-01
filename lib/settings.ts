@@ -18,10 +18,9 @@ export const findOverlap = (
   return null;
 };
 
-/** Devolve a mensagem de erro, ou `null` se as configurações podem ser salvas. */
-export const validateSettings = (
-  settings: StudioSettings,
-  slots: ClassSlot[],
+/** Confere só os limites de duração, intervalo e vagas, sem olhar a grade. */
+export const validateSettingsRanges = (
+  settings: Pick<StudioSettings, "sessionMinutes" | "breakMinutes" | "capacity">,
 ): string | null => {
   const { sessionMinutes, breakMinutes, capacity } = settings;
   const { min, max, step } = SESSION_MINUTES_RANGE;
@@ -40,6 +39,16 @@ export const validateSettings = (
     capacity > CAPACITY_RANGE.max
   )
     return `As vagas por horário devem ficar entre ${CAPACITY_RANGE.min} e ${CAPACITY_RANGE.max}.`;
+  return null;
+};
+
+/** Devolve a mensagem de erro, ou `null` se as configurações podem ser salvas. */
+export const validateSettings = (
+  settings: StudioSettings,
+  slots: ClassSlot[],
+): string | null => {
+  const rangeError = validateSettingsRanges(settings);
+  if (rangeError) return rangeError;
   const overlap = findOverlap(slots, settings);
   if (overlap)
     return `Com essa duração, os horários ${formatSlotShort(overlap[0])} e ${formatSlotShort(overlap[1])} ficariam sobrepostos. Remova um deles antes.`;

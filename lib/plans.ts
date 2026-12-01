@@ -2,6 +2,20 @@ import type { MonthlyFee, Plan, Student } from "@/types/pilates";
 
 export type PlanDraft = Pick<Plan, "name" | "weeklyClasses" | "amount">;
 
+/** Confere os campos do plano, sem comparar com os outros planos. */
+export const validatePlanFields = (draft: PlanDraft): string | null => {
+  if (!draft.name.trim()) return "Informe o nome do plano.";
+  if (
+    !Number.isInteger(draft.weeklyClasses) ||
+    draft.weeklyClasses < 1 ||
+    draft.weeklyClasses > 7
+  )
+    return "A frequência deve ficar entre 1 e 7 vezes por semana.";
+  if (!Number.isFinite(draft.amount) || draft.amount <= 0)
+    return "Informe um valor de mensalidade maior que zero.";
+  return null;
+};
+
 /** Devolve a mensagem de erro, ou `null` se o plano pode ser salvo. */
 export const validatePlan = (
   draft: PlanDraft,
@@ -16,15 +30,7 @@ export const validatePlan = (
       p.name.trim().toLocaleLowerCase("pt-BR") === name.toLocaleLowerCase("pt-BR"),
   );
   if (duplicated) return "Já existe um plano com esse nome.";
-  if (
-    !Number.isInteger(draft.weeklyClasses) ||
-    draft.weeklyClasses < 1 ||
-    draft.weeklyClasses > 7
-  )
-    return "A frequência deve ficar entre 1 e 7 vezes por semana.";
-  if (!Number.isFinite(draft.amount) || draft.amount <= 0)
-    return "Informe um valor de mensalidade maior que zero.";
-  return null;
+  return validatePlanFields(draft);
 };
 
 /** Do plano com menos aulas para o com mais; empate pelo valor. */

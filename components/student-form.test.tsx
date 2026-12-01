@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_SETTINGS } from "@/lib/constants";
+import { LIMITS } from "@/lib/limits";
 import { createEmptyStudent } from "@/lib/students";
 import type { ClassSlot, Plan, Student } from "@/types/pilates";
 import { StudentForm } from "./student-form";
@@ -104,6 +105,22 @@ describe("StudentForm: evolução, validação e exclusão", () => {
     expect(screen.getByLabelText("Nova nota")).toHaveValue("");
     await save();
     expect(saved(onSave).evolution).toEqual([expect.objectContaining({ text: "Melhorou a mobilidade" })]);
+  });
+
+  it("limita o tamanho dos textos e avisa quando a ficha chega ao limite de notas", async () => {
+    const notes = Array.from({ length: LIMITS.evolutionNotes }, (_, i) => ({
+      id: `n${i}`,
+      date: "2026-01-01",
+      text: "nota",
+    }));
+    const { onSave } = setup({ name: "Ana", evolution: notes });
+    expect(screen.getByLabelText("Nova nota")).toHaveAttribute("maxLength", String(LIMITS.noteText));
+    expect(screen.getByLabelText("Nome")).toHaveAttribute("maxLength", String(LIMITS.shortText));
+    fireEvent.change(screen.getByLabelText("Nova nota"), { target: { value: "Mais uma" } });
+    await userEvent.click(screen.getByRole("button", { name: "Adicionar nota" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(/limite de 300 notas de evolução/);
+    await save();
+    expect(saved(onSave).evolution).toHaveLength(LIMITS.evolutionNotes);
   });
 
   it("exige o nome e tira espaços antes de salvar", async () => {

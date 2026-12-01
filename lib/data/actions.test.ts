@@ -7,7 +7,9 @@ vi.mock("@/lib/db", () => ({ db: { transaction } }));
 vi.mock("@/lib/session", () => ({ getCurrentUser: async () => ({ id: "u1" }) }));
 
 import { saveChanges } from "./actions";
-import { studentToRow } from "./rows";
+import { DEFAULT_SETTINGS } from "@/lib/constants";
+import { slots, studioSettings } from "@/lib/db/schema";
+import { settingsToRow, slotToRow, studentToRow } from "./rows";
 
 const base = { ...createEmptyStudent("a", "2026-01-01"), name: "Ana" };
 
@@ -49,5 +51,32 @@ describe("saveChanges", () => {
 
     expect(await saveChanges("u1", changes)).toBe("conflict");
     expect(insert).not.toHaveBeenCalled();
+  });
+
+  it("devolve conflito sem gravar quando outro aparelho criou um horário que se sobrepõe", async () => {
+    const mine = { id: "s2", weekday: 1 as const, startTime: "08:30" };
+    const theirs = slotToRow("u1", { id: "s1", weekday: 1, startTime: "08:00" });
+    const settings = settingsToRow("u1", DEFAULT_SETTINGS);
+    let slotReads = 0;
+    const rowsOf = (table: unknown) => {
+      if (table === studioSettings) return [settings];
+      if (table === slots) return slotReads++ === 0 ? [theirs] : [theirs, slotToRow("u1", mine)];
+      return [];
+    };
+    const select = () => ({
+      from: (table: unknown) => ({
+        where: () => {
+          const rows = rowsOf(table);
+          return { then: (resolve: (r: unknown) => unknown) => resolve(rows), for: async () => rows };
+        },
+      }),
+    });
+    const insert = vi.fn(() => ({ values: () => ({ onConflictDoUpdate: async () => {} }) }));
+    transaction.mockImplementation(async (run: (tx: unknown) => unknown) => run({ select, insert }));
+
+    const changes = emptyChanges();
+    changes.upsert.slots.push(mine);
+
+    expect(await saveChanges("u1", changes)).toBe("conflict");
   });
 });

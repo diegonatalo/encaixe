@@ -13,6 +13,7 @@ import {
 import { useStudio } from "@/hooks/use-studio";
 import { formatCurrency } from "@/lib/payments";
 import { countOf } from "@/lib/business";
+import { LIMITS } from "@/lib/limits";
 import { formatWeeklyClasses, studentsOnPlan } from "@/lib/plans";
 import type { Plan } from "@/types/pilates";
 
@@ -92,6 +93,7 @@ export const PlansScreen = () => {
             <input
               className={INPUT_CLASS}
               value={draft.name}
+              maxLength={LIMITS.shortText}
               placeholder="Ex.: 2x por semana"
               onChange={(e) => setDraft({ ...draft, name: e.target.value })}
               autoComplete="off"

@@ -1,22 +1,20 @@
 import { isValidDateKey } from "@/lib/dates";
+import { LIMITS } from "@/lib/limits";
+import { validatePlanFields } from "@/lib/plans";
+import { validateBlockedPeriod, validateGuestName } from "@/lib/schedule";
+import { validateSettingsRanges } from "@/lib/settings";
 import { isValidTime } from "@/lib/slots";
+import { validateStudentFields } from "@/lib/students";
+import type { Plan, Student } from "@/types/pilates";
 
 /**
  * Checks for each record of the studio. They read `unknown`, because the
- * Server Actions accept anything from the browser, and enforce size limits
- * so a single request cannot fill the database.
+ * Server Actions accept anything from the browser: first the shape and the size
+ * limits, then the same rules the screen applies (the screen's own functions),
+ * so a forged request cannot save what the screen would never produce.
  */
 
-export const LIMITS = {
-  shortText: 120,
-  phone: 40,
-  longText: 4000,
-  slotsPerStudent: 50,
-  evolutionNotes: 1000,
-  /** Records in one save. */
-  recordsPerSave: 20000,
-  amount: 1_000_000,
-} as const;
+export { LIMITS };
 
 type Rec = Record<string, unknown>;
 
@@ -43,14 +41,16 @@ export const isSettings = (v: unknown): boolean =>
   (v.businessType === null || isOneOf(v.businessType, BUSINESS_TYPES)) &&
   isIntIn(v.sessionMinutes, 1, 600) &&
   isIntIn(v.breakMinutes, 0, 600) &&
-  isIntIn(v.capacity, 1, 1000);
+  isIntIn(v.capacity, 1, 1000) &&
+  validateSettingsRanges(v as { sessionMinutes: number; breakMinutes: number; capacity: number }) === null;
 
 export const isPlan = (v: unknown): boolean =>
   isRec(v) &&
   isId(v.id) &&
   isStr(v.name, LIMITS.shortText) &&
   isIntIn(v.weeklyClasses, 0, 100) &&
-  isAmount(v.amount);
+  isAmount(v.amount) &&
+  validatePlanFields(v as Plan) === null;
 
 export const isSlot = (v: unknown): boolean =>
   isRec(v) &&
@@ -83,13 +83,14 @@ export const isStudent = (v: unknown): boolean => {
     isStr(v.goals) &&
     Array.isArray(v.evolution) &&
     v.evolution.length <= LIMITS.evolutionNotes &&
-    v.evolution.every((n) => isRec(n) && isId(n.id) && isDate(n.date) && isStr(n.text)) &&
+    v.evolution.every((n) => isRec(n) && isId(n.id) && isDate(n.date) && isStr(n.text, LIMITS.noteText)) &&
     (fee === null ||
       (isRec(fee) &&
         isNullableId(fee.planId) &&
         (fee.customAmount === null || isAmount(fee.customAmount)) &&
         (fee.planId !== null || fee.customAmount !== null) &&
-        isIntIn(fee.dueDay, 1, 31)))
+        isIntIn(fee.dueDay, 1, 31))) &&
+    validateStudentFields(v as Student) === null
   );
 };
 
@@ -101,14 +102,19 @@ export const isBooking = (v: unknown): boolean =>
   isOneOf(v.kind, ["regular", "makeup", "trial"]) &&
   isOneOf(v.status, ["scheduled", "present", "absent", "cancelled"]) &&
   isNullableId(v.studentId) &&
-  (v.guestName === null || isStr(v.guestName, LIMITS.shortText));
+  (v.guestName === null || isStr(v.guestName, LIMITS.shortText)) &&
+  // a student's booking points to the student; a trial carries the guest's name
+  (v.kind === "trial"
+    ? v.studentId === null && typeof v.guestName === "string" && validateGuestName(v.guestName) === null
+    : v.studentId !== null && v.guestName === null);
 
 export const isBlocked = (v: unknown): boolean =>
   isRec(v) &&
   isId(v.id) &&
   isDate(v.startDate) &&
   isDate(v.endDate) &&
-  isStr(v.reason, LIMITS.shortText);
+  isStr(v.reason, LIMITS.shortText) &&
+  validateBlockedPeriod(v.startDate as string, v.endDate as string) === null;
 
 export const isPayment = (v: unknown): boolean =>
   isRec(v) &&
