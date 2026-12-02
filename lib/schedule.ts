@@ -1,5 +1,5 @@
 import { DEFAULT_SETTINGS } from "@/lib/constants";
-import { creditBalance } from "@/lib/credits";
+import { creditBalance, creditTotal } from "@/lib/credits";
 import { isValidDateKey, weekdayOf } from "@/lib/dates";
 import { sortSlots } from "@/lib/slots";
 import type {
@@ -172,6 +172,29 @@ export const setAttendance = (
       guestName: null,
     },
   ];
+};
+
+/** Por que uma aula fixa desmarcada não pode voltar: sem vaga ou sem o crédito. */
+export type ReactivationBlock = "full" | "credit";
+
+/**
+ * Desfazer o "Desmarcou" de um aluno fixo devolve a ele a vaga e gasta o crédito
+ * que aquela aula gerou. Recusa quando a vaga já foi ocupada (por uma reposição
+ * ou um encaixe) ou quando o crédito já foi usado numa reposição. O servidor
+ * confere o mesmo (`exceedsCapacity`).
+ */
+export const reactivationBlock = (
+  session: Session,
+  studentId: string,
+  bookings: Booking[],
+  status: BookingStatus,
+): ReactivationBlock | null => {
+  if (status === "cancelled") return null;
+  const current = session.attendees.find((a) => a.kind === "regular" && a.student?.id === studentId);
+  if (current?.status !== "cancelled") return null;
+  if (session.vacancies === 0) return "full";
+  if (creditTotal(studentId, bookings) < 1) return "credit";
+  return null;
 };
 
 /** Só dá para encaixar alguém em dia sem bloqueio e com vaga livre. */

@@ -1,12 +1,21 @@
 import { countChanges, diffStudio, type StudioChanges, type StudioState } from "@/lib/studio-changes";
 
-/** `conflict`: another device changed the same data, and nothing of the batch was saved. */
-export type SaveResult = "saved" | "conflict";
+/**
+ * Nothing of the batch was saved when it is not `saved`:
+ * - `conflict`: another device changed the same data;
+ * - `full`: no seat or makeup credit left for it (taken on another device, or
+ *   the screen was out of date);
+ * - `limit`: the account reached a record cap (`ACCOUNT_LIMITS`).
+ */
+export type SaveResult = "saved" | "conflict" | "full" | "limit";
+
+/** Why the last refused batch was not saved. */
+export type Refusal = Exclude<SaveResult, "saved">;
 
 /** Where each change goes. In the app it is the `saveChanges` Server Action. */
 export type SaveChanges = (changes: StudioChanges) => Promise<SaveResult | void>;
 
-export type SyncStatus = { saving: boolean; failed: boolean; conflict: boolean };
+export type SyncStatus = { saving: boolean; failed: boolean; refused: Refusal | null };
 
 /**
  * The account's data in memory, saved in the background. `update` changes the
@@ -16,7 +25,7 @@ export type SyncStatus = { saving: boolean; failed: boolean; conflict: boolean }
  */
 export const createStudioStore = (initial: StudioState, save: SaveChanges) => {
   let state = initial;
-  let status: SyncStatus = { saving: false, failed: false, conflict: false };
+  let status: SyncStatus = { saving: false, failed: false, refused: null };
   let pending = 0;
   let queue: Promise<void> = Promise.resolve();
   const listeners = new Set<() => void>();
@@ -24,7 +33,7 @@ export const createStudioStore = (initial: StudioState, save: SaveChanges) => {
   const notify = () => listeners.forEach((listener) => listener());
 
   const setStatus = (next: SyncStatus) => {
-    if (next.saving === status.saving && next.failed === status.failed && next.conflict === status.conflict) return;
+    if (next.saving === status.saving && next.failed === status.failed && next.refused === status.refused) return;
     status = next;
     notify();
   };
@@ -40,7 +49,7 @@ export const createStudioStore = (initial: StudioState, save: SaveChanges) => {
     queue = queue
       .then(() => save(changes))
       .then((result) => {
-        if (result === "conflict") status = { ...status, conflict: true };
+        if (result && result !== "saved") status = { ...status, refused: result };
       })
       .catch((error: unknown) => {
         console.error(error);

@@ -121,7 +121,7 @@ export const AgendaScreen = () => {
               bookings={bookings}
               onSetStatus={(attendee, status) => {
                 if (attendee.kind === "regular" && attendee.student) {
-                  markAttendance(
+                  return markAttendance(
                     {
                       slotId: session.slot.id,
                       date: session.date,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ACTION_BODY_BYTES, LIMITS } from "@/lib/limits";
+import { ACCOUNT_LIMITS, ACTION_BODY_BYTES, exceedsAccountLimits, LIMITS, yearsOf } from "@/lib/limits";
 import { emptyChanges, parseChanges } from "@/lib/studio-changes";
 import type { Student } from "@/types/pilates";
 
@@ -43,5 +43,42 @@ describe("LIMITS", () => {
 
     const bytes = new TextEncoder().encode(JSON.stringify(["owner-id", changes])).length;
     expect(bytes).toBeLessThan(ACTION_BODY_BYTES * 0.8);
+  });
+});
+
+describe("exceedsAccountLimits", () => {
+  const cap = ACCOUNT_LIMITS.students;
+
+  it("aceita até o teto e recusa o registro novo que passa dele", () => {
+    expect(exceedsAccountLimits({ students: cap - 1 }, { students: cap })).toBe(false);
+    expect(exceedsAccountLimits({ students: cap }, { students: cap + 1 })).toBe(true);
+  });
+
+  it("conta já acima do teto continua editando e excluindo", () => {
+    // dados salvos antes do teto: editar não muda a contagem, excluir diminui
+    expect(exceedsAccountLimits({ students: cap + 5 }, { students: cap + 5 })).toBe(false);
+    expect(exceedsAccountLimits({ students: cap + 5 }, { students: cap + 4 })).toBe(false);
+    expect(exceedsAccountLimits({ students: cap + 5 }, { students: cap + 6 })).toBe(true);
+  });
+
+  it("confere presenças e pagamentos por ano", () => {
+    const full = ACCOUNT_LIMITS.bookingsPerYear;
+    expect(
+      exceedsAccountLimits({ bookingsByYear: { "2026": full } }, { bookingsByYear: { "2026": full + 1 } }),
+    ).toBe(true);
+    // um ano cheio não impede o ano seguinte
+    expect(
+      exceedsAccountLimits({ bookingsByYear: { "2027": 0 } }, { bookingsByYear: { "2027": 1 } }),
+    ).toBe(false);
+    expect(
+      exceedsAccountLimits(
+        { paymentsByYear: {} },
+        { paymentsByYear: { "2026": ACCOUNT_LIMITS.paymentsPerYear + 1 } },
+      ),
+    ).toBe(true);
+  });
+
+  it("separa os anos das datas e dos meses", () => {
+    expect(yearsOf(["2026-01-02", "2026-12", "2027-01-01"])).toEqual(["2026", "2027"]);
   });
 });

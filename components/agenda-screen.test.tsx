@@ -65,6 +65,46 @@ describe("AgendaScreen", () => {
     expect(screen.getByText(/Evitar rotação de coluna/)).toBeInTheDocument();
   });
 
+  it("não desfaz o \"Desmarcou\" quando a vaga já foi ocupada, e explica", async () => {
+    const cancelled: Booking = {
+      id: "ca", slotId: "s1", date: TODAY, kind: "regular", status: "cancelled", studentId: "a", guestName: null,
+    };
+    const makeup: Booking = {
+      id: "mc", slotId: "s1", date: TODAY, kind: "makeup", status: "scheduled", studentId: "c", guestName: null,
+    };
+    seed("settings", { ...stored("settings"), capacity: 2 });
+    seedStudio({
+      slots: [slot],
+      students: [person("a", "Ana"), person("b", "Bia"), person("c", "Caio", { slotIds: [] })],
+      bookings: [cancelled, makeup],
+    });
+    const user = userEvent.setup();
+    renderStudio(<AgendaScreen />);
+
+    await user.click(screen.getByRole("button", { name: "Desmarcou — Ana" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(/Não há vaga para Ana voltar/);
+    expect(stored("bookings")).toEqual([cancelled, makeup]);
+
+    await user.click(screen.getByRole("button", { name: "Presente — Ana" }));
+    expect(stored("bookings")).toEqual([cancelled, makeup]);
+  });
+
+  it("não desfaz o \"Desmarcou\" quando o crédito já foi usado numa reposição", async () => {
+    const cancelled: Booking = {
+      id: "ca", slotId: "s1", date: TODAY, kind: "regular", status: "cancelled", studentId: "a", guestName: null,
+    };
+    const own: Booking = {
+      id: "ma", slotId: "s1", date: "2026-11-16", kind: "makeup", status: "scheduled", studentId: "a", guestName: null,
+    };
+    seedStudio({ slots: [slot], students: [person("a", "Ana")], bookings: [cancelled, own] });
+    const user = userEvent.setup();
+    renderStudio(<AgendaScreen />);
+
+    await user.click(screen.getByRole("button", { name: "Faltou — Ana" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(/Ana já usou numa reposição o crédito/);
+    expect(stored("bookings")).toEqual([cancelled, own]);
+  });
+
   it("marca presença, alterna para falta e volta ao padrão, persistindo", async () => {
     seedStudio({ slots: [slot], students: [person("a", "Ana")] });
     const user = userEvent.setup();

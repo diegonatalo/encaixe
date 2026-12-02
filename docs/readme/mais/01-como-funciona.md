@@ -5,7 +5,8 @@
 | **Ramo** | Cada conta escolhe um. Ele muda os nomes, a ficha e a sugestão de duração, intervalo e vagas. |
 | **Horário** | Dia da semana e hora de início; duração e vagas definidas pela conta; sem sobreposição. O servidor confere as vagas e os créditos de novo ao salvar: dois aparelhos não ocupam a mesma última vaga. |
 | **Atendimento** | Um horário em uma data, com a presença de cada pessoa. É a aula, o treino ou a sessão, conforme o ramo. |
-| **Reposição** | Desmarcar gera 1 crédito, sem expiração; encaixar em uma vaga livre consome 1; cancelar a reposição devolve. |
+| **Reposição** | Desmarcar gera 1 crédito, sem expiração; encaixar em uma vaga livre consome 1; cancelar a reposição devolve. Desfazer o "Desmarcou" só vale se a vaga e o crédito daquela aula ainda estiverem livres. |
 | **Avulso** | Vaga livre para quem ainda não tem ficha, só com o nome: aula ou treino experimental, primeira sessão ou cliente avulso. |
 | **Bloqueio** | Feriados e férias bloqueiam os horários e não geram crédito. O motivo é opcional. |
 | **Mensalidade** | Cobra-se quem está ativo e tem valor definido, a partir do mês em que começou. Cada mês fica pago, pendente ou atrasado (depois do vencimento); dia 31 em mês curto vence no último dia. Os totais usam o valor atual da ficha. |
+| **Limites da conta** | Até 1.000 fichas, 700 horários, 100 planos, 500 bloqueios e 20.000 presenças e 12.000 mensalidades por ano. Editar e excluir sempre funcionam; só um registro novo além do limite é recusado, com aviso na tela. |

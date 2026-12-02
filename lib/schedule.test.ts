@@ -6,6 +6,7 @@ import {
   canAddToSession,
   eligibleForMakeup,
   findBlockedPeriod,
+  reactivationBlock,
   removeBooking,
   removeUpcomingBookingsOfSlot,
   removeBookingsOfStudent,
@@ -390,5 +391,37 @@ describe("sortBlockedPeriods", () => {
     const input = [later, holiday];
     expect(sortBlockedPeriods(input).map((p) => p.id)).toEqual(["p1", "p2"]);
     expect(input[0].id).toBe("p2");
+  });
+});
+
+describe("reactivationBlock", () => {
+  // capacidade 2: "a" e "b" fixos; "a" desmarcou
+  const fixed = [student("a"), student("b")];
+  const cancelled = booking({ id: "ca", status: "cancelled" });
+  const session = (bookings: Booking[]) => buildSession(slot, MONDAY, [...fixed, student("c", { slotIds: [] })], bookings, [], 2);
+
+  it("deixa voltar quando há vaga e o crédito não foi usado", () => {
+    expect(reactivationBlock(session([cancelled]), "a", [cancelled], "present")).toBeNull();
+    expect(reactivationBlock(session([cancelled]), "a", [cancelled], "scheduled")).toBeNull();
+  });
+
+  it("recusa quando a vaga foi ocupada por uma reposição", () => {
+    const makeup = booking({ id: "mc", kind: "makeup", studentId: "c", status: "scheduled" });
+    const bookings = [cancelled, makeup];
+    expect(reactivationBlock(session(bookings), "a", bookings, "present")).toBe("full");
+    expect(reactivationBlock(session(bookings), "a", bookings, "scheduled")).toBe("full");
+    // desmarcar de novo não ocupa nada
+    expect(reactivationBlock(session(bookings), "a", bookings, "cancelled")).toBeNull();
+  });
+
+  it("recusa quando o crédito já foi usado numa reposição do próprio aluno", () => {
+    const own = booking({ id: "ma", kind: "makeup", date: "2026-11-16", status: "scheduled" });
+    const bookings = [cancelled, own];
+    expect(reactivationBlock(session(bookings), "a", bookings, "absent")).toBe("credit");
+  });
+
+  it("não se aplica a quem não estava desmarcado", () => {
+    const full = [booking({ id: "mc", kind: "makeup", studentId: "c", status: "scheduled" })];
+    expect(reactivationBlock(session(full), "a", full, "present")).toBeNull();
   });
 });

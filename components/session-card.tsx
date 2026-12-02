@@ -9,9 +9,10 @@ import {
 } from "@/components/form-styles";
 import { occupancyText } from "@/lib/business";
 import { cn } from "@/lib/cn";
-import type { Attendee, Session } from "@/lib/schedule";
+import type { Attendee, ReactivationBlock, Session } from "@/lib/schedule";
 import { endTime } from "@/lib/slots";
 import type { Booking, BookingStatus, Student } from "@/types/pilates";
+import { useState } from "react";
 import { useBusiness } from "@/hooks/use-studio";
 
 type Props = {
@@ -19,7 +20,8 @@ type Props = {
   sessionMinutes: number;
   students: Student[];
   bookings: Booking[];
-  onSetStatus: (attendee: Attendee, status: BookingStatus) => void;
+  /** Devolve por que não marcou (desfazer o "Desmarcou" sem vaga ou sem crédito). */
+  onSetStatus: (attendee: Attendee, status: BookingStatus) => ReactivationBlock | null | void;
   /** Tira uma reposição ou aula experimental da sessão. */
   onRemove: (attendee: Attendee) => void;
   onBookMakeup: (studentId: string) => void;
@@ -72,6 +74,16 @@ export const SessionCard = ({
   const business = useBusiness();
   const { slot, blockedBy, attendees, occupied, capacity } = session;
   const titleId = `session-${slot.id}`;
+  /** O aviso de quem não pôde voltar, ao lado dos botões dele. */
+  const [blocked, setBlocked] = useState<{ key: string; reason: ReactivationBlock } | null>(null);
+  const setStatus = (attendee: Attendee, status: BookingStatus) => {
+    const reason = onSetStatus(attendee, status);
+    setBlocked(reason ? { key: attendee.key, reason } : null);
+  };
+  const blockedText = (reason: ReactivationBlock, name: string) =>
+    reason === "full"
+      ? `Não há vaga para ${name} voltar neste horário: ela já foi ocupada. Cancele uma reposição ou ${business.oneOff.label.toLowerCase()} antes.`
+      : `${name} já usou numa reposição o crédito de quando desmarcou. Cancele a reposição antes de desfazer o "Desmarcou".`;
 
   return (
     <section
@@ -156,7 +168,7 @@ export const SessionCard = ({
                               )}
                               // Clicar de novo no estado ativo volta para "agendado".
                               onClick={() =>
-                                onSetStatus(
+                                setStatus(
                                   attendee,
                                   pressed ? "scheduled" : action,
                                 )
@@ -168,6 +180,11 @@ export const SessionCard = ({
                           );
                         })}
                       </div>
+                    ) : null}
+                    {blocked?.key === attendee.key ? (
+                      <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger-soft-fg">
+                        {blockedText(blocked.reason, name)}
+                      </p>
                     ) : null}
                     {attendee.kind !== "regular" ? (
                       <div>

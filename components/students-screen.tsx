@@ -14,6 +14,7 @@ import { useToday } from "@/hooks/use-today";
 import { creditBalance } from "@/lib/credits";
 import { todayKey } from "@/lib/dates";
 import { newId } from "@/lib/ids";
+import { ACCOUNT_LIMITS, accountLimitText } from "@/lib/limits";
 import { monthOf, paymentStatus, summarizeMonth } from "@/lib/payments";
 import { createEmptyStudent } from "@/lib/students";
 import type { Student } from "@/types/pilates";
@@ -48,8 +49,15 @@ export const StudentsScreen = () => {
     setSelectedId(null);
   };
 
-  const startCreating = () =>
+  // A conta cheia não abre uma ficha nova que o servidor recusaria.
+  const [full, setFull] = useState(false);
+  const startCreating = () => {
+    if (students.length >= ACCOUNT_LIMITS.students) {
+      setFull(true);
+      return;
+    }
     setCreating(createEmptyStudent(newId(), todayKey()));
+  };
 
   const statusOf = (student: Student) =>
     month && today
@@ -101,6 +109,11 @@ export const StudentsScreen = () => {
           Novo {business.client.one}
         </button>
       </header>
+      {full && students.length >= ACCOUNT_LIMITS.students ? (
+        <p role="alert" className="rounded-xl bg-danger-soft px-3.5 py-2.5 text-sm text-danger-soft-fg">
+          {accountLimitText(ACCOUNT_LIMITS.students, business.client.many)}
+        </p>
+      ) : null}
       {business.sensitive ? (
         <p className="rounded-xl bg-warn-soft px-3.5 py-2.5 text-sm text-warn-soft-fg">
           As fichas têm dados de saúde, que a LGPD trata como sensíveis. Use uma senha forte, saia da conta em
