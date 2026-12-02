@@ -2,6 +2,7 @@ import { createContext, useContext, useSyncExternalStore } from "react";
 import { businessOf, countOf, pickBusiness } from "@/lib/business";
 import { todayKey } from "@/lib/dates";
 import { newId } from "@/lib/ids";
+import { ACCOUNT_LIMITS, accountLimitText } from "@/lib/limits";
 import { removePaymentsOfStudent, setPayment } from "@/lib/payments";
 import {
   feeAmount,
@@ -13,6 +14,8 @@ import {
 import {
   addMakeup,
   addTrial,
+  buildSession,
+  reactivationBlock,
   removeBooking,
   removeUpcomingBookingsOfSlot,
   removeBookingsOfStudent,
@@ -20,6 +23,7 @@ import {
   setBookingStatus,
   sortBlockedPeriods,
   validateBlockedPeriod,
+  type ReactivationBlock,
 } from "@/lib/schedule";
 import { validateSettings } from "@/lib/settings";
 import { slotsOverlap, sortSlots, validateNewSlot } from "@/lib/slots";
@@ -87,6 +91,8 @@ export const useStudio = () => {
 
   /** Cria ou atualiza um plano. Devolve a mensagem de erro, ou `null`. */
   const savePlan = (draft: PlanDraft, editingId: string | null) => {
+    if (!editingId && current().plans.length >= ACCOUNT_LIMITS.plans)
+      return accountLimitText(ACCOUNT_LIMITS.plans, "planos");
     const clean = { ...draft, name: draft.name.trim() };
     const error = validatePlan(clean, current().plans, editingId);
     if (error) return error;
@@ -110,6 +116,7 @@ export const useStudio = () => {
 
   /** Devolve a mensagem de erro, ou `null` quando adicionou. */
   const addSlot = (candidate: Pick<ClassSlot, "weekday" | "startTime">) => {
+    if (current().slots.length >= ACCOUNT_LIMITS.slots) return accountLimitText(ACCOUNT_LIMITS.slots, "horários");
     const error = validateNewSlot(candidate, current().slots, current().settings);
     if (error) return error;
     update((s) => ({ ...s, slots: [...s.slots, { id: newId(), ...candidate }] }));
@@ -121,6 +128,7 @@ export const useStudio = () => {
     const before = current().slots;
     const next = [...before];
     for (const candidate of candidates) {
+      if (next.length >= ACCOUNT_LIMITS.slots) break;
       if (next.some((slot) => slotsOverlap(slot, candidate, current().settings))) continue;
       next.push({ id: newId(), ...candidate });
     }
@@ -163,10 +171,24 @@ export const useStudio = () => {
   const setBookings = (change: (bookings: Booking[]) => Booking[]) =>
     update((s) => ({ ...s, bookings: change(s.bookings) }));
 
+  /**
+   * Marca a presença de um aluno fixo. Devolve por que não marcou (desfazer o
+   * "Desmarcou" sem vaga ou sem o crédito daquela aula), ou `null`.
+   */
   const markAttendance = (
     target: { slotId: string; date: DateKey; studentId: string },
     status: BookingStatus,
-  ) => setBookings((b) => setAttendance(b, target, status, newId()));
+  ): ReactivationBlock | null => {
+    const s = current();
+    const slot = s.slots.find((x) => x.id === target.slotId);
+    if (slot) {
+      const session = buildSession(slot, target.date, s.students, s.bookings, s.blockedPeriods, s.settings.capacity);
+      const block = reactivationBlock(session, target.studentId, s.bookings, status);
+      if (block) return block;
+    }
+    setBookings((b) => setAttendance(b, target, status, newId()));
+    return null;
+  };
 
   const bookMakeup = (target: { slotId: string; date: DateKey; studentId: string }) =>
     setBookings((b) => addMakeup(b, target, newId()));
@@ -183,6 +205,8 @@ export const useStudio = () => {
   const addBlockedPeriod = (startDate: DateKey, endDate: DateKey, reason: string) => {
     const error = validateBlockedPeriod(startDate, endDate);
     if (error) return error;
+    if (current().blockedPeriods.length >= ACCOUNT_LIMITS.blockedPeriods)
+      return accountLimitText(ACCOUNT_LIMITS.blockedPeriods, "períodos bloqueados");
     // Sem motivo fica vazio: a tela mostra com o nome do ramo, que pode mudar depois.
     const period: BlockedPeriod = { id: newId(), startDate, endDate, reason: reason.trim() };
     update((s) => ({ ...s, blockedPeriods: [...s.blockedPeriods, period] }));

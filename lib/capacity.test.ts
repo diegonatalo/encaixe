@@ -111,7 +111,45 @@ describe("touchedBy", () => {
     expect(touchedBy([makeup], [student("b", ["s1", "s2"])])).toEqual({
       sessions: [{ slotId: "s1", date: DATE }],
       slotIds: ["s1", "s2"],
-      makeupStudentIds: ["a"],
+      creditStudentIds: ["a"],
     });
+  });
+});
+
+describe("reativar uma aula fixa desmarcada", () => {
+  // capacidade 2, dois alunos fixos; "a" desmarcou e "b2" repôs na vaga dela
+  const fixed = [student("a", ["s1"]), student("b", ["s1"])];
+  const cancelled = booking({ id: "cancel-a", kind: "regular", studentId: "a", guestName: null, status: "cancelled" });
+  const makeupOther = booking({ kind: "makeup", studentId: "c", guestName: null });
+  const before = data({ students: fixed, bookings: [cancelled, makeupOther] });
+
+  it("recusa voltar para agendado (o registro é apagado) quando a vaga foi ocupada", () => {
+    const after = data({ students: fixed, bookings: [makeupOther] });
+    expect(exceedsCapacity(before, after, touchedBy([], [], [cancelled]))).toBe(true);
+  });
+
+  it("recusa marcar presente quando a vaga foi ocupada", () => {
+    const present = { ...cancelled, status: "present" as const };
+    const after = data({ students: fixed, bookings: [present, makeupOther] });
+    expect(exceedsCapacity(before, after, touchedBy([present], [], [], [cancelled]))).toBe(true);
+  });
+
+  it("aceita quando ainda há vaga e crédito", () => {
+    const free = data({ students: fixed, bookings: [cancelled] });
+    expect(exceedsCapacity(free, data({ students: fixed, bookings: [] }), touchedBy([], [], [cancelled]))).toBe(false);
+  });
+
+  it("recusa quando o crédito daquela aula já foi usado numa reposição", () => {
+    // um horário com vaga sobrando: só o crédito impede
+    const roomy = (bookings: Booking[]) => data({ students: [student("a", ["s1"])], bookings, capacity: 5 });
+    const ownMakeup = booking({ kind: "makeup", studentId: "a", guestName: null, date: "2026-11-09" });
+    const touch = touchedBy([], [], [cancelled]);
+    expect(touch.creditStudentIds).toEqual(["a"]);
+    expect(exceedsCapacity(roomy([cancelled, ownMakeup]), roomy([ownMakeup]), touch)).toBe(true);
+  });
+
+  it("apagar uma presença comum não entra na checagem", () => {
+    const present = booking({ kind: "regular", studentId: "a", guestName: null, status: "present" });
+    expect(isEmptyTouch(touchedBy([], [], [present]))).toBe(true);
   });
 });

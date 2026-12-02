@@ -91,7 +91,7 @@ test("dois aparelhos não ocupam a mesma última vaga do horário fixo", async (
   await createStudent(page, "Primeiro da vaga");
 
   await other.getByRole("button", { name: "Salvar aluno" }).click();
-  await expect(other.getByRole("alert").filter({ hasText: "mudou em outro aparelho" })).toBeVisible();
+  await expect(other.getByRole("alert").filter({ hasText: "Não havia vaga" })).toBeVisible();
 
   await page.reload();
   await expect(page.getByText("Primeiro da vaga")).toBeVisible();

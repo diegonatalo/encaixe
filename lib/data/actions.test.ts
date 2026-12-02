@@ -8,8 +8,10 @@ vi.mock("@/lib/session", () => ({ getCurrentUser: async () => ({ id: "u1" }) }))
 
 import { saveChanges } from "./actions";
 import { DEFAULT_SETTINGS } from "@/lib/constants";
-import { slots, studioSettings } from "@/lib/db/schema";
-import { settingsToRow, slotToRow, studentToRow } from "./rows";
+import { bookings, plans, slots, students, studioSettings } from "@/lib/db/schema";
+import { ACCOUNT_LIMITS } from "@/lib/limits";
+import type { Booking, Plan } from "@/types/pilates";
+import { bookingToRow, planToRow, settingsToRow, slotToRow, studentToRow } from "./rows";
 
 const base = { ...createEmptyStudent("a", "2026-01-01"), name: "Ana" };
 
@@ -58,10 +60,10 @@ describe("saveChanges", () => {
     const settings = settingsToRow("u1", DEFAULT_SETTINGS);
     const grid = saved.map((slot) => slotToRow("u1", slot));
     const rowsOf = (table: unknown) => (table === studioSettings ? [settings] : table === slots ? [...grid] : []);
-    const select = () => ({
+    const select = (fields?: { n?: unknown }) => ({
       from: (table: unknown) => ({
         where: () => {
-          const rows = rowsOf(table);
+          const rows = fields?.n ? [{ n: rowsOf(table).length }] : rowsOf(table);
           return { then: (resolve: (r: unknown) => unknown) => resolve(rows), for: async () => rows };
         },
       }),
@@ -93,5 +95,104 @@ describe("saveChanges", () => {
     changes.upsert.slots.push({ id: "s3", weekday: 2, startTime: "08:00" });
 
     expect(await saveChanges("u1", changes)).toBe("saved");
+  });
+  /**
+   * A transaction over tables kept in memory (one account, so the filters are
+   * ignored): enough for the capacity and account-cap checks.
+   */
+  const memoryTx = (tables: Map<unknown, Record<string, unknown>[]>) => {
+    const rowsOf = (table: unknown) => tables.get(table) ?? [];
+    const result = (rows: unknown[]) => ({
+      then: (resolve: (r: unknown) => unknown) => resolve(rows),
+      for: async () => rows,
+      orderBy: () => ({ for: async () => rows }),
+    });
+    const select = (fields?: { n?: unknown }) => ({
+      from: (table: unknown) => ({
+        where: () => result(fields?.n ? [{ n: rowsOf(table).length }] : [...rowsOf(table)]),
+      }),
+    });
+    const insert = vi.fn((table: unknown) => ({
+      values: (rows: Record<string, unknown>[]) => ({
+        onConflictDoUpdate: async () => {
+          const list = rowsOf(table).filter((row) => !rows.some((r) => r.id === row.id));
+          tables.set(table, [...list, ...rows]);
+        },
+      }),
+    }));
+    transaction.mockImplementation(async (run: (tx: unknown) => unknown) => run({ select, insert }));
+    return insert;
+  };
+
+  const settingsRow = (capacity: number) => settingsToRow("u1", { ...DEFAULT_SETTINGS, capacity });
+
+  it("recusa como vaga cheia, não como outro aparelho, reativar uma aula desmarcada cuja vaga foi ocupada", async () => {
+    // capacidade 2: Ana e Bia fixas; Ana desmarcou e Caio repôs na vaga dela
+    const cancelled: Booking = {
+      id: "ca", slotId: "s1", date: "2026-11-09", kind: "regular", status: "cancelled", studentId: "a", guestName: null,
+    };
+    const makeup: Booking = { ...cancelled, id: "mc", kind: "makeup", status: "scheduled", studentId: "c" };
+    memoryTx(
+      new Map<unknown, Record<string, unknown>[]>([
+        [studioSettings, [settingsRow(2)]],
+        [slots, [slotToRow("u1", { id: "s1", weekday: 1, startTime: "08:00" })]],
+        [
+          students,
+          [
+            studentToRow("u1", { ...base, slotIds: ["s1"] }),
+            studentToRow("u1", { ...base, id: "b", name: "Bia", slotIds: ["s1"] }),
+            studentToRow("u1", { ...base, id: "c", name: "Caio" }),
+          ],
+        ],
+        [bookings, [bookingToRow("u1", cancelled), bookingToRow("u1", makeup)]],
+      ]),
+    );
+    const changes = emptyChanges();
+    changes.upsert.bookings.push({ ...cancelled, status: "present" });
+    changes.before.bookings.push(cancelled);
+
+    expect(await saveChanges("u1", changes)).toBe("full");
+  });
+
+  describe("teto de registros por conta", () => {
+    const plan = (i: number): Plan => ({ id: `p${i}`, name: `Plano ${i}`, weeklyClasses: 1, amount: 100 });
+    const accountWith = (count: number) =>
+      memoryTx(
+        new Map<unknown, Record<string, unknown>[]>([
+          [studioSettings, [settingsRow(3)]],
+          [plans, Array.from({ length: count }, (_, i) => planToRow("u1", plan(i)))],
+        ]),
+      );
+
+    it("recusa o plano novo quando a conta está cheia", async () => {
+      accountWith(ACCOUNT_LIMITS.plans);
+      const changes = emptyChanges();
+      changes.upsert.plans.push(plan(ACCOUNT_LIMITS.plans));
+      expect(await saveChanges("u1", changes)).toBe("limit");
+    });
+
+    it("aceita o último plano antes do teto", async () => {
+      accountWith(ACCOUNT_LIMITS.plans - 1);
+      const changes = emptyChanges();
+      changes.upsert.plans.push(plan(ACCOUNT_LIMITS.plans));
+      expect(await saveChanges("u1", changes)).toBe("saved");
+    });
+
+    it("conta acima do teto (dados antigos) continua editando o que já existe", async () => {
+      accountWith(ACCOUNT_LIMITS.plans + 5);
+      const changes = emptyChanges();
+      changes.upsert.plans.push({ ...plan(0), name: "Renomeado" });
+      changes.before.plans.push(plan(0));
+      expect(await saveChanges("u1", changes)).toBe("saved");
+    });
+
+    it("recusa um lote com mais horários que o teto antes de conferir a grade", async () => {
+      const insert = accountWith(0);
+      const changes = emptyChanges();
+      for (let i = 0; i <= ACCOUNT_LIMITS.slots; i++)
+        changes.upsert.slots.push({ id: `s${i}`, weekday: 1, startTime: "08:00" });
+      expect(await saveChanges("u1", changes)).toBe("limit");
+      expect(insert).not.toHaveBeenCalled();
+    });
   });
 });

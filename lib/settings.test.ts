@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS } from "@/lib/constants";
 import { findOverlap, formatMinutes, overlappingPairs, validateSettings } from "@/lib/settings";
-import type { ClassSlot, StudioSettings } from "@/types/pilates";
+import { minutesToTime, slotsOverlap } from "@/lib/slots";
+import type { ClassSlot, StudioSettings, Weekday } from "@/types/pilates";
 
 const settings = (overrides: Partial<StudioSettings> = {}): StudioSettings => ({
   ...DEFAULT_SETTINGS,
@@ -59,6 +60,32 @@ describe("overlappingPairs", () => {
     expect([...pairs]).toEqual(["a@1-08:00|b@1-08:30"]);
     const moved = overlappingPairs([slot("a", 1, "08:00"), slot("b", 1, "08:15")], DEFAULT_SETTINGS);
     expect(pairs.has([...moved][0])).toBe(false);
+  });
+});
+
+describe("overlappingPairs (ordenado)", () => {
+  it("acha os mesmos pares que comparar todos com todos", () => {
+    const times = ["07:00", "07:30", "07:50", "08:00", "09:00", "09:40", "10:00", "23:30"];
+    const grid = Array.from({ length: 40 }, (_, i) =>
+      slot(`s${i}`, ((i * 3) % 7) as Weekday, times[(i * 5) % times.length]),
+    );
+    const timing = { sessionMinutes: 50, breakMinutes: 10 };
+    const brute = new Set<string>();
+    const keyOf = (s: ClassSlot) => `${s.id}@${s.weekday}-${s.startTime}`;
+    for (let i = 0; i < grid.length; i++)
+      for (let j = i + 1; j < grid.length; j++)
+        if (slotsOverlap(grid[i], grid[j], timing)) brute.add([keyOf(grid[i]), keyOf(grid[j])].sort().join("|"));
+    expect(overlappingPairs(grid, timing)).toEqual(brute);
+    expect(brute.size).toBeGreaterThan(0);
+  });
+
+  it("confere a maior grade sem sobreposição possível", () => {
+    // 7 dias de horários de 15 em 15 minutos: 672 horários, nenhum sobreposto
+    const grid = Array.from({ length: 7 * 96 }, (_, i) =>
+      slot(`s${i}`, (i % 7) as Weekday, minutesToTime(Math.floor(i / 7) * 15)),
+    );
+    expect(overlappingPairs(grid, { sessionMinutes: 15, breakMinutes: 0 }).size).toBe(0);
+    expect(findOverlap(grid, { sessionMinutes: 15, breakMinutes: 0 })).toBeNull();
   });
 });
 

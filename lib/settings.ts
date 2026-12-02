@@ -1,21 +1,45 @@
-import { formatSlotShort, slotsOverlap, type SlotTiming } from "@/lib/slots";
+import { formatSlotShort, timeToMinutes, type SlotTiming } from "@/lib/slots";
 import type { ClassSlot, StudioSettings } from "@/types/pilates";
 
 export const SESSION_MINUTES_RANGE = { min: 15, max: 180, step: 5 } as const;
 export const BREAK_MINUTES_OPTIONS = [0, 5, 10, 15, 20, 30] as const;
 export const CAPACITY_RANGE = { min: 1, max: 30 } as const;
 
+/**
+ * Cada par de horários do mesmo dia mais próximos que a duração mais o intervalo.
+ * Ordena por dia e início e compara cada horário só com os seguintes que ainda
+ * cabem na janela: O(n log n) mais o número de pares, em vez de todos com todos.
+ */
+const forEachOverlap = (
+  slots: ClassSlot[],
+  timing: SlotTiming,
+  visit: (a: ClassSlot, b: ClassSlot) => boolean | void,
+) => {
+  const window = timing.sessionMinutes + timing.breakMinutes;
+  const sorted = slots
+    .map((slot) => ({ slot, minutes: timeToMinutes(slot.startTime) }))
+    .sort((a, b) => a.slot.weekday - b.slot.weekday || a.minutes - b.minutes);
+  for (let i = 0; i < sorted.length; i++) {
+    for (let j = i + 1; j < sorted.length; j++) {
+      const a = sorted[i];
+      const b = sorted[j];
+      if (b.slot.weekday !== a.slot.weekday || b.minutes - a.minutes >= window) break;
+      if (visit(a.slot, b.slot) === true) return;
+    }
+  }
+};
+
 /** Primeiro par de horários que passaria a se sobrepor, ou `null`. */
 export const findOverlap = (
   slots: ClassSlot[],
-  settings: StudioSettings,
+  settings: SlotTiming,
 ): [ClassSlot, ClassSlot] | null => {
-  for (let i = 0; i < slots.length; i++) {
-    for (let j = i + 1; j < slots.length; j++) {
-      if (slotsOverlap(slots[i], slots[j], settings)) return [slots[i], slots[j]];
-    }
-  }
-  return null;
+  let found: [ClassSlot, ClassSlot] | null = null;
+  forEachOverlap(slots, settings, (a, b) => {
+    found = [a, b];
+    return true;
+  });
+  return found;
 };
 
 type Ranges = Pick<StudioSettings, "sessionMinutes" | "breakMinutes" | "capacity">;
@@ -61,12 +85,9 @@ export const validateSettingsRanges = (
 export const overlappingPairs = (slots: ClassSlot[], settings: SlotTiming): Set<string> => {
   const keyOf = (slot: ClassSlot) => `${slot.id}@${slot.weekday}-${slot.startTime}`;
   const pairs = new Set<string>();
-  for (let i = 0; i < slots.length; i++) {
-    for (let j = i + 1; j < slots.length; j++) {
-      if (slotsOverlap(slots[i], slots[j], settings))
-        pairs.add([keyOf(slots[i]), keyOf(slots[j])].sort().join("|"));
-    }
-  }
+  forEachOverlap(slots, settings, (a, b) => {
+    pairs.add([keyOf(a), keyOf(b)].sort().join("|"));
+  });
   return pairs;
 };
 

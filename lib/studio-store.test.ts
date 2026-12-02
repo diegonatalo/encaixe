@@ -25,7 +25,7 @@ describe("createStudioStore", () => {
     await store.flush();
     expect(save).toHaveBeenCalledTimes(1);
     expect(save.mock.calls[0]).toEqual([expect.objectContaining({ upsert: expect.objectContaining({ slots: [slot("s1")] }) })]);
-    expect(store.getStatus()).toEqual({ saving: false, failed: false, conflict: false });
+    expect(store.getStatus()).toEqual({ saving: false, failed: false, refused: null });
   });
 
   it("não chama o servidor quando nada mudou", async () => {
@@ -68,7 +68,7 @@ describe("createStudioStore", () => {
     });
     store.update((s) => ({ ...s, slots: [slot("s1")] }));
     await store.flush();
-    expect(store.getStatus()).toEqual({ saving: false, failed: true, conflict: false });
+    expect(store.getStatus()).toEqual({ saving: false, failed: true, refused: null });
     error.mockRestore();
   });
 
@@ -76,7 +76,14 @@ describe("createStudioStore", () => {
     const store = createStudioStore(initial, async () => "conflict" as const);
     store.update((s) => ({ ...s, slots: [slot("s1")] }));
     await store.flush();
-    expect(store.getStatus()).toEqual({ saving: false, failed: false, conflict: true });
+    expect(store.getStatus()).toEqual({ saving: false, failed: false, refused: "conflict" });
+  });
+
+  it.each(["full", "limit"] as const)("guarda o motivo da recusa (%s)", async (result) => {
+    const store = createStudioStore(initial, async () => result);
+    store.update((s) => ({ ...s, slots: [slot("s1")] }));
+    await store.flush();
+    expect(store.getStatus()).toEqual({ saving: false, failed: false, refused: result });
   });
 
   it("avisa quem está ouvindo", () => {

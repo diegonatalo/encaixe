@@ -18,25 +18,48 @@ export type CapacityTouch = {
   sessions: { slotId: string; date: DateKey }[];
   /** Horários fixos dos alunos editados. */
   slotIds: string[];
-  /** Alunos que ganharam ou reativaram uma reposição. */
-  makeupStudentIds: string[];
+  /**
+   * Alunos cujo saldo de reposições pode ter caído: ganharam uma reposição ou
+   * reativaram uma aula fixa desmarcada (o crédito dela pode já ter sido usado).
+   */
+  creditStudentIds: string[];
 };
 
-/** O que conferir depois de gravar um lote: as presenças e os alunos editados. */
-export const touchedBy = (bookings: Booking[], students: Student[]): CapacityTouch => {
+/** Aula fixa desmarcada: apagá-la ou mudar o status dela devolve o aluno à sessão. */
+const isCancelledRegular = (b: Booking) => b.kind === "regular" && b.status === "cancelled";
+
+/**
+ * O que conferir depois de gravar um lote: as presenças gravadas, os alunos
+ * editados e as aulas fixas desmarcadas que o lote reativou. Desfazer o
+ * "Desmarcou" apaga o registro (`removed`, como estava salvo) ou troca o status
+ * dele (`before`, a versão anterior das presenças gravadas): o aluno volta a
+ * ocupar a vaga e a gastar o crédito que aquela aula tinha gerado.
+ */
+export const touchedBy = (
+  bookings: Booking[],
+  students: Student[],
+  removed: Booking[] = [],
+  before: Booking[] = [],
+): CapacityTouch => {
   const active = bookings.filter((b) => b.status !== "cancelled");
-  const sessions = new Map(active.map(({ slotId, date }) => [`${slotId}|${date}`, { slotId, date }]));
+  const wasCancelled = new Set(before.filter(isCancelledRegular).map((b) => b.id));
+  const reactivated = [
+    ...removed.filter(isCancelledRegular),
+    ...active.filter((b) => b.kind === "regular" && wasCancelled.has(b.id)),
+  ];
+  const sessions = new Map(
+    [...active, ...reactivated].map(({ slotId, date }) => [`${slotId}|${date}`, { slotId, date }]),
+  );
+  const credits = [...active.filter((b) => b.kind === "makeup"), ...reactivated];
   return {
     sessions: [...sessions.values()],
     slotIds: [...new Set(students.filter((s) => s.active).flatMap((s) => s.slotIds))],
-    makeupStudentIds: [
-      ...new Set(active.flatMap((b) => (b.kind === "makeup" && b.studentId ? [b.studentId] : []))),
-    ],
+    creditStudentIds: [...new Set(credits.flatMap((b) => (b.studentId ? [b.studentId] : [])))],
   };
 };
 
 export const isEmptyTouch = (touch: CapacityTouch) =>
-  touch.sessions.length === 0 && touch.slotIds.length === 0 && touch.makeupStudentIds.length === 0;
+  touch.sessions.length === 0 && touch.slotIds.length === 0 && touch.creditStudentIds.length === 0;
 
 const occupied = (data: CapacityData, slotId: string, date: DateKey) => {
   const slot = data.slots.find((s) => s.id === slotId);
@@ -46,7 +69,8 @@ const occupied = (data: CapacityData, slotId: string, date: DateKey) => {
 
 /**
  * `true` quando o lote passou do limite: uma sessão acima da capacidade, um horário
- * fixo com mais alunos que a capacidade ou um aluno com mais reposições que créditos.
+ * fixo com mais alunos que a capacidade ou um aluno com mais reposições que créditos
+ * (inclusive ao reativar a aula desmarcada que gerou o crédito já usado).
  * Só conta o que o lote piorou: o que já estava acima antes (a capacidade diminuiu
  * depois, por exemplo) não trava as outras gravações. São as mesmas regras da tela
  * (`canAddToSession`, `eligibleForMakeup` e a ficha), conferidas de novo no servidor
@@ -62,7 +86,7 @@ export const exceedsCapacity = (before: CapacityData, after: CapacityData, touch
     const now = studentsInSlot(slotId, after.students).length;
     return now > capacity && now > studentsInSlot(slotId, before.students).length;
   });
-  const noCredit = touch.makeupStudentIds.some((studentId) => {
+  const noCredit = touch.creditStudentIds.some((studentId) => {
     const now = creditTotal(studentId, after.bookings);
     return now < 0 && now < creditTotal(studentId, before.bookings);
   });

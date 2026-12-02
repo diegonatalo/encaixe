@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, between, count, eq, inArray, like, sql } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
 import { exceedsCapacity, isEmptyTouch, touchedBy, type CapacityData, type CapacityTouch } from "@/lib/capacity";
 import { DEFAULT_SETTINGS } from "@/lib/constants";
@@ -14,6 +14,7 @@ import {
   students,
   studioSettings,
 } from "@/lib/db/schema";
+import { ACCOUNT_LIMITS, exceedsAccountLimits, yearsOf, type AccountCounts } from "@/lib/limits";
 import { getCurrentUser } from "@/lib/session";
 import { overlappingPairs } from "@/lib/settings";
 import { mergeStudent } from "@/lib/student-merge";
@@ -66,6 +67,10 @@ const excluded = (table: PgTable, columns: string[]) =>
   Object.fromEntries(columns.map((c) => [c, sql.raw(`excluded."${(table as unknown as Record<string, { name: string }>)[c].name}"`)]));
 
 class ConflictError extends Error {}
+/** The batch would leave a session above capacity or a student without credit. */
+class FullError extends Error {}
+/** The batch would add records past one of the account caps (`ACCOUNT_LIMITS`). */
+class LimitError extends Error {}
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -152,7 +157,7 @@ async function loadCapacityData(tx: Tx, userId: string, touch: CapacityTouch): P
   const bookingRows = [];
   for (const part of chunks(dates))
     bookingRows.push(...(await tx.select().from(bookings).where(and(eq(bookings.userId, userId), inArray(bookings.date, part)))));
-  for (const part of chunks(touch.makeupStudentIds))
+  for (const part of chunks(touch.creditStudentIds))
     bookingRows.push(
       ...(await tx.select().from(bookings).where(and(eq(bookings.userId, userId), inArray(bookings.studentId, part)))),
     );
@@ -170,6 +175,44 @@ async function loadCapacityData(tx: Tx, userId: string, touch: CapacityTouch): P
     slots: slotRows.map(slotFromRow),
     capacity: settingsRow ? settingsFromRow(settingsRow).capacity : DEFAULT_SETTINGS.capacity,
   };
+}
+
+/**
+ * How many records the account holds in each table the batch adds to, counted
+ * inside the account lock. Only the tables (and years) the batch writes are
+ * counted, so an edit-only batch costs one cheap `count(*)` per table.
+ */
+async function countRecords(tx: Tx, userId: string, upsert: StudioChanges["upsert"]): Promise<AccountCounts> {
+  const total = async (table: typeof plans | typeof slots | typeof students | typeof blockedPeriods) => {
+    const [row] = await tx.select({ n: count() }).from(table).where(eq(table.userId, userId));
+    return Number(row?.n ?? 0);
+  };
+  const counts: AccountCounts = {};
+  if (upsert.students.length) counts.students = await total(students);
+  if (upsert.slots.length) counts.slots = await total(slots);
+  if (upsert.plans.length) counts.plans = await total(plans);
+  if (upsert.blockedPeriods.length) counts.blockedPeriods = await total(blockedPeriods);
+  if (upsert.bookings.length) {
+    counts.bookingsByYear = {};
+    for (const year of yearsOf(upsert.bookings.map((b) => b.date))) {
+      const [row] = await tx
+        .select({ n: count() })
+        .from(bookings)
+        .where(and(eq(bookings.userId, userId), between(bookings.date, `${year}-01-01`, `${year}-12-31`)));
+      counts.bookingsByYear[year] = Number(row?.n ?? 0);
+    }
+  }
+  if (upsert.payments.length) {
+    counts.paymentsByYear = {};
+    for (const year of yearsOf(upsert.payments.map((p) => p.month))) {
+      const [row] = await tx
+        .select({ n: count() })
+        .from(payments)
+        .where(and(eq(payments.userId, userId), like(payments.month, `${year}-%`)));
+      counts.paymentsByYear[year] = Number(row?.n ?? 0);
+    }
+  }
+  return counts;
 }
 
 /**
@@ -230,8 +273,15 @@ export async function saveChanges(owner: unknown, input: unknown): Promise<SaveR
     const upsert = await mergeOthers(tx, userId, changes);
     // Vacancies and credits are checked on screen, but two devices can both see the
     // last free seat: compare what is saved before and after this batch.
-    const touch = touchedBy(upsert.bookings, editedStudents);
+    // Undoing a "cancelled" mark deletes the row or changes its status: the student
+    // takes the seat back and spends the credit that class had earned.
+    const removedBookings = before.bookings.filter((b) => remove.bookings.includes(b.id));
+    const touch = touchedBy(upsert.bookings, editedStudents, removedBookings, before.bookings);
     const capacityBefore = isEmptyTouch(touch) ? null : await loadCapacityData(tx, userId, touch);
+    // One batch never brings more slots than the cap, so the grid checks below
+    // stay bounded even before the caps are counted again after the writes.
+    if (upsert.slots.length > ACCOUNT_LIMITS.slots) throw new LimitError();
+    const countsBefore = await countRecords(tx, userId, upsert);
     // The screen refuses overlapping slots, but two devices can each add one that
     // fits its own grid. Overlaps saved before these rules existed stay allowed.
     const checksGrid = upsert.slots.length > 0 || changes.settings !== undefined;
@@ -323,6 +373,8 @@ export async function saveChanges(owner: unknown, input: unknown): Promise<SaveR
           set: excluded(payments, ["paid", "paidAt", "amount"]),
         });
 
+    if (exceedsAccountLimits(countsBefore, await countRecords(tx, userId, upsert))) throw new LimitError();
+
     if (checksGrid) {
       const [slotRows, [settingsRow]] = [
         await tx.select().from(slots).where(eq(slots.userId, userId)),
@@ -345,7 +397,7 @@ export async function saveChanges(owner: unknown, input: unknown): Promise<SaveR
     }
 
     if (capacityBefore && exceedsCapacity(capacityBefore, await loadCapacityData(tx, userId, touch), touch))
-      throw new ConflictError();
+      throw new FullError();
   };
 
   try {
@@ -353,6 +405,8 @@ export async function saveChanges(owner: unknown, input: unknown): Promise<SaveR
     return "saved";
   } catch (error) {
     if (error instanceof ConflictError) return "conflict";
+    if (error instanceof FullError) return "full";
+    if (error instanceof LimitError) return "limit";
     // The driver's error carries the query values (health data): only its code may be logged.
     const code = (error as { cause?: { code?: unknown } } | null)?.cause?.code;
     console.error("saveChanges failed", typeof code === "string" ? code : "no code");
