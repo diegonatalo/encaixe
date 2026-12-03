@@ -10,7 +10,7 @@ import { StudentForm } from "@/components/student-form";
 import { StudentRow } from "@/components/student-row";
 import { cn } from "@/lib/cn";
 import { useStudio } from "@/hooks/use-studio";
-import { useToday } from "@/hooks/use-today";
+import { useStudioToday } from "@/hooks/use-studio-today";
 import { creditBalance } from "@/lib/credits";
 import { todayKey } from "@/lib/dates";
 import { newId } from "@/lib/ids";
@@ -33,7 +33,7 @@ export const StudentsScreen = () => {
     settings,
     business,
   } = useStudio();
-  const today = useToday(settings.timeZone);
+  const today = useStudioToday(settings.timeZone);
   const [creating, setCreating] = useState<Student | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [query, setQuery] = useState("");

@@ -21,7 +21,7 @@ const dayFormatOf = (timeZone: string): Intl.DateTimeFormat => {
 /**
  * "Hoje" no fuso do estúdio (das configurações), e não no do aparelho: um
  * notebook em UTC ou alguém viajando vê o mesmo dia que o estúdio. Serve a quem
- * grava uma data (anotação, aluno novo, horário excluído) e ao `useToday`.
+ * grava uma data (anotação, aluno novo, horário excluído) e ao `useStudioToday`.
  * Um fuso que o navegador não conhece cai no padrão.
  */
 export const todayKey = (timeZone: string = DEFAULT_TIME_ZONE, now: Date = new Date()): DateKey => {

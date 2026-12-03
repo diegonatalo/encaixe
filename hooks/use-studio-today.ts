@@ -1,0 +1,19 @@
+import { useCallback, useSyncExternalStore } from "react";
+import { todayKey } from "@/lib/dates";
+
+const subscribe = (onChange: () => void) => {
+  // O dia pode virar com o app aberto.
+  const id = window.setInterval(onChange, 60_000);
+  return () => window.clearInterval(id);
+};
+
+/**
+ * Data de hoje no fuso do estúdio (das configurações), no formato "AAAA-MM-DD",
+ * e não no fuso do aparelho. Vazia no servidor e na hidratação: a data só é
+ * calculada no navegador (sem `new Date()` no render). O `useToday` do modelo
+ * segue o fuso do aparelho.
+ */
+export const useStudioToday = (timeZone: string): string => {
+  const snapshot = useCallback(() => todayKey(timeZone), [timeZone]);
+  return useSyncExternalStore(subscribe, snapshot, () => "");
+};
