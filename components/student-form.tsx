@@ -119,7 +119,7 @@ export const StudentForm = ({
     setError(null);
     setField("evolution", [
       ...draft.evolution,
-      { id: newId(), date: todayKey(), text },
+      { id: newId(), date: todayKey(settings.timeZone), text },
     ]);
     setNoteText("");
   };

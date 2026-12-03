@@ -23,7 +23,7 @@ describe("BusinessGate", () => {
     await userEvent.click(start);
 
     expect(screen.getByText("App aberto")).toBeInTheDocument();
-    expect(stored("settings")).toEqual({ businessType: "psychology", sessionMinutes: 50, breakMinutes: 10, capacity: 1 });
+    expect(stored("settings")).toEqual({ businessType: "psychology", sessionMinutes: 50, breakMinutes: 10, capacity: 1, timeZone: "America/Sao_Paulo" });
   });
 
   it("conta que já escolheu abre direto", () => {

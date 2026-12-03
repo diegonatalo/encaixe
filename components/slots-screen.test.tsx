@@ -97,7 +97,27 @@ describe("SlotsScreen", () => {
       expect(screen.getByText(/Cada aula dura 50 min, com até 4 alunos por horário/)).toBeInTheDocument();
       expect(
         stored("settings"),
-      ).toEqual({ businessType: "pilates", sessionMinutes: 50, breakMinutes: 10, capacity: 4 });
+      ).toEqual({
+        businessType: "pilates",
+        sessionMinutes: 50,
+        breakMinutes: 10,
+        capacity: 4,
+        timeZone: "America/Sao_Paulo",
+      });
+    });
+
+    it("parte do horário de Brasília e salva outro fuso do Brasil", async () => {
+      const user = userEvent.setup();
+      renderStudio(<SlotsScreen />);
+      const zone = screen.getByRole("combobox", { name: /Fuso horário/ });
+      expect(zone).toHaveValue("America/Sao_Paulo");
+      expect(screen.getAllByRole("option", { name: /UTC−/ })).toHaveLength(4);
+      await user.selectOptions(zone, "America/Manaus");
+      await user.click(screen.getByRole("button", { name: "Salvar configurações" }));
+
+      expect(screen.getByRole("status")).toHaveTextContent("Configurações salvas.");
+      expect(stored("settings")).toMatchObject({ timeZone: "America/Manaus" });
+      expect(savedChanges().at(-1)?.settings?.timeZone).toBe("America/Manaus");
     });
 
     it("não salva duração que sobrepõe horários existentes", async () => {

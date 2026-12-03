@@ -127,6 +127,8 @@ export const studioSettings = pgTable("studio_settings", {
   sessionMinutes: integer("session_minutes").notNull(),
   breakMinutes: integer("break_minutes").notNull(),
   capacity: integer("capacity").notNull(),
+  /** IANA time zone that decides "today" for the account. */
+  timeZone: text("time_zone").notNull().default("America/Sao_Paulo"),
   /** Not used since the backup file was removed; dropped in a later migration (two-step rule). */
   lastBackup: date("last_backup"),
 });

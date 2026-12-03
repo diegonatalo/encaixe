@@ -19,6 +19,9 @@ describe("isSettings", () => {
     expect(isSettings({ ...ok, breakMinutes: 61 })).toBe(false);
     expect(isSettings({ ...ok, capacity: 31 })).toBe(false);
     expect(isSettings({ ...ok, capacity: 1000 })).toBe(false);
+    expect(isSettings({ ...ok, timeZone: "America/Manaus" })).toBe(true);
+    expect(isSettings({ ...ok, timeZone: "Europe/Lisbon" })).toBe(false);
+    expect(isSettings({ ...ok, timeZone: 3 })).toBe(false);
   });
 });
 

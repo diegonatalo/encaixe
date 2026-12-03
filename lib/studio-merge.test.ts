@@ -4,7 +4,7 @@ import { createEmptyStudent } from "@/lib/students";
 import type { Booking, ClassSlot, MonthlyPayment, Plan, Student, StudioSettings } from "@/types/pilates";
 
 const plan: Plan = { id: "p", name: "2x", weeklyClasses: 2, amount: 200 };
-const settings: StudioSettings = { businessType: "pilates", sessionMinutes: 50, breakMinutes: 10, capacity: 3 };
+const settings: StudioSettings = { businessType: "pilates", sessionMinutes: 50, breakMinutes: 10, capacity: 3, timeZone: "America/Sao_Paulo" };
 const payment: MonthlyPayment = { studentId: "a", month: "2026-11", paid: true, paidAt: "2026-11-05", amount: 200 };
 const booking: Booking = {
   id: "b1",
@@ -47,6 +47,14 @@ describe("mergeSettings", () => {
     ];
     expect(mergeSettings(settings, { ...settings, sessionMinutes: 75 }, settings, slots)).toBeNull();
     expect(mergeSettings(settings, { ...settings, capacity: 5 }, settings, slots)?.capacity).toBe(5);
+  });
+
+  it("uma aba aberta antes do fuso existir não apaga o fuso salvo", () => {
+    const old: Partial<StudioSettings> = { ...settings };
+    delete old.timeZone;
+    const current = { ...settings, timeZone: "America/Manaus" };
+    const merged = mergeSettings(old as StudioSettings, { ...old, capacity: 5 } as StudioSettings, current, []);
+    expect(merged).toEqual({ ...current, capacity: 5 });
   });
 });
 

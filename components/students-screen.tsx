@@ -33,7 +33,7 @@ export const StudentsScreen = () => {
     settings,
     business,
   } = useStudio();
-  const today = useToday();
+  const today = useToday(settings.timeZone);
   const [creating, setCreating] = useState<Student | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
@@ -56,7 +56,7 @@ export const StudentsScreen = () => {
       setFull(true);
       return;
     }
-    setCreating(createEmptyStudent(newId(), todayKey()));
+    setCreating(createEmptyStudent(newId(), todayKey(settings.timeZone)));
   };
 
   const statusOf = (student: Student) =>

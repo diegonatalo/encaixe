@@ -21,6 +21,8 @@ export type StudioSettings = {
   breakMinutes: number;
   /** Clientes por horário. */
   capacity: number;
+  /** Fuso do estúdio (IANA, ex. `America/Sao_Paulo`): define o "hoje" em qualquer aparelho. */
+  timeZone: string;
 };
 
 /** Horário fixo da grade semanal. A duração e a capacidade vêm de `StudioSettings`. */

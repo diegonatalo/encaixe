@@ -8,6 +8,7 @@ import { SlotsScreen } from "@/components/slots-screen";
 import { StudentsScreen } from "@/components/students-screen";
 import { renderStudio, resetStudio, seed } from "@/components/studio-test-utils";
 import { BUSINESSES, BUSINESS_ORDER } from "@/lib/business";
+import { DEFAULT_SETTINGS } from "@/lib/constants";
 import { createEmptyStudent } from "@/lib/students";
 import type { BusinessType, ClassSlot, Student, StudioSettings } from "@/types/pilates";
 
@@ -72,7 +73,7 @@ const person: Student = {
 };
 
 describe.each(BUSINESS_ORDER)("vocabulário: %s", (type) => {
-  const settings: StudioSettings = { ...BUSINESSES[type].defaults, businessType: type };
+  const settings: StudioSettings = { ...DEFAULT_SETTINGS, ...BUSINESSES[type].defaults, businessType: type };
 
   beforeEach(() => {
     resetStudio();

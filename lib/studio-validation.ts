@@ -49,6 +49,7 @@ export const isSettings = (v: unknown, saved?: unknown): boolean =>
   isIntIn(v.sessionMinutes, 1, 600) &&
   isIntIn(v.breakMinutes, 0, 600) &&
   isIntIn(v.capacity, 1, 1000) &&
+  (v.timeZone === undefined || isStr(v.timeZone, 64)) &&
   validateSettingsRanges(v as StudioSettings, saved as StudioSettings | undefined) === null;
 
 export const isPlan = (v: unknown, saved?: unknown): boolean =>

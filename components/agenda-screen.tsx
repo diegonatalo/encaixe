@@ -27,7 +27,7 @@ export const AgendaScreen = () => {
     settings,
     business,
   } = useStudio();
-  const today = useToday();
+  const today = useToday(settings.timeZone);
   const [picked, setPicked] = useState<string | null>(null);
   const selected = picked ?? today;
 

@@ -1,3 +1,4 @@
+import { DEFAULT_TIME_ZONE } from "@/lib/constants";
 import type { DateKey, Weekday } from "@/types/pilates";
 
 const pad = (value: number): string => String(value).padStart(2, "0");
@@ -6,12 +7,33 @@ const pad = (value: number): string => String(value).padStart(2, "0");
 export const toDateKey = (date: Date): DateKey =>
   `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 
+const dayFormats = new Map<string, Intl.DateTimeFormat>();
+
+const dayFormatOf = (timeZone: string): Intl.DateTimeFormat => {
+  let format = dayFormats.get(timeZone);
+  if (!format) {
+    format = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" });
+    dayFormats.set(timeZone, format);
+  }
+  return format;
+};
+
 /**
- * "Hoje" no relógio e no fuso do aparelho, para quem grava uma data (anotação,
- * aluno novo, horário excluído). A tela usa `useToday`, que segue o modelo e
- * calcula o mesmo valor.
+ * "Hoje" no fuso do estúdio (das configurações), e não no do aparelho: um
+ * notebook em UTC ou alguém viajando vê o mesmo dia que o estúdio. Serve a quem
+ * grava uma data (anotação, aluno novo, horário excluído) e ao `useToday`.
+ * Um fuso que o navegador não conhece cai no padrão.
  */
-export const todayKey = (now: Date = new Date()): DateKey => toDateKey(now);
+export const todayKey = (timeZone: string = DEFAULT_TIME_ZONE, now: Date = new Date()): DateKey => {
+  let format: Intl.DateTimeFormat;
+  try {
+    format = dayFormatOf(timeZone);
+  } catch {
+    format = dayFormatOf(DEFAULT_TIME_ZONE);
+  }
+  const parts = Object.fromEntries(format.formatToParts(now).map((part) => [part.type, part.value]));
+  return `${parts.year}-${parts.month}-${parts.day}`;
+};
 
 /** Data local à meia-noite. */
 export const parseDateKey = (key: DateKey): Date => {

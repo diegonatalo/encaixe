@@ -1,11 +1,5 @@
-import { useSyncExternalStore } from "react";
-
-const pad = (value: number) => String(value).padStart(2, "0");
-
-const todayKey = () => {
-  const now = new Date();
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-};
+import { useCallback, useSyncExternalStore } from "react";
+import { todayKey } from "@/lib/dates";
 
 const subscribe = (onChange: () => void) => {
   // O dia pode virar com o app aberto.
@@ -14,8 +8,10 @@ const subscribe = (onChange: () => void) => {
 };
 
 /**
- * Data local de hoje no formato "AAAA-MM-DD". Vazia no servidor e na
- * hidratação: a data só é calculada no navegador (sem `new Date()` no render).
+ * Data de hoje no fuso do estúdio, no formato "AAAA-MM-DD". Vazia no servidor e
+ * na hidratação: a data só é calculada no navegador (sem `new Date()` no render).
  */
-export const useToday = (): string =>
-  useSyncExternalStore(subscribe, todayKey, () => "");
+export const useToday = (timeZone: string): string => {
+  const snapshot = useCallback(() => todayKey(timeZone), [timeZone]);
+  return useSyncExternalStore(subscribe, snapshot, () => "");
+};
