@@ -7,7 +7,7 @@ import { EmptyState } from "@/components/empty-state";
 import { SessionCard } from "@/components/session-card";
 import { WeekStrip } from "@/components/week-strip";
 import { useStudio } from "@/hooks/use-studio";
-import { useToday } from "@/hooks/use-today";
+import { useStudioToday } from "@/hooks/use-studio-today";
 import { addDays, formatDateBr, weekdayOf } from "@/lib/dates";
 import { sessionsForDate } from "@/lib/schedule";
 import { WEEKDAY_LABELS } from "@/lib/slots";
@@ -27,7 +27,7 @@ export const AgendaScreen = () => {
     settings,
     business,
   } = useStudio();
-  const today = useToday();
+  const today = useStudioToday(settings.timeZone);
   const [picked, setPicked] = useState<string | null>(null);
   const selected = picked ?? today;
 

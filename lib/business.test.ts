@@ -11,7 +11,7 @@ describe("business", () => {
 
   it("as configurações sugeridas de cada ramo são válidas", () => {
     for (const type of BUSINESS_ORDER) {
-      expect(validateSettings({ ...BUSINESSES[type].defaults, businessType: type }, []), type).toBeNull();
+      expect(validateSettings({ ...DEFAULT_SETTINGS, ...BUSINESSES[type].defaults, businessType: type }, []), type).toBeNull();
     }
   });
 
@@ -33,7 +33,13 @@ describe("business", () => {
       sessionMinutes: 50,
       breakMinutes: 10,
       capacity: 1,
+      timeZone: "America/Sao_Paulo",
     });
+  });
+
+  it("mantém o fuso escolhido ao trocar de ramo", () => {
+    const current = { ...DEFAULT_SETTINGS, timeZone: "America/Manaus" };
+    expect(pickBusiness(current, "barber", false).timeZone).toBe("America/Manaus");
   });
 
   it("com horários já criados, só troca o ramo", () => {

@@ -46,7 +46,7 @@ export type BusinessConfig = {
   /** Whether the records hold health data (LGPD sensitive data notice). */
   sensitive: boolean;
   /** Suggested settings when the business is picked on an empty account. */
-  defaults: Omit<StudioSettings, "businessType">;
+  defaults: Omit<StudioSettings, "businessType" | "timeZone">;
 };
 
 const ATTENTION_HINT = "Aparece em destaque na agenda.";
@@ -180,11 +180,12 @@ export const occupancyText = (occupied: number, capacity: number, business: Busi
 
 /**
  * Settings after picking a business. The suggested duration and capacity only
- * apply while the grid is empty, so a change never breaks existing slots.
+ * apply while the grid is empty, so a change never breaks existing slots. The
+ * time zone is the studio's, not the business's: it stays.
  */
 export const pickBusiness = (
   settings: StudioSettings,
   type: BusinessType,
   hasSlots: boolean,
 ): StudioSettings =>
-  hasSlots ? { ...settings, businessType: type } : { ...BUSINESSES[type].defaults, businessType: type };
+  hasSlots ? { ...settings, businessType: type } : { ...settings, ...BUSINESSES[type].defaults, businessType: type };

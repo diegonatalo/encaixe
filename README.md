@@ -202,6 +202,7 @@ types/            Tipos compartilhados do domínio
 |---|---|
 | **Ramo** | Cada conta escolhe um. Ele muda os nomes, a ficha e a sugestão de duração, intervalo e vagas. |
 | **Horário** | Dia da semana e hora de início; duração e vagas definidas pela conta; sem sobreposição. O servidor confere as vagas e os créditos de novo ao salvar: dois aparelhos não ocupam a mesma última vaga. |
+| **Fuso** | O dia de hoje (agenda, mensalidade em atraso, data das anotações) segue o fuso do estúdio, escolhido nas configurações entre os quatro do Brasil, e não o do aparelho. O padrão é o horário de Brasília. |
 | **Atendimento** | Um horário em uma data, com a presença de cada pessoa. É a aula, o treino ou a sessão, conforme o ramo. |
 | **Reposição** | Desmarcar gera 1 crédito, sem expiração; encaixar em uma vaga livre consome 1; cancelar a reposição devolve. Desfazer o "Desmarcou" só vale se a vaga e o crédito daquela aula ainda estiverem livres. |
 | **Avulso** | Vaga livre para quem ainda não tem ficha, só com o nome: aula ou treino experimental, primeira sessão ou cliente avulso. |

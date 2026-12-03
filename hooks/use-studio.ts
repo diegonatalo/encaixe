@@ -141,7 +141,7 @@ export const useStudio = () => {
       ...s,
       slots: s.slots.filter((slot) => slot.id !== slotId),
       students: removeSlotFromStudents(s.students, slotId),
-      bookings: removeUpcomingBookingsOfSlot(s.bookings, slotId, todayKey()),
+      bookings: removeUpcomingBookingsOfSlot(s.bookings, slotId, todayKey(current().settings.timeZone)),
     }));
 
   const saveStudent = (student: Student) =>

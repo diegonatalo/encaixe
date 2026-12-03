@@ -5,6 +5,17 @@ export const SESSION_MINUTES_RANGE = { min: 15, max: 180, step: 5 } as const;
 export const BREAK_MINUTES_OPTIONS = [0, 5, 10, 15, 20, 30] as const;
 export const CAPACITY_RANGE = { min: 1, max: 30 } as const;
 
+/** Os quatro fusos do Brasil, sem horário de verão desde 2019. */
+export const TIME_ZONE_OPTIONS = [
+  { value: "America/Noronha", label: "Fernando de Noronha (UTC−2)" },
+  { value: "America/Sao_Paulo", label: "Horário de Brasília (UTC−3)" },
+  { value: "America/Manaus", label: "Amazonas e Centro-Oeste (UTC−4)" },
+  { value: "America/Rio_Branco", label: "Acre (UTC−5)" },
+] as const;
+
+export const isTimeZoneOption = (value: unknown): value is string =>
+  TIME_ZONE_OPTIONS.some((option) => option.value === value);
+
 /**
  * Cada par de horários do mesmo dia mais próximos que a duração mais o intervalo.
  * Ordena por dia e início e compara cada horário só com os seguintes que ainda
@@ -42,7 +53,8 @@ export const findOverlap = (
   return found;
 };
 
-type Ranges = Pick<StudioSettings, "sessionMinutes" | "breakMinutes" | "capacity">;
+type Ranges = Pick<StudioSettings, "sessionMinutes" | "breakMinutes" | "capacity"> &
+  Partial<Pick<StudioSettings, "timeZone">>;
 
 /**
  * Confere só os limites de duração, intervalo e vagas, sem olhar a grade. Um
@@ -75,6 +87,9 @@ export const validateSettingsRanges = (
       capacity > CAPACITY_RANGE.max)
   )
     return `As vagas por horário devem ficar entre ${CAPACITY_RANGE.min} e ${CAPACITY_RANGE.max}.`;
+  // Uma aba aberta antes do fuso existir manda as configurações sem ele: o salvo continua.
+  if (settings.timeZone !== undefined && !kept("timeZone") && !isTimeZoneOption(settings.timeZone))
+    return "Escolha um dos fusos da lista.";
   return null;
 };
 

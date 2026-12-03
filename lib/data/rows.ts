@@ -23,6 +23,7 @@ export const settingsToRow = (userId: string, s: StudioSettings) => ({
   sessionMinutes: s.sessionMinutes,
   breakMinutes: s.breakMinutes,
   capacity: s.capacity,
+  timeZone: s.timeZone,
 });
 
 export const settingsFromRow = (r: Select<typeof schema.studioSettings>): StudioSettings => ({
@@ -30,6 +31,7 @@ export const settingsFromRow = (r: Select<typeof schema.studioSettings>): Studio
   sessionMinutes: r.sessionMinutes,
   breakMinutes: r.breakMinutes,
   capacity: r.capacity,
+  timeZone: r.timeZone,
 });
 
 export const planToRow = (userId: string, p: Plan): Insert<typeof schema.plans> => ({

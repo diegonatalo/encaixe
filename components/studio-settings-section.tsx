@@ -7,6 +7,7 @@ import {
   BREAK_MINUTES_OPTIONS,
   CAPACITY_RANGE,
   SESSION_MINUTES_RANGE,
+  TIME_ZONE_OPTIONS,
 } from "@/lib/settings";
 import { businessOf } from "@/lib/business";
 import type { StudioSettings } from "@/types/pilates";
@@ -24,6 +25,7 @@ const toDraft = (settings: StudioSettings): Draft => ({
   sessionMinutes: String(settings.sessionMinutes),
   breakMinutes: String(settings.breakMinutes),
   capacity: String(settings.capacity),
+  timeZone: settings.timeZone,
 });
 
 /** Campo numérico vazio vira `NaN`, que a validação recusa. */
@@ -48,6 +50,7 @@ export const StudioSettingsSection = ({ settings, onSave }: Props) => {
       sessionMinutes: toNumber(draft.sessionMinutes),
       breakMinutes: toNumber(draft.breakMinutes),
       capacity: toNumber(draft.capacity),
+      timeZone: draft.timeZone,
     });
     setError(problem);
     setSaved(problem === null);
@@ -100,6 +103,21 @@ export const StudioSettingsSection = ({ settings, onSave }: Props) => {
               value={draft.capacity}
               onChange={(e) => change("capacity", e.target.value)}
             />
+          </Field>
+        </div>
+        <div className="sm:max-w-sm">
+          <Field label="Fuso horário" hint="Define o dia de hoje na agenda, nas mensalidades e nas anotações, em qualquer aparelho.">
+            <select
+              className={INPUT_CLASS}
+              value={draft.timeZone}
+              onChange={(e) => change("timeZone", e.target.value)}
+            >
+              {TIME_ZONE_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
           </Field>
         </div>
         <div className="flex flex-wrap items-center gap-3">

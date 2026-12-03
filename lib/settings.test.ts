@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS } from "@/lib/constants";
-import { findOverlap, formatMinutes, overlappingPairs, validateSettings } from "@/lib/settings";
+import {
+  findOverlap,
+  formatMinutes,
+  overlappingPairs,
+  TIME_ZONE_OPTIONS,
+  validateSettings,
+} from "@/lib/settings";
 import { minutesToTime, slotsOverlap } from "@/lib/slots";
 import type { ClassSlot, StudioSettings, Weekday } from "@/types/pilates";
 
@@ -41,6 +47,20 @@ describe("validateSettings", () => {
       /Seg 08:00 e Seg 09:00 ficariam sobrepostos/,
     );
     expect(validateSettings(settings({ breakMinutes: 10 }), slots)).toMatch(/sobrepostos/);
+  });
+});
+
+describe("fuso do estúdio", () => {
+  it("aceita só os fusos do Brasil da lista", () => {
+    for (const { value } of TIME_ZONE_OPTIONS)
+      expect(validateSettings(settings({ timeZone: value }), [])).toBeNull();
+    expect(validateSettings(settings({ timeZone: "Europe/Lisbon" }), [])).toMatch(/fusos/);
+    expect(validateSettings(settings({ timeZone: "" }), [])).toMatch(/fusos/);
+  });
+
+  it("um fuso já salvo continua aceito enquanto não muda", () => {
+    const saved = settings({ timeZone: "Europe/Lisbon" });
+    expect(validateSettings({ ...saved, capacity: 4 }, [], saved)).toBeNull();
   });
 });
 

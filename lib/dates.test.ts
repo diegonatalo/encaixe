@@ -78,7 +78,18 @@ describe("formatação", () => {
 });
 
 describe("todayKey", () => {
-  it("usa a data local do aparelho, sem passar por UTC", () => {
-    expect(todayKey(new Date(2026, 0, 31, 23, 30))).toBe("2026-01-31");
+  // 01/01/2026 às 02:30 em UTC: ainda é 31/12 em Brasília, já é 01/01 em Noronha
+  const instant = new Date(Date.UTC(2026, 0, 1, 2, 30));
+
+  it("usa o fuso do estúdio, não o do aparelho", () => {
+    expect(todayKey("America/Sao_Paulo", instant)).toBe("2025-12-31");
+    expect(todayKey("America/Noronha", instant)).toBe("2026-01-01");
+    expect(todayKey("America/Rio_Branco", new Date(Date.UTC(2026, 5, 10, 4, 59)))).toBe("2026-06-09");
+    expect(todayKey("America/Rio_Branco", new Date(Date.UTC(2026, 5, 10, 5, 0)))).toBe("2026-06-10");
+  });
+
+  it("sem fuso, ou com um desconhecido, usa o horário de Brasília", () => {
+    expect(todayKey(undefined, instant)).toBe("2025-12-31");
+    expect(todayKey("Nowhere/Invalid", instant)).toBe("2025-12-31");
   });
 });

@@ -1,4 +1,5 @@
 import "server-only";
+import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { rateLimit } from "@/lib/db/schema";
@@ -16,7 +17,9 @@ export async function allowSave(userId: string, now = Date.now()): Promise<boole
   const expired = sql`${rateLimit.lastRequest} <= ${now - SAVE_RATE.windowMs}`;
   const [row] = await db
     .insert(rateLimit)
-    .values({ id: key, key, count: 1, lastRequest: now })
+    .values({ id: randomUUID(), key, count: 1, lastRequest: now })
+    // random `id`: only `key` decides the conflict (with `id = key`, two concurrent
+    // first saves also collided on the primary key and one of them failed)
     .onConflictDoUpdate({
       target: rateLimit.key,
       // `last_request` keeps when the window started
