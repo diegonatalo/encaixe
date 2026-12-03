@@ -15,6 +15,8 @@ vi.mock("better-auth/adapters/drizzle", async () => {
   return { drizzleAdapter: () => memoryAdapter(store) };
 });
 
+import { saveLimitKey } from "@/lib/limits";
+
 const ORIGIN = "http://localhost:3000";
 const PASSWORD = "senha-de-teste-123";
 
@@ -94,9 +96,12 @@ describe("excluir a conta", () => {
     expect(users()).toHaveLength(1);
   });
 
-  it("com a senha certa, apaga a conta", async () => {
+  it("com a senha certa, apaga a conta e o contador de gravações dela", async () => {
     const { cookie } = await signUp();
+    const counter = { key: saveLimitKey(users()[0].id), count: 3, lastRequest: 0 };
+    store.rateLimit.push({ id: counter.key, ...counter }, { id: "ip", key: "127.0.0.1/sign-in", count: 1, lastRequest: 0 });
     expect((await remove({ password: PASSWORD }, cookie)).status).toBe(200);
     expect(users()).toHaveLength(0);
+    expect(store.rateLimit.map((row) => row.key)).toEqual(["127.0.0.1/sign-in"]);
   });
 });

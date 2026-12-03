@@ -5,6 +5,8 @@ import { emptyChanges } from "@/lib/studio-changes";
 const transaction = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/db", () => ({ db: { transaction } }));
 vi.mock("@/lib/session", () => ({ getCurrentUser: async () => ({ id: "u1" }) }));
+const allowSave = vi.hoisted(() => vi.fn(async () => true));
+vi.mock("./save-limit", () => ({ allowSave }));
 
 import { saveChanges } from "./actions";
 import { DEFAULT_SETTINGS } from "@/lib/constants";
@@ -23,6 +25,13 @@ afterEach(() => {
 });
 
 describe("saveChanges", () => {
+  it("recusa sem abrir transação quando a conta passou do limite de gravações", async () => {
+    allowSave.mockResolvedValueOnce(false);
+    expect(await saveChanges("u1", emptyChanges())).toBe("busy");
+    expect(allowSave).toHaveBeenCalledWith("u1");
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
   it("não leva os valores da ficha para o erro nem para o log", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const failure = new Error("Failed query: insert\nparams: hérnia de disco", { cause: { code: "40001" } });

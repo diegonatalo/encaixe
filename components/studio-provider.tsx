@@ -48,6 +48,7 @@ const REFUSALS: Record<Refusal, string> = {
     "Não havia vaga ou crédito de reposição para a sua última alteração, e ela não foi salva. A agenda pode ter mudado em outro aparelho.",
   limit:
     "A conta chegou ao limite de registros, e a sua última alteração não foi salva. Exclua o que não usa mais para liberar espaço.",
+  busy: "Foram muitas alterações seguidas em pouco tempo, e a sua última alteração não foi salva. Espere um minuto.",
 };
 
 /** Avisa quando algo não foi salvo e segura a aba enquanto há mudança a caminho. */

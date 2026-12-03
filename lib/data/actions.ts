@@ -17,6 +17,7 @@ import {
 import { ACCOUNT_LIMITS, exceedsAccountLimits, yearsOf, type AccountCounts } from "@/lib/limits";
 import { getCurrentUser } from "@/lib/session";
 import { newReferences } from "@/lib/references";
+import { allowSave } from "./save-limit";
 import { overlappingPairs } from "@/lib/settings";
 import { mergeStudent } from "@/lib/student-merge";
 import { same } from "@/lib/three-way";
@@ -317,6 +318,8 @@ async function missingReferences(tx: Tx, userId: string, refs: ReturnType<typeof
 /** Applies one batch of changes from the app, all or nothing. */
 export async function saveChanges(owner: unknown, input: unknown): Promise<SaveResult> {
   const userId = await requireUserId(owner);
+  // before any parsing or locking: a flood of saves costs one small statement each
+  if (!(await allowSave(userId))) return "busy";
   const changes = parseChanges(input);
   if (!changes) throw new Error("Dados inválidos.");
   const { before, remove } = changes;

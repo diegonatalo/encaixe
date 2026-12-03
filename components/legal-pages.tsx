@@ -5,7 +5,7 @@ import { PrintButton } from "@/components/print-button";
 import { PRIVACY_EMAIL, SITE_NAME, SOURCE_URL } from "@/lib/site";
 
 /** Data da última mudança nos textos (`AAAA-MM-DD`). */
-const UPDATED_AT = "2026-11-22";
+const UPDATED_AT = "2026-12-03";
 
 const linkClass = "font-semibold text-primary underline underline-offset-2";
 
@@ -37,7 +37,8 @@ export const PrivacyPage = () => (
               <p>
                 Da conta: nome, e-mail e a senha, guardada só como hash (não dá para ler a senha de volta). De cada
                 login: o endereço IP e o navegador usado. Para limitar tentativas de login, também um contador por
-                endereço IP, que não fica ligado à conta.
+                endereço IP, que não fica ligado à conta. Para limitar gravações em excesso, um contador de quantas
+                alterações a conta enviou no último minuto.
               </p>
               <p>
                 Tudo fica num banco de dados Postgres no <strong>Neon</strong>, em São Paulo. No navegador ficam o
@@ -119,7 +120,8 @@ export const PrivacyPage = () => (
               Apague a ficha do cliente na própria tela de fichas. Para apagar tudo, use <strong>Excluir conta</strong>{" "}
               na aba Conta: a conta e os dados dela saem do app e do banco na hora, e você não consegue
               recuperá-los. Cópias podem continuar por um tempo no histórico de recuperação do Neon e em cópias de
-              segurança feitas para manutenção. O contador de tentativas por IP não é apagado com a conta.
+              segurança feitas para manutenção. O contador de gravações sai junto com a conta; o de tentativas por IP
+              não é apagado com ela.
             </p>
           ),
         },
