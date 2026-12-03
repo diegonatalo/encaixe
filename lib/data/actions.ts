@@ -16,6 +16,7 @@ import {
 } from "@/lib/db/schema";
 import { ACCOUNT_LIMITS, exceedsAccountLimits, yearsOf, type AccountCounts } from "@/lib/limits";
 import { getCurrentUser } from "@/lib/session";
+import { newReferences } from "@/lib/references";
 import { overlappingPairs } from "@/lib/settings";
 import { mergeStudent } from "@/lib/student-merge";
 import { same } from "@/lib/three-way";
@@ -259,6 +260,48 @@ async function removalsAreStale(tx: Tx, userId: string, { remove, before }: Stud
   return false;
 }
 
+/**
+ * What a deleted student or slot leaves behind that this screen did not know
+ * about (written by another device since it loaded): the student's bookings and
+ * payments, and the slot in the records' fixed slots. Without it a booking of
+ * nobody keeps a seat, and the record counts a slot that no longer exists.
+ * Past bookings of a deleted slot stay, as on screen: they are the history.
+ */
+async function removeDependents(tx: Tx, userId: string, remove: StudioChanges["remove"]) {
+  for (const part of chunks(remove.students)) {
+    await tx.delete(bookings).where(and(eq(bookings.userId, userId), inArray(bookings.studentId, part)));
+    await tx.delete(payments).where(and(eq(payments.userId, userId), inArray(payments.studentId, part)));
+  }
+  if (!remove.slots.length) return;
+  const removed = new Set(remove.slots);
+  const rows = await tx
+    .select({ id: students.id, slotIds: students.slotIds })
+    .from(students)
+    .where(eq(students.userId, userId));
+  for (const row of rows) {
+    if (!row.slotIds.some((id) => removed.has(id))) continue;
+    await tx
+      .update(students)
+      .set({ slotIds: row.slotIds.filter((id) => !removed.has(id)) })
+      .where(and(eq(students.userId, userId), eq(students.id, row.id)));
+  }
+}
+
+/** `true` when the batch points to a student or slot another device deleted. */
+async function missingReferences(tx: Tx, userId: string, refs: ReturnType<typeof newReferences>) {
+  const missing = async (table: typeof students | typeof slots, ids: string[]) => {
+    for (const part of chunks(ids)) {
+      const rows = await tx
+        .select({ id: table.id })
+        .from(table)
+        .where(and(eq(table.userId, userId), inArray(table.id, part)));
+      if (rows.length < part.length) return true;
+    }
+    return false;
+  };
+  return (await missing(students, refs.studentIds)) || (await missing(slots, refs.slotIds));
+}
+
 /** Applies one batch of changes from the app, all or nothing. */
 export async function saveChanges(owner: unknown, input: unknown): Promise<SaveResult> {
   const userId = await requireUserId(owner);
@@ -372,6 +415,9 @@ export async function saveChanges(owner: unknown, input: unknown): Promise<SaveR
           target: [payments.userId, payments.studentId, payments.month],
           set: excluded(payments, ["paid", "paidAt", "amount"]),
         });
+
+    await removeDependents(tx, userId, remove);
+    if (await missingReferences(tx, userId, newReferences(changes))) throw new ConflictError();
 
     if (exceedsAccountLimits(countsBefore, await countRecords(tx, userId, upsert))) throw new LimitError();
 

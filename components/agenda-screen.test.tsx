@@ -208,6 +208,22 @@ describe("AgendaScreen", () => {
     expect(saved[0]).toMatchObject({ studentId: "a", status: "cancelled", kind: "regular" });
   });
 
+  it("remove a presença fixa de quem já foi excluído", async () => {
+    const orphan: Booking = {
+      id: "or", slotId: "s1", date: TODAY, kind: "regular", status: "present", studentId: "gone", guestName: null,
+    };
+    seedStudio({ slots: [slot], students: [person("a", "Ana")], bookings: [orphan] });
+    const user = userEvent.setup();
+    renderStudio(<AgendaScreen />);
+
+    expect(screen.getByText(/2\/3 ocupadas/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Remover da sessão — .* excluído/ }));
+
+    expect(screen.getByText(/1\/3 ocupadas/)).toBeInTheDocument();
+    expect(stored("bookings")).toEqual([]);
+    expect(screen.queryByRole("button", { name: /Remover da sessão — Ana/ })).not.toBeInTheDocument();
+  });
+
   describe("reposição", () => {
     const earlier: Booking = {
       id: "old",

@@ -22,7 +22,7 @@ type Props = {
   bookings: Booking[];
   /** Devolve por que não marcou (desfazer o "Desmarcou" sem vaga ou sem crédito). */
   onSetStatus: (attendee: Attendee, status: BookingStatus) => ReactivationBlock | null | void;
-  /** Tira uma reposição ou aula experimental da sessão. */
+  /** Tira da sessão uma reposição, uma aula experimental ou a presença de quem foi excluído. */
   onRemove: (attendee: Attendee) => void;
   onBookMakeup: (studentId: string) => void;
   onBookTrial: (guestName: string) => void;
@@ -40,7 +40,10 @@ const ACTIONS: Record<Action, { label: string; tone: string }> = {
   },
 };
 
-/** Aluno fixo pode desmarcar; reposição e experimental são removidas. */
+/**
+ * Aluno fixo pode desmarcar; reposição e experimental são removidas. A presença
+ * fixa de quem já foi excluído (gravada por outro aparelho) só pode ser removida.
+ */
 const actionsFor = (attendee: Attendee): Action[] =>
   attendee.kind === "regular"
     ? ["present", "absent", "cancelled"]
@@ -186,7 +189,7 @@ export const SessionCard = ({
                         {blockedText(blocked.reason, name)}
                       </p>
                     ) : null}
-                    {attendee.kind !== "regular" ? (
+                    {attendee.kind !== "regular" || !attendee.student ? (
                       <div>
                         <button
                           type="button"
@@ -195,7 +198,9 @@ export const SessionCard = ({
                         >
                           {attendee.kind === "makeup"
                             ? "Cancelar reposição"
-                            : `Remover ${business.oneOff.label.toLowerCase()}`}{" "}
+                            : attendee.kind === "trial"
+                              ? `Remover ${business.oneOff.label.toLowerCase()}`
+                              : "Remover da sessão"}{" "}
                           <span className="sr-only">— {name}</span>
                         </button>
                       </div>
