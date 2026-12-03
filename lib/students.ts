@@ -108,10 +108,10 @@ export const validateStudent = (
 };
 
 /** Alunos ativos matriculados no horário. */
-export const studentsInSlot = (
+export const studentsInSlot = <S extends Pick<Student, "active" | "slotIds">>(
   slotId: string,
-  students: Student[],
-): Student[] => students.filter((s) => s.active && s.slotIds.includes(slotId));
+  students: S[],
+): S[] => students.filter((s) => s.active && s.slotIds.includes(slotId));
 
 export const slotHasVacancy = (
   slotId: string,

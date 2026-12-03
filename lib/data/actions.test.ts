@@ -5,10 +5,12 @@ import { emptyChanges } from "@/lib/studio-changes";
 const transaction = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/db", () => ({ db: { transaction } }));
 vi.mock("@/lib/session", () => ({ getCurrentUser: async () => ({ id: "u1" }) }));
+const allowSave = vi.hoisted(() => vi.fn(async () => true));
+vi.mock("./save-limit", () => ({ allowSave }));
 
 import { saveChanges } from "./actions";
 import { DEFAULT_SETTINGS } from "@/lib/constants";
-import { bookings, plans, slots, students, studioSettings } from "@/lib/db/schema";
+import { bookings, payments, plans, slots, students, studioSettings } from "@/lib/db/schema";
 import { ACCOUNT_LIMITS } from "@/lib/limits";
 import type { Booking, Plan } from "@/types/pilates";
 import { bookingToRow, planToRow, settingsToRow, slotToRow, studentToRow } from "./rows";
@@ -23,6 +25,13 @@ afterEach(() => {
 });
 
 describe("saveChanges", () => {
+  it("recusa sem abrir transação quando a conta passou do limite de gravações", async () => {
+    allowSave.mockResolvedValueOnce(false);
+    expect(await saveChanges("u1", emptyChanges())).toBe("busy");
+    expect(allowSave).toHaveBeenCalledWith("u1");
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
   it("não leva os valores da ficha para o erro nem para o log", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const failure = new Error("Failed query: insert\nparams: hérnia de disco", { cause: { code: "40001" } });
@@ -107,11 +116,11 @@ describe("saveChanges", () => {
       for: async () => rows,
       orderBy: () => ({ for: async () => rows }),
     });
-    const select = (fields?: { n?: unknown }) => ({
+    const select = vi.fn((fields?: Record<string, unknown>) => ({
       from: (table: unknown) => ({
         where: () => result(fields?.n ? [{ n: rowsOf(table).length }] : [...rowsOf(table)]),
       }),
-    });
+    }));
     const insert = vi.fn((table: unknown) => ({
       values: (rows: Record<string, unknown>[]) => ({
         onConflictDoUpdate: async () => {
@@ -120,8 +129,13 @@ describe("saveChanges", () => {
         },
       }),
     }));
-    transaction.mockImplementation(async (run: (tx: unknown) => unknown) => run({ select, insert }));
-    return insert;
+    const remove = vi.fn((table: unknown) => ({ where: async () => void table }));
+    const set = vi.fn((values: unknown) => ({ where: async () => void values }));
+    const update = vi.fn(() => ({ set }));
+    transaction.mockImplementation(async (run: (tx: unknown) => unknown) =>
+      run({ select, insert, delete: remove, update }),
+    );
+    return Object.assign(insert, { remove, set, select });
   };
 
   const settingsRow = (capacity: number) => settingsToRow("u1", { ...DEFAULT_SETTINGS, capacity });
@@ -132,7 +146,7 @@ describe("saveChanges", () => {
       id: "ca", slotId: "s1", date: "2026-11-09", kind: "regular", status: "cancelled", studentId: "a", guestName: null,
     };
     const makeup: Booking = { ...cancelled, id: "mc", kind: "makeup", status: "scheduled", studentId: "c" };
-    memoryTx(
+    const { select } = memoryTx(
       new Map<unknown, Record<string, unknown>[]>([
         [studioSettings, [settingsRow(2)]],
         [slots, [slotToRow("u1", { id: "s1", weekday: 1, startTime: "08:00" })]],
@@ -152,6 +166,56 @@ describe("saveChanges", () => {
     changes.before.bookings.push(cancelled);
 
     expect(await saveChanges("u1", changes)).toBe("full");
+    // the capacity check reads who holds a seat, never the health texts of the records
+    const columns = select.mock.calls.flatMap(([fields]) => (fields ? Object.keys(fields) : []));
+    expect(columns).toEqual(expect.arrayContaining(["id", "active", "slotIds", "startedAt"]));
+    expect(columns).not.toContain("health");
+  });
+
+  describe("aluno ou horário excluído em outro aparelho", () => {
+    const slot = { id: "s1", weekday: 1, startTime: "08:00" } as const;
+    const present: Booking = {
+      id: "bp", slotId: "s1", date: "2026-11-09", kind: "regular", status: "present", studentId: "a", guestName: null,
+    };
+    const account = (withStudent: boolean) =>
+      memoryTx(
+        new Map<unknown, Record<string, unknown>[]>([
+          [studioSettings, [settingsRow(3)]],
+          [slots, [slotToRow("u1", slot)]],
+          [students, withStudent ? [studentToRow("u1", { ...base, slotIds: ["s1"] })] : []],
+        ]),
+      );
+
+    it("recusa a presença marcada para quem já foi excluído", async () => {
+      account(false);
+      const changes = emptyChanges();
+      changes.upsert.bookings.push(present);
+      expect(await saveChanges("u1", changes)).toBe("conflict");
+    });
+
+    it("grava a presença de quem existe", async () => {
+      account(true);
+      const changes = emptyChanges();
+      changes.upsert.bookings.push(present);
+      expect(await saveChanges("u1", changes)).toBe("saved");
+    });
+
+    it("excluir o aluno apaga também presenças e pagamentos que a tela não conhecia", async () => {
+      const { remove } = account(true);
+      const changes = emptyChanges();
+      changes.remove.students.push("a");
+      expect(await saveChanges("u1", changes)).toBe("saved");
+      const tables = remove.mock.calls.map(([table]) => table);
+      expect(tables).toEqual(expect.arrayContaining([students, bookings, payments]));
+    });
+
+    it("excluir o horário o tira das fichas que a tela não conhecia", async () => {
+      const { set } = account(true);
+      const changes = emptyChanges();
+      changes.remove.slots.push("s1");
+      expect(await saveChanges("u1", changes)).toBe("saved");
+      expect(set).toHaveBeenCalledWith({ slotIds: [] });
+    });
   });
 
   describe("teto de registros por conta", () => {

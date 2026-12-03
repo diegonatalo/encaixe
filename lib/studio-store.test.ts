@@ -79,7 +79,7 @@ describe("createStudioStore", () => {
     expect(store.getStatus()).toEqual({ saving: false, failed: false, refused: "conflict" });
   });
 
-  it.each(["full", "limit"] as const)("guarda o motivo da recusa (%s)", async (result) => {
+  it.each(["full", "limit", "busy"] as const)("guarda o motivo da recusa (%s)", async (result) => {
     const store = createStudioStore(initial, async () => result);
     store.update((s) => ({ ...s, slots: [slot("s1")] }));
     await store.flush();

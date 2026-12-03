@@ -5,9 +5,10 @@ import { countChanges, diffStudio, type StudioChanges, type StudioState } from "
  * - `conflict`: another device changed the same data;
  * - `full`: no seat or makeup credit left for it (taken on another device, or
  *   the screen was out of date);
- * - `limit`: the account reached a record cap (`ACCOUNT_LIMITS`).
+ * - `limit`: the account reached a record cap (`ACCOUNT_LIMITS`);
+ * - `busy`: the account sent more saves than `SAVE_RATE` allows in a minute.
  */
-export type SaveResult = "saved" | "conflict" | "full" | "limit";
+export type SaveResult = "saved" | "conflict" | "full" | "limit" | "busy";
 
 /** Why the last refused batch was not saved. */
 export type Refusal = Exclude<SaveResult, "saved">;

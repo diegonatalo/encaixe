@@ -88,3 +88,16 @@ export const accountLimitText = (limit: number, many: string) =>
 
 /** The years of `YYYY-MM-DD` or `YYYY-MM` keys, without repeats. */
 export const yearsOf = (keys: string[]): string[] => [...new Set(keys.map((key) => key.slice(0, 4)))];
+
+/**
+ * How many saves one account may send per window. The app sends one save per
+ * change (a click on "Presente", a record saved), and a busy front desk makes a
+ * few per minute; 120 a minute (two per second, nonstop) leaves room for anyone
+ * marking a whole class in a row, and only stops a script. Counted per account,
+ * in the database (`rate_limit`, the table of Better Auth's own limit), so it
+ * holds across every server instance.
+ */
+export const SAVE_RATE = { windowMs: 60_000, max: 120 } as const;
+
+/** The account's counter in `rate_limit` (Better Auth's own keys start with an IP). */
+export const saveLimitKey = (userId: string) => `save-changes:${userId}`;

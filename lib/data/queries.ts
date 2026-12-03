@@ -28,23 +28,31 @@ import {
  * settings row is created only when it is missing (first visit), and
  * `onConflictDoNothing` keeps two tabs opened at once from creating it twice.
  *
+ * The tables are read in one read-only transaction (`repeatable read`), on one
+ * connection and one snapshot: read in parallel on the pool, a save from another
+ * device landing in between could pair the records from before it with the
+ * bookings from after it (a booking of a deleted student, wrong vacancies).
+ *
  * Bookings and payments are loaded in full on purpose: the makeup credit
  * balance (`lib/credits.ts`) counts every booking since the student joined, and
  * the save merge compares against the whole saved state.
  */
 export async function loadStudio(userId: string): Promise<StudioState> {
-  const readSettings = () => db.select().from(studioSettings).where(eq(studioSettings.userId, userId));
-  const [settingsRows, planRows, slotRows, studentRows, bookingRows, blockedRows, paymentRows] =
-    await Promise.all([
-      readSettings(),
-      db.select().from(plans).where(eq(plans.userId, userId)),
-      db.select().from(slots).where(eq(slots.userId, userId)),
-      db.select().from(students).where(eq(students.userId, userId)),
-      db.select().from(bookings).where(eq(bookings.userId, userId)),
-      db.select().from(blockedPeriods).where(eq(blockedPeriods.userId, userId)),
-      db.select().from(payments).where(eq(payments.userId, userId)),
-    ]);
-  let settings = settingsRows[0];
+  const readSettings = (from: Pick<typeof db, "select"> = db) =>
+    from.select().from(studioSettings).where(eq(studioSettings.userId, userId));
+  const snapshot = await db.transaction(
+    async (tx) => ({
+      settings: (await readSettings(tx))[0],
+      plans: await tx.select().from(plans).where(eq(plans.userId, userId)),
+      slots: await tx.select().from(slots).where(eq(slots.userId, userId)),
+      students: await tx.select().from(students).where(eq(students.userId, userId)),
+      bookings: await tx.select().from(bookings).where(eq(bookings.userId, userId)),
+      blockedPeriods: await tx.select().from(blockedPeriods).where(eq(blockedPeriods.userId, userId)),
+      payments: await tx.select().from(payments).where(eq(payments.userId, userId)),
+    }),
+    { isolationLevel: "repeatable read", accessMode: "read only" },
+  );
+  let settings = snapshot.settings;
   if (!settings) {
     await db.insert(studioSettings).values(settingsToRow(userId, DEFAULT_SETTINGS)).onConflictDoNothing();
     // Another tab may have created it first: read what was actually saved.
@@ -52,11 +60,11 @@ export async function loadStudio(userId: string): Promise<StudioState> {
   }
   return {
     settings: settings ? settingsFromRow(settings) : DEFAULT_SETTINGS,
-    plans: planRows.map(planFromRow),
-    slots: slotRows.map(slotFromRow),
-    students: studentRows.map(studentFromRow),
-    bookings: bookingRows.map(bookingFromRow),
-    blockedPeriods: blockedRows.map(blockedFromRow),
-    payments: paymentRows.map(paymentFromRow),
+    plans: snapshot.plans.map(planFromRow),
+    slots: snapshot.slots.map(slotFromRow),
+    students: snapshot.students.map(studentFromRow),
+    bookings: snapshot.bookings.map(bookingFromRow),
+    blockedPeriods: snapshot.blockedPeriods.map(blockedFromRow),
+    payments: snapshot.payments.map(paymentFromRow),
   };
 }

@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import * as schema from "@/lib/db/schema";
 import { ACCOUNT_HEADER, NAME_MAX, PASSWORD_MAX, PASSWORD_MIN } from "@/lib/auth-form";
 import { guardAccountRoutes, limitUser } from "@/lib/auth-guard";
+import { saveLimitKey } from "@/lib/limits";
 import { SITE_NAME, SITE_URL } from "@/lib/site";
 
 /**
@@ -40,6 +41,15 @@ export const auth = betterAuth({
     user: {
       create: { before: async (user) => ({ data: limitUser(user, NAME_MAX) }) },
       update: { before: async (user) => ({ data: limitUser(user, NAME_MAX) }) },
+      // o contador de gravações da conta (lib/data/save-limit.ts) sai junto com ela
+      delete: {
+        after: async (user, ctx) => {
+          await ctx?.context.adapter.deleteMany({
+            model: "rateLimit",
+            where: [{ field: "key", value: saveLimitKey(user.id) }],
+          });
+        },
+      },
     },
   },
   // excluir a conta apaga tudo em cascata (user_id nas tabelas do app)

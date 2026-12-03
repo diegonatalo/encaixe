@@ -12,22 +12,25 @@ import type {
   Student,
 } from "@/types/pilates";
 
-export type Attendee = {
+/** O que a sessão usa da ficha para saber quem ocupa vaga. */
+export type SeatStudent = Pick<Student, "id" | "active" | "slotIds" | "startedAt">;
+
+export type Attendee<S extends SeatStudent = Student> = {
   key: string;
   /** Registro de presença; `null` para aluno fixo ainda sem marcação. */
   bookingId: string | null;
   kind: BookingKind;
   status: BookingStatus;
   /** `null` para aula experimental ou aluno que já foi excluído. */
-  student: Student | null;
+  student: S | null;
   guestName: string | null;
 };
 
-export type Session = {
+export type Session<S extends SeatStudent = Student> = {
   slot: ClassSlot;
   date: DateKey;
   blockedBy: BlockedPeriod | null;
-  attendees: Attendee[];
+  attendees: Attendee<S>[];
   /** Alunos que ocupam vaga (quem desmarcou não ocupa). */
   occupied: number;
   capacity: number;
@@ -45,14 +48,14 @@ export const findBlockedPeriod = (
  * mais as presenças registradas para aquela data. Sem registro, o aluno fixo
  * está `scheduled`. Em dia bloqueado a sessão fica sem alunos.
  */
-export const buildSession = (
+export const buildSession = <S extends SeatStudent = Student>(
   slot: ClassSlot,
   date: DateKey,
-  students: Student[],
+  students: S[],
   bookings: Booking[],
   periods: BlockedPeriod[],
   capacity: number = DEFAULT_SETTINGS.capacity,
-): Session => {
+): Session<S> => {
   const blockedBy = findBlockedPeriod(date, periods);
   if (blockedBy) {
     return {
@@ -69,7 +72,7 @@ export const buildSession = (
   const dayBookings = bookings.filter(
     (b) => b.slotId === slot.id && b.date === date,
   );
-  const attendees: Attendee[] = [];
+  const attendees: Attendee<S>[] = [];
 
   for (const student of students) {
     if (
