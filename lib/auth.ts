@@ -52,7 +52,11 @@ export const auth = betterAuth({
   // valer em todas as instâncias. Os testes E2E criam muitas contas seguidas
   // do mesmo IP e o desligam com AUTH_RATE_LIMIT=off.
   rateLimit: {
-    enabled: process.env.AUTH_RATE_LIMIT !== "off" && process.env.NODE_ENV === "production",
+    // O "off" nunca vale em produção na Vercel: uma variável configurada por engano
+    // não pode desligar o limite.
+    enabled:
+      process.env.NODE_ENV === "production" &&
+      (process.env.AUTH_RATE_LIMIT !== "off" || process.env.VERCEL_ENV === "production"),
     storage: "database",
     modelName: "rateLimit",
     // a senha de quem já está logado não pode ser adivinhada pela exclusão da conta
