@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, type KeyboardEvent } from "react";
+import { useId, useRef, type KeyboardEvent } from "react";
 import { CARD, FOCUS_RING } from "@/components/form-styles";
 import { SlotRemove } from "@/components/slot-remove";
 import { businessOf, enrolledOf } from "@/lib/business";
@@ -38,6 +38,7 @@ export const SlotDayTabs = ({
   onDayChange,
   onRemove,
 }: Props) => {
+  const id = useId();
   const business = businessOf(settings);
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
   const daySlots = slots.filter((slot) => slot.weekday === day);
@@ -79,9 +80,9 @@ export const SlotDayTabs = ({
               }}
               type="button"
               role="tab"
-              id={`slot-tab-${weekday}`}
+              id={`${id}-tab-${weekday}`}
               aria-selected={selected}
-              aria-controls="slot-day-panel"
+              aria-controls={`${id}-slot-day-panel`}
               tabIndex={selected ? 0 : -1}
               onClick={() => onDayChange(weekday)}
               onKeyDown={(event) => handleKeyDown(event, index)}
@@ -108,8 +109,8 @@ export const SlotDayTabs = ({
 
       <div
         role="tabpanel"
-        id="slot-day-panel"
-        aria-labelledby={`slot-tab-${day}`}
+        id={`${id}-slot-day-panel`}
+        aria-labelledby={`${id}-tab-${day}`}
       >
         {daySlots.length === 0 ? (
           <p className="rounded-xl border border-dashed border-line-strong px-4 py-6 text-center text-sm text-muted">

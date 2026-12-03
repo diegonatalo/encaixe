@@ -59,11 +59,11 @@ const STUDENTS: Sample[] = [
 const addPlans = async (page: Page) => {
   await page.goto("/app/planos");
   for (const { frequency, price } of PLANS) {
-    await page.getByLabel("Nome", { exact: true }).fill(`${frequency}x por semana`);
-    await page.getByLabel("Aulas por semana").selectOption(frequency);
-    await page.getByLabel("Mensalidade (R$)").fill(price);
+    await page.getByRole("textbox", { name: "Nome", exact: true }).fill(`${frequency}x por semana`);
+    await page.getByRole("combobox", { name: "Aulas por semana" }).selectOption(frequency);
+    await page.getByRole("spinbutton", { name: "Mensalidade (R$)" }).fill(price);
     await page.getByRole("button", { name: "Adicionar plano" }).click();
-    await expect(page.getByLabel("Nome", { exact: true })).toHaveValue("");
+    await expect(page.getByRole("textbox", { name: "Nome", exact: true })).toHaveValue("");
   }
   await saved(page);
 };
@@ -74,8 +74,8 @@ const addSlots = async (page: Page) => {
 
   // Segunda a sexta, de manhã e no fim do dia.
   await page.getByRole("checkbox", { name: "Pausa (almoço)" }).check();
-  await page.getByLabel("Pausa das").fill("10:00");
-  await page.locator("#slot-config").getByLabel("Até", { exact: true }).fill("17:00");
+  await page.getByRole("textbox", { name: "Pausa das" }).fill("10:00");
+  await page.getByRole("textbox", { name: "Até", exact: true }).fill("17:00");
   await create.click();
   await saved(page);
 
@@ -85,14 +85,14 @@ const addSlots = async (page: Page) => {
   for (const day of ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"]) {
     await days.getByRole("button", { name: day }).click();
   }
-  await page.getByLabel("Abre às").fill("08:00");
-  await page.getByLabel("Fecha às").fill("10:00");
+  await page.getByRole("textbox", { name: "Abre às" }).fill("08:00");
+  await page.getByRole("textbox", { name: "Fecha às" }).fill("10:00");
   await create.click();
   await saved(page);
 
-  await page.getByLabel("De", { exact: true }).fill("2026-12-24");
-  await page.getByLabel(/^Até\s*Deixe vazio/).fill("2026-12-26");
-  await page.getByLabel("Motivo").fill("Natal");
+  await page.getByRole("textbox", { name: "De", exact: true }).fill("2026-12-24");
+  await page.getByRole("textbox", { name: /^Até\s*Deixe vazio/ }).fill("2026-12-26");
+  await page.getByRole("textbox", { name: "Motivo" }).fill("Natal");
   await page.getByRole("button", { name: "Bloquear datas" }).click();
   await saved(page);
 };
@@ -101,17 +101,17 @@ const addStudents = async (page: Page) => {
   await page.goto("/app/alunos");
   for (const { name, slots, attention } of STUDENTS) {
     await page.getByRole("button", { name: "Novo aluno" }).click();
-    await page.getByLabel("Nome", { exact: true }).fill(name);
+    await page.getByRole("textbox", { name: "Nome", exact: true }).fill(name);
     const fixed = page.getByRole("group", { name: "Horários fixos" });
     for (const slot of slots) await fixed.getByRole("checkbox", { name: new RegExp(`^${slot}`) }).check();
-    if (attention) await page.getByLabel(/Exercícios com desconforto/).fill(attention);
+    if (attention) await page.getByRole("textbox", { name: /Exercícios com desconforto/ }).fill(attention);
     await page.getByRole("checkbox", { name: "Cobrar mensalidade" }).check();
     const plan = PLANS[slots.length - 1];
     // O rótulo envolve o select, então o texto das opções entraria num getByLabel exato.
     const planSelect = page.getByRole("group", { name: "Mensalidade" }).getByRole("combobox");
     const option = planSelect.locator("option", { hasText: `${plan.frequency}x por semana` });
     await planSelect.selectOption((await option.getAttribute("value"))!);
-    await page.getByLabel("Dia de vencimento").fill("10");
+    await page.getByRole("spinbutton", { name: "Dia de vencimento" }).fill("10");
     await page.getByRole("button", { name: "Salvar aluno" }).click();
     await expect(page.getByRole("heading", { name: "Alunos", level: 1 })).toBeVisible();
   }

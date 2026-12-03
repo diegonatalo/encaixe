@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { Field } from "@/components/field";
 import { BUTTON_PRIMARY, CARD, FOCUS_RING, INPUT_CLASS } from "@/components/form-styles";
 import { cn } from "@/lib/cn";
@@ -27,6 +27,7 @@ const plural = (count: number, one: string, many: string) =>
   `${count} ${count === 1 ? one : many}`;
 
 export const SlotGeneratorSection = ({ timing, existing, onCreate }: Props) => {
+  const id = useId();
   const [weekdays, setWeekdays] = useState<Weekday[]>([1, 2, 3, 4, 5]);
   const [start, setStart] = useState("07:00");
   const [end, setEnd] = useState("20:00");
@@ -55,9 +56,9 @@ export const SlotGeneratorSection = ({ timing, existing, onCreate }: Props) => {
   };
 
   return (
-    <section aria-labelledby="generator-title" className={`${CARD} flex flex-col gap-4 p-4 sm:p-5`}>
+    <section aria-labelledby={`${id}-generator-title`} className={`${CARD} flex flex-col gap-4 p-4 sm:p-5`}>
       <div>
-        <h2 id="generator-title" className="text-lg font-semibold">
+        <h2 id={`${id}-generator-title`} className="text-lg font-semibold">
           Montar grade pelo expediente
         </h2>
         <p className="text-sm text-muted">

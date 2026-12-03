@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { BlockedPeriodsSection } from "@/components/blocked-periods-section";
 import { EmptyState } from "@/components/empty-state";
 import { Field } from "@/components/field";
@@ -23,6 +23,7 @@ import { WEEKDAY_LABELS, WEEKDAY_ORDER, weekdaysOf } from "@/lib/slots";
 import type { Weekday } from "@/types/pilates";
 
 export const SlotsScreen = () => {
+  const id = useId();
   const {
     ready,
     slots,
@@ -74,7 +75,7 @@ export const SlotsScreen = () => {
               type="button"
               className={BUTTON_SECONDARY}
               aria-expanded={configOpen}
-              aria-controls="slot-config"
+              aria-controls={`${id}-slot-config`}
               onClick={() => setConfigToggled(!configOpen)}
             >
               {configOpen ? "Fechar configuração" : "Configurar grade"}
@@ -83,7 +84,7 @@ export const SlotsScreen = () => {
         </header>
 
         {ready && configOpen ? (
-          <div id="slot-config" className="flex flex-col gap-6">
+          <div id={`${id}-slot-config`} className="flex flex-col gap-6">
             <StudioSettingsSection settings={settings} onSave={saveSettings} />
             <SlotGeneratorSection
               timing={settings}
@@ -97,7 +98,7 @@ export const SlotsScreen = () => {
                 type="button"
                 className={LINK_BUTTON}
                 aria-expanded={singleOpen}
-                aria-controls="single-slot"
+                aria-controls={`${id}-single-slot`}
                 onClick={() => {
                   setSingleOpen((open) => !open);
                   setError(null);
@@ -113,7 +114,7 @@ export const SlotsScreen = () => {
 
             {singleOpen ? (
               <form
-                id="single-slot"
+                id={`${id}-single-slot`}
                 onSubmit={handleSubmit}
                 aria-label="Adicionar um horário avulso"
                 className={`${CARD} flex flex-col gap-4 p-4 sm:flex-row sm:items-end sm:p-5`}
@@ -158,8 +159,8 @@ export const SlotsScreen = () => {
             Monte a grade pelo expediente acima para criar os horários da semana.
           </EmptyState>
         ) : (
-          <section aria-labelledby="grid-title" className="flex flex-col gap-3">
-            <h2 id="grid-title" className="text-xl font-semibold">
+          <section aria-labelledby={`${id}-grid-title`} className="flex flex-col gap-3">
+            <h2 id={`${id}-grid-title`} className="text-xl font-semibold">
               Grade da semana
             </h2>
             {isDesktop ? (

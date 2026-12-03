@@ -6,9 +6,9 @@ import { SCREENSHOT, STEPS } from "@/lib/landing";
 const SHOT_SIZES = "(min-width: 1152px) 1104px, 100vw";
 
 export const HowItWorks = () => (
-  <section id="como-funciona" aria-labelledby="titulo-como" className="scroll-mt-20 bg-forest py-20 text-cream sm:py-28">
+  <section id="como-funciona" aria-label="Da semana em branco à semana encaixada" className="scroll-mt-20 bg-forest py-20 text-cream sm:py-28">
     <div className={SECTION}>
-      <h2 id="titulo-como" className={cn(H2, "max-w-2xl")}>
+      <h2 className={cn(H2, "max-w-2xl")}>
         Da semana em branco à <span className="text-mint">semana encaixada</span>
       </h2>
       <ol className="mt-12 grid gap-8 md:grid-cols-3 md:gap-10">

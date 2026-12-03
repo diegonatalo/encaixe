@@ -15,8 +15,8 @@ const ICON_PATHS: Record<FeatureIcon, string> = {
 };
 
 export const Features = () => (
-  <section aria-labelledby="titulo-recursos" className={cn(SECTION, "py-20 sm:py-28")}>
-    <h2 id="titulo-recursos" className={cn(H2, "max-w-2xl")}>
+  <section aria-label="Menos caderno, mais atendimento" className={cn(SECTION, "py-20 sm:py-28")}>
+    <h2 className={cn(H2, "max-w-2xl")}>
       Menos caderno, mais atendimento
     </h2>
     {/* O vão de 1px sobre o fundo `line` desenha a grade, como a de uma agenda. */}
