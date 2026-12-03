@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { BUTTON_DANGER, BUTTON_SECONDARY, CARD, INPUT_CLASS } from "@/components/form-styles";
 import { useAccount } from "@/hooks/use-account";
 import { authClient } from "@/lib/auth-client";
@@ -13,6 +13,7 @@ import { ACCOUNT_HEADER, deleteErrorMessage } from "@/lib/auth-form";
 const leave = () => window.location.assign(new URL("/", window.location.origin));
 
 export const AccountSection = () => {
+  const id = useId();
   const account = useAccount();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -54,8 +55,8 @@ export const AccountSection = () => {
   };
 
   return (
-    <section aria-labelledby="account-title" className={`${CARD} flex flex-col gap-4 p-4 sm:p-5`}>
-      <h2 id="account-title" className="text-2xl font-semibold">
+    <section aria-labelledby={`${id}-account-title`} className={`${CARD} flex flex-col gap-4 p-4 sm:p-5`}>
+      <h2 id={`${id}-account-title`} className="text-2xl font-semibold">
         Sua conta
       </h2>
       <div className="min-w-0">
@@ -80,11 +81,11 @@ export const AccountSection = () => {
       {confirmingDelete && (
         <form
           role="group"
-          aria-labelledby="delete-title"
+          aria-labelledby={`${id}-delete-title`}
           onSubmit={deleteAccount}
           className="flex flex-col gap-3 rounded-xl bg-danger-soft p-4 text-danger-soft-fg"
         >
-          <p id="delete-title" className="font-semibold">
+          <p id={`${id}-delete-title`} className="font-semibold">
             Excluir a conta e todos os dados?
           </p>
           <p className="text-sm">
@@ -92,11 +93,11 @@ export const AccountSection = () => {
             pode ser desfeita.
           </p>
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="delete-password" className="text-sm font-medium">
+            <label htmlFor={`${id}-delete-password`} className="text-sm font-medium">
               Sua senha
             </label>
             <input
-              id="delete-password"
+              id={`${id}-delete-password`}
               type="password"
               autoComplete="current-password"
               value={password}

@@ -5,7 +5,7 @@ const title = (page: import("@playwright/test").Page, name: string) =>
   page.getByRole("heading", { name, level: 1 });
 
 const signIn = async (page: import("@playwright/test").Page, email: string, password = PASSWORD) => {
-  await page.getByLabel("E-mail").fill(email);
+  await page.getByRole("textbox", { name: "E-mail" }).fill(email);
   await page.getByLabel("Senha", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Entrar" }).click();
 };
@@ -25,8 +25,8 @@ test("sem login, o app manda para entrar e volta para a página pedida depois", 
 test("cria a conta pela tela, os dados ficam na conta e voltam ao entrar de novo", async ({ page }) => {
   const email = uniqueEmail();
   await page.goto("/cadastro");
-  await page.getByLabel("Nome").fill("Estúdio da Ana");
-  await page.getByLabel("E-mail").fill(email);
+  await page.getByRole("textbox", { name: "Nome" }).fill("Estúdio da Ana");
+  await page.getByRole("textbox", { name: "E-mail" }).fill(email);
   await page.getByLabel("Senha", { exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "Criar conta" }).click();
   await expect(page).toHaveURL("/app");
@@ -62,8 +62,8 @@ test("não cria duas contas com o mesmo e-mail", async ({ page, baseURL }) => {
   const email = await signUpByApi(page.request, baseURL!);
   await page.context().clearCookies();
   await page.goto("/cadastro");
-  await page.getByLabel("Nome").fill("Outro estúdio");
-  await page.getByLabel("E-mail").fill(email);
+  await page.getByRole("textbox", { name: "Nome" }).fill("Outro estúdio");
+  await page.getByRole("textbox", { name: "E-mail" }).fill(email);
   await page.getByLabel("Senha", { exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "Criar conta" }).click();
   await expect(page.getByRole("main").getByRole("alert")).toContainText("Já existe uma conta com esse e-mail");

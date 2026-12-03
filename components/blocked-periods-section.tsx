@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { Field } from "@/components/field";
 import {
   BUTTON_PRIMARY,
@@ -13,6 +13,7 @@ import { formatDateBr } from "@/lib/dates";
 import { LIMITS } from "@/lib/limits";
 
 export const BlockedPeriodsSection = () => {
+  const id = useId();
   const { ready, blockedPeriods, addBlockedPeriod, removeBlockedPeriod } =
     useStudio();
   const business = useBusiness();
@@ -33,9 +34,9 @@ export const BlockedPeriodsSection = () => {
   };
 
   return (
-    <section aria-labelledby="blocked-title" className="flex flex-col gap-4">
+    <section aria-labelledby={`${id}-blocked-title`} className="flex flex-col gap-4">
       <div>
-        <h2 id="blocked-title" className="text-2xl font-semibold">
+        <h2 id={`${id}-blocked-title`} className="text-2xl font-semibold">
           Datas bloqueadas
         </h2>
         <p className="text-muted">

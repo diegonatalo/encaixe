@@ -37,10 +37,10 @@ const RecordCard = ({ business }: { business: BusinessConfig }) => (
 );
 
 export const Audiences = () => (
-  <section id="para-quem" aria-labelledby="titulo-para-quem" className="scroll-mt-20 py-20 sm:py-28">
+  <section id="para-quem" aria-label="O app fala a língua do seu negócio" className="scroll-mt-20 py-20 sm:py-28">
     <div className={SECTION}>
       <div className="grid gap-5 md:grid-cols-2 md:items-end md:gap-14">
-        <h2 id="titulo-para-quem" className={H2}>
+        <h2 className={H2}>
           O app fala a língua do seu negócio
         </h2>
         <p className="text-lg text-pretty text-muted">

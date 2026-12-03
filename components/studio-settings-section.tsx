@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { Field } from "@/components/field";
 import { BUTTON_PRIMARY, CARD, INPUT_CLASS } from "@/components/form-styles";
 import {
@@ -30,6 +30,7 @@ const toDraft = (settings: StudioSettings): Draft => ({
 const toNumber = (value: string) => (value.trim() === "" ? Number.NaN : Number(value));
 
 export const StudioSettingsSection = ({ settings, onSave }: Props) => {
+  const id = useId();
   const [draft, setDraft] = useState<Draft>(() => toDraft(settings));
   const business = businessOf(settings);
   const [error, setError] = useState<string | null>(null);
@@ -53,9 +54,9 @@ export const StudioSettingsSection = ({ settings, onSave }: Props) => {
   };
 
   return (
-    <section aria-labelledby="studio-title" className={`${CARD} flex flex-col gap-4 p-4 sm:p-5`}>
+    <section aria-labelledby={`${id}-studio-title`} className={`${CARD} flex flex-col gap-4 p-4 sm:p-5`}>
       <div>
-        <h2 id="studio-title" className="text-lg font-semibold">
+        <h2 id={`${id}-studio-title`} className="text-lg font-semibold">
           Funcionamento
         </h2>
         <p className="text-sm text-muted">

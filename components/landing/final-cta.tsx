@@ -8,7 +8,7 @@ import type { PhotoKey } from "@/lib/landing-photos";
 const TILES: PhotoKey[] = ["barber", "music", "pilates"];
 
 export const FinalCta = () => (
-  <section aria-labelledby="titulo-final" className={cn(SECTION, "pb-12")}>
+  <section aria-label="Falta só o seu horário" className={cn(SECTION, "pb-12")}>
     <div className="grid items-center gap-10 rounded-[2rem] bg-forest p-6 text-cream sm:p-10 md:grid-cols-2 lg:p-16">
       {/* O logo, montado com fotos. */}
       <div aria-hidden="true" className="mx-auto grid w-full max-w-sm grid-cols-2 gap-3">
@@ -20,7 +20,7 @@ export const FinalCta = () => (
         <div className="aspect-square rounded-[22%] bg-mint" />
       </div>
       <div>
-        <h2 id="titulo-final" className={H2}>
+        <h2 className={H2}>
           Falta só o seu horário
         </h2>
         <p className="mt-4 text-lg text-pretty text-cream/75">

@@ -12,8 +12,8 @@ const secondDevice = async (page: Page, browser: Browser, baseURL: string, url: 
   return { context, other };
 };
 
-const name = (page: Page) => page.getByLabel("Nome", { exact: true });
-const amount = (page: Page) => page.getByLabel("Mensalidade (R$)");
+const name = (page: Page) => page.getByRole("textbox", { name: "Nome", exact: true });
+const amount = (page: Page) => page.getByRole("spinbutton", { name: "Mensalidade (R$)" });
 
 const addPlan = async (page: Page) => {
   await page.goto("/app/planos");
@@ -91,8 +91,8 @@ test("plano apagado num aparelho não volta pelo outro", async ({ page, browser,
 
 test("mudar a duração numa tela desatualizada mantém as vagas que o outro salvou", async ({ page, browser, baseURL }) => {
   await page.goto("/app/horarios");
-  const capacity = (device: Page) => device.getByLabel("Alunos por horário");
-  const duration = (device: Page) => device.getByLabel(/^Duração de cada/);
+  const capacity = (device: Page) => device.getByRole("spinbutton", { name: "Alunos por horário" });
+  const duration = (device: Page) => device.getByRole("spinbutton", { name: /^Duração de cada/ });
   await expect(capacity(page)).toBeVisible();
   const { context, other } = await secondDevice(page, browser, baseURL!, "/app/horarios");
   await expect(capacity(other)).toBeVisible();

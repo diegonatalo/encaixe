@@ -4,8 +4,8 @@ import { FAQ } from "@/lib/landing";
 
 /** `details` nativo: abre e fecha com Enter ou Espaço, sem JavaScript. */
 export const Faq = () => (
-  <section aria-labelledby="titulo-faq" className={cn(SECTION, "grid gap-10 py-20 sm:py-28 lg:grid-cols-[1fr_1.4fr]")}>
-    <h2 id="titulo-faq" className={H2}>
+  <section aria-label="Antes de criar a sua conta" className={cn(SECTION, "grid gap-10 py-20 sm:py-28 lg:grid-cols-[1fr_1.4fr]")}>
+    <h2 className={H2}>
       Antes de criar a sua conta
     </h2>
     <div className="divide-y divide-line border-y border-line">

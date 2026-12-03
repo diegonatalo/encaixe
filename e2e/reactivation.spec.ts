@@ -10,7 +10,7 @@ const NOW = new Date("2026-11-23T06:00:00-03:00");
 const setUp = async (page: Page) => {
   await page.clock.setFixedTime(NOW);
   await page.goto("/app/horarios");
-  await page.getByLabel("Alunos por horário").fill("1");
+  await page.getByRole("spinbutton", { name: "Alunos por horário" }).fill("1");
   await page.getByRole("button", { name: "Salvar configurações" }).click();
   await saved(page);
   await createSlots(page);

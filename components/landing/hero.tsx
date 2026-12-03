@@ -27,10 +27,9 @@ const EMPTY_SLOTS = [
 ];
 
 export const Hero = () => (
-  <section aria-labelledby="titulo" className={cn(SECTION, "pb-20 pt-12 sm:pt-16")}>
+  <section aria-label="Cada um no seu horário. Tudo se encaixa." className={cn(SECTION, "pb-20 pt-12 sm:pt-16")}>
     <p className="text-xs font-semibold tracking-[0.18em] text-primary uppercase sm:text-sm">{HERO.kicker}</p>
     <h1
-      id="titulo"
       className={cn(DISPLAY, "mt-5 text-[clamp(2.75rem,7.4vw,5.5rem)] font-semibold leading-[0.98] text-balance")}
     >
       <span className="block">Cada um no seu horário.</span>{" "}

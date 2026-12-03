@@ -6,7 +6,7 @@ test("a ficha editada na aba de A não é gravada na conta de B", async ({ page,
   await createSlots(page);
   await createStudent(page, "Aluno da conta A");
   await page.getByRole("button", { name: /Aluno da conta A/ }).click();
-  await page.getByLabel("Nome", { exact: true }).fill("Aluno editado na aba A");
+  await page.getByRole("textbox", { name: "Nome", exact: true }).fill("Aluno editado na aba A");
 
   await page.context().clearCookies();
   await signUpByApi(page.request, baseURL!);

@@ -59,7 +59,7 @@ export const createSlots = async (page: Page) => {
 export const createStudent = async (page: Page, name: string) => {
   await page.goto("/app/alunos");
   await page.getByRole("button", { name: "Novo aluno" }).click();
-  await page.getByLabel("Nome", { exact: true }).fill(name);
+  await page.getByRole("textbox", { name: "Nome", exact: true }).fill(name);
   await page.getByRole("group", { name: "Horários fixos" }).getByRole("checkbox").first().check();
   await page.getByRole("button", { name: "Salvar aluno" }).click();
   await expect(page.getByRole("heading", { name: "Alunos", level: 1 })).toBeVisible();

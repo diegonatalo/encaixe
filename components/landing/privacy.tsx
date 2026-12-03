@@ -5,9 +5,9 @@ import { cn } from "@/lib/cn";
 const LINK = "rounded underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4";
 
 export const Privacy = () => (
-  <section aria-labelledby="titulo-privacidade" className="bg-primary-soft text-primary-soft-fg">
+  <section aria-label="Privacidade" className="bg-primary-soft text-primary-soft-fg">
     <div className={cn(SECTION, "py-16 sm:py-20")}>
-      <h2 id="titulo-privacidade" className="text-sm font-semibold tracking-[0.18em] uppercase">
+      <h2 className="text-sm font-semibold tracking-[0.18em] uppercase">
         Privacidade
       </h2>
       <p className={cn(DISPLAY, "mt-4 max-w-4xl text-3xl font-semibold leading-tight text-balance sm:text-4xl")}>
