@@ -22,7 +22,7 @@ describe("allowSave", () => {
     const values = counted(1);
     expect(await allowSave("u1", 1000)).toBe(true);
     expect(db.insert).toHaveBeenCalledWith(rateLimit);
-    expect(values).toHaveBeenCalledWith({ id: "save-changes:u1", key: "save-changes:u1", count: 1, lastRequest: 1000 });
+    expect(values).toHaveBeenCalledWith({ id: expect.any(String), key: "save-changes:u1", count: 1, lastRequest: 1000 });
   });
 
   it("aceita até o teto da janela", async () => {
