@@ -107,11 +107,11 @@ describe("saveChanges", () => {
       for: async () => rows,
       orderBy: () => ({ for: async () => rows }),
     });
-    const select = (fields?: { n?: unknown }) => ({
+    const select = vi.fn((fields?: Record<string, unknown>) => ({
       from: (table: unknown) => ({
         where: () => result(fields?.n ? [{ n: rowsOf(table).length }] : [...rowsOf(table)]),
       }),
-    });
+    }));
     const insert = vi.fn((table: unknown) => ({
       values: (rows: Record<string, unknown>[]) => ({
         onConflictDoUpdate: async () => {
@@ -126,7 +126,7 @@ describe("saveChanges", () => {
     transaction.mockImplementation(async (run: (tx: unknown) => unknown) =>
       run({ select, insert, delete: remove, update }),
     );
-    return Object.assign(insert, { remove, set });
+    return Object.assign(insert, { remove, set, select });
   };
 
   const settingsRow = (capacity: number) => settingsToRow("u1", { ...DEFAULT_SETTINGS, capacity });
@@ -137,7 +137,7 @@ describe("saveChanges", () => {
       id: "ca", slotId: "s1", date: "2026-11-09", kind: "regular", status: "cancelled", studentId: "a", guestName: null,
     };
     const makeup: Booking = { ...cancelled, id: "mc", kind: "makeup", status: "scheduled", studentId: "c" };
-    memoryTx(
+    const { select } = memoryTx(
       new Map<unknown, Record<string, unknown>[]>([
         [studioSettings, [settingsRow(2)]],
         [slots, [slotToRow("u1", { id: "s1", weekday: 1, startTime: "08:00" })]],
@@ -157,6 +157,10 @@ describe("saveChanges", () => {
     changes.before.bookings.push(cancelled);
 
     expect(await saveChanges("u1", changes)).toBe("full");
+    // the capacity check reads who holds a seat, never the health texts of the records
+    const columns = select.mock.calls.flatMap(([fields]) => (fields ? Object.keys(fields) : []));
+    expect(columns).toEqual(expect.arrayContaining(["id", "active", "slotIds", "startedAt"]));
+    expect(columns).not.toContain("health");
   });
 
   describe("aluno ou horário excluído em outro aparelho", () => {

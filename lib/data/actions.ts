@@ -149,9 +149,11 @@ async function mergeStudents(tx: Tx, userId: string, edited: Student[], bases: S
 }
 
 /**
- * What the capacity check needs, as saved right now inside the transaction: every
- * student (fixed seats), the bookings of the touched dates and of the students
- * who got a makeup (their credits), the blocked periods, the grid and the capacity.
+ * What the capacity check needs, as saved right now inside the transaction: who
+ * holds a fixed seat (only the columns that say it, never the health texts or the
+ * evolution notes), the bookings of the touched dates and of the students who got
+ * a makeup (their credits), the blocked periods, the grid and the capacity. The
+ * records are read only when the batch touches a session or a fixed slot.
  */
 async function loadCapacityData(tx: Tx, userId: string, touch: CapacityTouch): Promise<CapacityData> {
   const dates = [...new Set(touch.sessions.map((s) => s.date))];
@@ -163,14 +165,24 @@ async function loadCapacityData(tx: Tx, userId: string, touch: CapacityTouch): P
       ...(await tx.select().from(bookings).where(and(eq(bookings.userId, userId), inArray(bookings.studentId, part)))),
     );
   const [studentRows, periodRows, slotRows, [settingsRow]] = [
-    await tx.select().from(students).where(eq(students.userId, userId)),
+    touch.sessions.length || touch.slotIds.length
+      ? await tx
+          .select({
+            id: students.id,
+            active: students.active,
+            slotIds: students.slotIds,
+            startedAt: students.startedAt,
+          })
+          .from(students)
+          .where(eq(students.userId, userId))
+      : [],
     await tx.select().from(blockedPeriods).where(eq(blockedPeriods.userId, userId)),
     await tx.select().from(slots).where(eq(slots.userId, userId)),
     await tx.select().from(studioSettings).where(eq(studioSettings.userId, userId)),
   ];
   const unique = new Map(bookingRows.map((row) => [row.id, bookingFromRow(row)]));
   return {
-    students: studentRows.map(studentFromRow),
+    students: studentRows,
     bookings: [...unique.values()],
     blockedPeriods: periodRows.map(blockedFromRow),
     slots: slotRows.map(slotFromRow),

@@ -1,11 +1,14 @@
 import { creditTotal } from "@/lib/credits";
-import { buildSession } from "@/lib/schedule";
+import { buildSession, type SeatStudent } from "@/lib/schedule";
 import { studentsInSlot } from "@/lib/students";
 import type { BlockedPeriod, Booking, ClassSlot, DateKey, Student } from "@/types/pilates";
 
-/** O que a conta tem salvo, só o necessário para conferir vagas e créditos. */
+/**
+ * O que a conta tem salvo, só o necessário para conferir vagas e créditos: das
+ * fichas, só quem ocupa qual horário (sem os textos de saúde e a evolução).
+ */
 export type CapacityData = {
-  students: Student[];
+  students: SeatStudent[];
   bookings: Booking[];
   blockedPeriods: BlockedPeriod[];
   slots: ClassSlot[];
