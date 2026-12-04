@@ -1,4 +1,4 @@
-import { isStudent } from "@/lib/studio-validation";
+import { isStudent } from "@/lib/schema";
 import { CONFLICT, pick, same } from "@/lib/three-way";
 import type { Student } from "@/types/pilates";
 

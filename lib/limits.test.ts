@@ -8,7 +8,8 @@ import {
   saveLimitKey,
   yearsOf,
 } from "@/lib/limits";
-import { emptyChanges, parseChanges } from "@/lib/studio-changes";
+import { parseChanges } from "@/lib/schema";
+import { emptyChanges } from "@/lib/studio-changes";
 import type { Student } from "@/types/pilates";
 
 /** Text with accents: each character takes 2 bytes in UTF-8. */
