@@ -73,7 +73,8 @@ export const SlotWeekTable = ({ slots, students, settings, onRemove }: Props) =>
                       <button
                         type="button"
                         aria-pressed={isSelected}
-                        aria-label={`${WEEKDAY_LABELS[day]}, ${time}: ${enrolled} de ${countOf(settings.capacity, business.client)}`}
+                        // o nome leva o "1/3" que aparece na célula, para quem usa comando de voz
+                        aria-label={`${WEEKDAY_LABELS[day]}, ${time}: ${enrolled}/${countOf(settings.capacity, business.client)}`}
                         onClick={() => setSelectedId(isSelected ? null : slot.id)}
                         className={cn(
                           "flex h-9 w-full items-center justify-center rounded-md border text-xs font-semibold tabular-nums",

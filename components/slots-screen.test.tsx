@@ -286,7 +286,7 @@ describe("SlotsScreen", () => {
         expect(screen.getByRole("columnheader", { name: "Sexta" })).toBeInTheDocument();
         expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
 
-        await user.click(screen.getByRole("button", { name: "Sexta, 08:00: 1 de 3 alunos" }));
+        await user.click(screen.getByRole("button", { name: "Sexta, 08:00: 1/3 alunos" }));
         expect(screen.getByRole("region", { name: "Horário selecionado" })).toHaveTextContent(
           "Sexta, 08:00 às 09:00",
         );
