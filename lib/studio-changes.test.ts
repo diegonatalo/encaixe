@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS } from "@/lib/constants";
-import { countChanges, diffStudio, emptyChanges, parseChanges, type StudioState } from "@/lib/studio-changes";
-import { LIMITS } from "@/lib/studio-validation";
+import { parseChanges } from "@/lib/schema";
+import { countChanges, diffStudio, emptyChanges, type StudioState } from "@/lib/studio-changes";
+import { LIMITS } from "@/lib/limits";
 import { createEmptyStudent } from "@/lib/students";
 
 const base: StudioState = {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { mergeStudent } from "@/lib/student-merge";
 import { createEmptyStudent } from "@/lib/students";
-import { LIMITS } from "@/lib/studio-validation";
+import { LIMITS } from "@/lib/limits";
 import type { Student } from "@/types/pilates";
 
 const base: Student = { ...createEmptyStudent("a", "2026-01-01"), name: "Ana", slotIds: ["s1"] };

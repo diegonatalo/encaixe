@@ -1,18 +1,3 @@
-import {
-  LIMITS,
-  isBlocked,
-  isBooking,
-  isIdValue,
-  isPayment,
-  isPaymentKey,
-  isPlan,
-  isRec,
-  isSavedSettings,
-  isSettings,
-  isSlot,
-  isStudent,
-  SHAPE_GUARDS,
-} from "@/lib/studio-validation";
 import type {
   BlockedPeriod,
   Booking,
@@ -63,13 +48,13 @@ export type StudioChanges = {
   };
 };
 
-type ListKey = keyof StudioChanges["upsert"];
+export type ListKey = keyof StudioChanges["upsert"];
 
-const LIST_KEYS: ListKey[] = ["plans", "slots", "students", "bookings", "blockedPeriods", "payments"];
+export const LIST_KEYS: ListKey[] = ["plans", "slots", "students", "bookings", "blockedPeriods", "payments"];
 
 export const paymentKey = (p: PaymentKey) => `${p.studentId}|${p.month}`;
 
-const keyOf = (list: ListKey, item: unknown): string =>
+export const keyOf = (list: ListKey, item: unknown): string =>
   list === "payments" ? paymentKey(item as PaymentKey) : (item as { id: string }).id;
 
 const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
@@ -114,42 +99,3 @@ export const diffStudio = (prev: StudioState, next: StudioState): StudioChanges 
 export const countChanges = (changes: StudioChanges): number =>
   (changes.settings ? 1 : 0) +
   LIST_KEYS.reduce((sum, list) => sum + changes.upsert[list].length + changes.remove[list].length, 0);
-
-const UPSERT_GUARDS: Record<ListKey, (value: unknown, saved?: unknown) => boolean> = {
-  plans: isPlan,
-  slots: isSlot,
-  students: isStudent,
-  bookings: isBooking,
-  blockedPeriods: isBlocked,
-  payments: isPayment,
-};
-
-/**
- * Reads changes that arrived from the browser. Returns `null` when anything
- * is malformed or the batch is too large; nothing is saved in that case.
- *
- * Each edited row is checked against how it was (`before`): a row saved by an
- * earlier version may break today's rules in a field this edit does not touch.
- */
-export const parseChanges = (input: unknown): StudioChanges | null => {
-  if (!isRec(input) || !isRec(input.upsert) || !isRec(input.remove) || !isRec(input.before)) return null;
-  const { upsert, remove, before } = input;
-  if ((before.settings === undefined) !== (input.settings === undefined)) return null;
-  if (before.settings !== undefined && !isSavedSettings(before.settings)) return null;
-  if (input.settings !== undefined && !isSettings(input.settings, before.settings)) return null;
-  let total = 0;
-  for (const list of LIST_KEYS) {
-    const added = upsert[list];
-    const gone = remove[list];
-    const old = before[list];
-    if (!Array.isArray(added) || !Array.isArray(gone) || !Array.isArray(old)) return null;
-    total += added.length + gone.length;
-    if (total > LIMITS.recordsPerSave) return null;
-    if (old.length > added.length + gone.length) return null;
-    if (!old.every(SHAPE_GUARDS[list])) return null;
-    const saved = new Map(old.map((row) => [keyOf(list, row), row]));
-    if (!added.every((row) => isRec(row) && UPSERT_GUARDS[list](row, saved.get(keyOf(list, row))))) return null;
-    if (!gone.every(list === "payments" ? isPaymentKey : isIdValue)) return null;
-  }
-  return input as unknown as StudioChanges;
-};

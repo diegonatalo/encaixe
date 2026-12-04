@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { LIMITS } from "@/lib/limits";
 import { createEmptyStudent } from "@/lib/students";
-import { emptyChanges, parseChanges } from "@/lib/studio-changes";
-import { isBlocked, isBooking, isPlan, isSettings, isStudent } from "@/lib/studio-validation";
+import { emptyChanges } from "@/lib/studio-changes";
+import { isBlocked, isBooking, isPlan, isSettings, isStudent, parseChanges } from "@/lib/schema";
 import type { Booking } from "@/types/pilates";
 
 describe("isSettings", () => {
