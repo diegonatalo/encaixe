@@ -7,7 +7,8 @@ import { PRIVACY_EMAIL, SITE_NAME, SOURCE_URL } from "@/lib/site";
 /** Data da última mudança nos textos (`AAAA-MM-DD`). */
 const UPDATED_AT = "2026-12-03";
 
-const linkClass = "font-semibold text-primary underline underline-offset-2";
+// o texto das seções tem opacity-90 (legal-page): o verde mais escuro mantém o contraste AA
+const linkClass = "font-semibold text-primary-soft-fg underline underline-offset-2";
 
 const Contact = () => (
   <a href={`mailto:${PRIVACY_EMAIL}`} className={linkClass}>

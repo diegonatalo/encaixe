@@ -31,7 +31,6 @@ export const WeekStrip = ({ selected, today, countFor, onSelect }: Props) => {
               type="button"
               aria-pressed={isSelected}
               aria-current={isToday ? "date" : undefined}
-              aria-label={`${label}, ${formatDayMonth(date)}, ${countOf(count, business.session)}`}
               onClick={() => onSelect(date)}
               className={cn(
                 "flex min-h-[4.5rem] w-full flex-col items-center justify-center gap-0.5 rounded-xl border text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
@@ -41,12 +40,10 @@ export const WeekStrip = ({ selected, today, countFor, onSelect }: Props) => {
                 isToday && !isSelected && "border-primary",
               )}
             >
-              <span aria-hidden="true" className="font-medium uppercase tracking-wide opacity-80">
-                {label.slice(0, 3)}
-              </span>
-              <span aria-hidden="true" className="font-display text-lg font-semibold leading-none">
-                {date.slice(8)}
-              </span>
+              {/* o nome começa pelo texto visível ("Ter 10"), para quem usa comando de voz */}
+              <span className="font-medium uppercase tracking-wide opacity-80">{label.slice(0, 3)}</span>
+              <span className="font-display text-lg font-semibold leading-none">{date.slice(8)}</span>
+              <span className="sr-only">{`, ${label}, ${formatDayMonth(date)}, ${countOf(count, business.session)}`}</span>
               <span
                 aria-hidden="true"
                 className={cn(
