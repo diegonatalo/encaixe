@@ -2,6 +2,7 @@
 
 import { and, between, count, eq, inArray, like, sql } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
+import { consumeRateLimit } from "@/lib/account-rate-limit";
 import { exceedsCapacity, isEmptyTouch, touchedBy, type CapacityData, type CapacityTouch } from "@/lib/capacity";
 import { DEFAULT_SETTINGS } from "@/lib/constants";
 import { db } from "@/lib/db";
@@ -14,10 +15,9 @@ import {
   students,
   studioSettings,
 } from "@/lib/db/schema";
-import { ACCOUNT_LIMITS, exceedsAccountLimits, yearsOf, type AccountCounts } from "@/lib/limits";
+import { ACCOUNT_LIMITS, exceedsAccountLimits, SAVE_RATE, saveLimitKey, yearsOf, type AccountCounts } from "@/lib/limits";
 import { getCurrentUser } from "@/lib/session";
 import { newReferences } from "@/lib/references";
-import { allowSave } from "./save-limit";
 import { overlappingPairs } from "@/lib/settings";
 import { mergeStudent } from "@/lib/student-merge";
 import { same } from "@/lib/three-way";
@@ -319,7 +319,7 @@ async function missingReferences(tx: Tx, userId: string, refs: ReturnType<typeof
 export async function saveChanges(owner: unknown, input: unknown): Promise<SaveResult> {
   const userId = await requireUserId(owner);
   // before any parsing or locking: a flood of saves costs one small statement each
-  if (!(await allowSave(userId))) return "busy";
+  if (!(await consumeRateLimit(saveLimitKey(userId), SAVE_RATE))) return "busy";
   const changes = parseChanges(input);
   if (!changes) throw new Error("Dados inválidos.");
   const { before, remove } = changes;

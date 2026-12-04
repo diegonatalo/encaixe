@@ -41,7 +41,7 @@ export const auth = betterAuth({
     user: {
       create: { before: async (user) => ({ data: limitUser(user, NAME_MAX) }) },
       update: { before: async (user) => ({ data: limitUser(user, NAME_MAX) }) },
-      // o contador de gravações da conta (lib/data/save-limit.ts) sai junto com ela
+      // o contador de gravações da conta (lib/account-rate-limit.ts) sai junto com ela
       delete: {
         after: async (user, ctx) => {
           await ctx?.context.adapter.deleteMany({

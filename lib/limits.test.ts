@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { ACCOUNT_LIMITS, ACTION_BODY_BYTES, exceedsAccountLimits, LIMITS, yearsOf } from "@/lib/limits";
+import {
+  ACCOUNT_LIMITS,
+  ACTION_BODY_BYTES,
+  exceedsAccountLimits,
+  LIMITS,
+  SAVE_RATE,
+  saveLimitKey,
+  yearsOf,
+} from "@/lib/limits";
 import { emptyChanges, parseChanges } from "@/lib/studio-changes";
 import type { Student } from "@/types/pilates";
 
@@ -80,5 +88,15 @@ describe("exceedsAccountLimits", () => {
 
   it("separa os anos das datas e dos meses", () => {
     expect(yearsOf(["2026-01-02", "2026-12", "2027-01-01"])).toEqual(["2026", "2027"]);
+  });
+});
+
+describe("SAVE_RATE", () => {
+  it("deixa marcar uma turma inteira em sequência: pelo menos uma gravação por segundo", () => {
+    expect(SAVE_RATE.max / (SAVE_RATE.windowMs / 1000)).toBeGreaterThanOrEqual(1);
+  });
+
+  it("o contador da conta tem chave própria em rate_limit (as do Better Auth começam pelo IP)", () => {
+    expect(saveLimitKey("u1")).toBe("save-changes:u1");
   });
 });
