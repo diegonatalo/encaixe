@@ -5,13 +5,13 @@ import { emptyChanges } from "@/lib/studio-changes";
 const transaction = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/db", () => ({ db: { transaction } }));
 vi.mock("@/lib/session", () => ({ getCurrentUser: async () => ({ id: "u1" }) }));
-const allowSave = vi.hoisted(() => vi.fn(async () => true));
-vi.mock("./save-limit", () => ({ allowSave }));
+const consumeRateLimit = vi.hoisted(() => vi.fn<(key: string, limit: unknown) => Promise<boolean>>(async () => true));
+vi.mock("@/lib/account-rate-limit", () => ({ consumeRateLimit }));
 
 import { saveChanges } from "./actions";
 import { DEFAULT_SETTINGS } from "@/lib/constants";
 import { bookings, payments, plans, slots, students, studioSettings } from "@/lib/db/schema";
-import { ACCOUNT_LIMITS } from "@/lib/limits";
+import { ACCOUNT_LIMITS, SAVE_RATE } from "@/lib/limits";
 import type { Booking, Plan } from "@/types/pilates";
 import { bookingToRow, planToRow, settingsToRow, slotToRow, studentToRow } from "./rows";
 
@@ -26,9 +26,9 @@ afterEach(() => {
 
 describe("saveChanges", () => {
   it("recusa sem abrir transação quando a conta passou do limite de gravações", async () => {
-    allowSave.mockResolvedValueOnce(false);
+    consumeRateLimit.mockResolvedValueOnce(false);
     expect(await saveChanges("u1", emptyChanges())).toBe("busy");
-    expect(allowSave).toHaveBeenCalledWith("u1");
+    expect(consumeRateLimit).toHaveBeenCalledWith("save-changes:u1", SAVE_RATE);
     expect(transaction).not.toHaveBeenCalled();
   });
 
