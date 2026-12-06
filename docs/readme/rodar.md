@@ -17,6 +17,7 @@ pnpm dev        # http://localhost:3000
 | `pnpm lint` | Roda o ESLint |
 | `pnpm test` | Roda os testes |
 | `pnpm test:watch` | Roda os testes e reexecuta ao salvar |
+| `pnpm test:coverage` | Roda os testes com relatório de cobertura |
 | `pnpm test:e2e` | Roda os testes de ponta a ponta (Playwright) |
 | `pnpm db:generate` | Gera uma migração a partir do `lib/db/schema.ts` |
 | `pnpm db:migrate` | Aplica as migrações no banco do `.env.local` |
