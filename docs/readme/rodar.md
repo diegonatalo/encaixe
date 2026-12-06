@@ -23,7 +23,7 @@ pnpm dev        # http://localhost:3000
 | `pnpm db:migrate` | Aplica as migrações no banco do `.env.local` |
 | `pnpm vercel-build` | Migrações e build, usado pela Vercel |
 
-### 🔑 Variáveis de ambiente
+### Variáveis de ambiente
 
 Veja [`.env.example`](.env.example).
 

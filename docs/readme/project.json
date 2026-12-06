@@ -76,6 +76,28 @@
       }
     ]
   },
+  "highlights": [
+    {
+      "title": "Vocabulário por ramo",
+      "desc": "Cada conta escolhe o seu ramo, e os nomes, a ficha e as sugestões de duração, intervalo e vagas mudam junto."
+    },
+    {
+      "title": "Sem disputa pela última vaga",
+      "desc": "O servidor confere vagas e créditos de novo ao salvar: dois aparelhos não ocupam a mesma última vaga."
+    },
+    {
+      "title": "Validação e limites no servidor",
+      "desc": "O que chega às Server Actions passa por zod, e cada conta tem limite de registros e de gravações por minuto."
+    },
+    {
+      "title": "Fuso do estúdio",
+      "desc": "O dia de hoje segue o fuso escolhido nas configurações, entre os quatro do Brasil, e não o do aparelho."
+    },
+    {
+      "title": "E2E com acessibilidade",
+      "desc": "Playwright percorre os fluxos com uma conta nova por teste e roda o axe (WCAG 2.1 A e AA) nos temas claro e escuro."
+    }
+  ],
   "features": [
     {
       "title": "Agenda por horário",

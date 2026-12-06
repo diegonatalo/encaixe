@@ -1,30 +1,10 @@
 {
   "files": [
     "banner.svg",
-    "btn-code.svg",
     "btn-demo.svg",
-    "btn-github.svg",
-    "btn-linkedin.svg",
-    "btn-portfolio.svg",
-    "f-01.svg",
-    "f-02.svg",
-    "f-03.svg",
-    "f-04.svg",
-    "f-05.svg",
-    "f-06.svg",
-    "footer.svg",
-    "h-autor.svg",
-    "h-demo.svg",
-    "h-estrutura.svg",
-    "h-func.svg",
-    "h-mais.svg",
-    "h-run.svg",
-    "h-sobre.svg",
-    "h-stack.svg",
     "shot-01.svg",
     "shot-02.svg",
     "shot-03.svg",
-    "shot-04.svg",
-    "stack.svg"
+    "shot-04.svg"
   ]
 }

@@ -1,4 +1,4 @@
-### 🧪 Testes
+### Testes
 
 ```bash
 pnpm test
