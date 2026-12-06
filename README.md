@@ -128,6 +128,7 @@ pnpm dev        # http://localhost:3000
 | `pnpm lint` | Roda o ESLint |
 | `pnpm test` | Roda os testes |
 | `pnpm test:watch` | Roda os testes e reexecuta ao salvar |
+| `pnpm test:coverage` | Roda os testes com relatório de cobertura |
 | `pnpm test:e2e` | Roda os testes de ponta a ponta (Playwright) |
 | `pnpm db:generate` | Gera uma migração a partir do `lib/db/schema.ts` |
 | `pnpm db:migrate` | Aplica as migrações no banco do `.env.local` |
@@ -151,7 +152,7 @@ Veja [`.env.example`](.env.example).
 pnpm test
 ```
 
-Cobrem a lógica em `lib/` (vagas por horário, conflito e geração de horários, vocabulário por ramo e saldo de reposição) e o comportamento dos componentes.
+Cobrem a lógica em `lib/` (vagas por horário, conflito e geração de horários, vocabulário por ramo, saldo de reposição e a validação com zod do que chega às Server Actions) e o comportamento dos componentes.
 
 Para reexecutar ao salvar: `pnpm test:watch`.
 
@@ -180,10 +181,11 @@ README_SHOTS=1 pnpm test:e2e e2e/readme-screenshots.spec.ts
 app/              Apenas arquivos de rota: landing (/), o app em /app, /entrar, /cadastro, /privacidade, /termos e a API de login
 components/       Telas e componentes de interface
 docs/             Fontes do README
-e2e/              Testes de ponta a ponta (Playwright)
+e2e/              Testes de ponta a ponta (Playwright); a11y.spec.ts passa o axe nas telas
 drizzle/          Migrações do banco (geradas pelo Drizzle)
 hooks/            Estado da conta e tema
-lib/              Lógica pura, sem React; lib/db (schema e conexão) e lib/data (leitura e Server Actions)
+lib/              Lógica sem React; lib/schema.ts (zod: o que as Server Actions recebem), lib/limits.ts (limites), lib/account-rate-limit.ts (gravações por minuto), lib/db (schema e conexão) e lib/data (leitura e Server Actions)
+proxy.ts          Manda para o login quem abre /app sem sessão
 public/           Arquivos estáticos
 types/            Tipos compartilhados do domínio
 ```
@@ -207,7 +209,7 @@ types/            Tipos compartilhados do domínio
 | **Reposição** | Desmarcar gera 1 crédito, sem expiração; encaixar em uma vaga livre consome 1; cancelar a reposição devolve. Desfazer o "Desmarcou" só vale se a vaga e o crédito daquela aula ainda estiverem livres. |
 | **Avulso** | Vaga livre para quem ainda não tem ficha, só com o nome: aula ou treino experimental, primeira sessão ou cliente avulso. |
 | **Bloqueio** | Feriados e férias bloqueiam os horários e não geram crédito. O motivo é opcional. |
-| **Mensalidade** | Cobra-se quem está ativo e tem valor definido, a partir do mês em que começou. Cada mês fica pago, pendente ou atrasado (depois do vencimento); dia 31 em mês curto vence no último dia. Os totais usam o valor atual da ficha. |
+| **Mensalidade** | Cobra-se quem está ativo e tem valor definido, a partir do mês em que começou. Cada mês fica pago, pendente ou atrasado (depois do vencimento); dia 31 em mês curto vence no último dia. O valor é o do plano ou um valor combinado na ficha; marcar como pago grava o valor recebido, então um reajuste não muda os meses passados. |
 | **Limites da conta** | Até 1.000 fichas, 700 horários, 100 planos, 500 bloqueios e 20.000 presenças e 12.000 mensalidades por ano. Editar e excluir sempre funcionam; só um registro novo além do limite é recusado, com aviso na tela. Também até 120 gravações por minuto por conta (cada clique que muda algo é uma), contadas no banco; acima disso a alteração é recusada com aviso. |
 
 ### 🌐 Deploy
@@ -227,11 +229,11 @@ Na Vercel, com o banco Postgres do Neon ligado pela integração da Vercel (ela 
 - [x] Agenda, presença e bloqueio de datas
 - [x] Desmarcar, reposição e aula experimental
 - [x] Mensalidade
-- [x] Backup e acessibilidade
+- [x] Acessibilidade, testada com o axe
 - [x] Conta com login e dados no banco
+- [x] Planos e o valor recebido em cada mês
 - [ ] Publicar e definir o endereço final
 - [ ] Serviço de e-mail para recuperar a senha
-- [ ] Guardar o valor da mensalidade de cada mês
 
 ### 📄 Créditos e licença
 

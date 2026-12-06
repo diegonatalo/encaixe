@@ -5,8 +5,8 @@
 - [x] Agenda, presença e bloqueio de datas
 - [x] Desmarcar, reposição e aula experimental
 - [x] Mensalidade
-- [x] Backup e acessibilidade
+- [x] Acessibilidade, testada com o axe
 - [x] Conta com login e dados no banco
+- [x] Planos e o valor recebido em cada mês
 - [ ] Publicar e definir o endereço final
 - [ ] Serviço de e-mail para recuperar a senha
-- [ ] Guardar o valor da mensalidade de cada mês
