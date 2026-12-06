@@ -1,4 +1,4 @@
-### 🌐 Deploy
+### Deploy
 
 Na Vercel, com o banco Postgres do Neon ligado pela integração da Vercel (ela cria a `DATABASE_URL` e a `DATABASE_URL_UNPOOLED`).
 
