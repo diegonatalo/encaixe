@@ -162,7 +162,7 @@ components/       Telas e componentes de interface
 docs/             Fontes do README
 e2e/              Testes de ponta a ponta (Playwright); a11y.spec.ts passa o axe nas telas
 drizzle/          Migrações do banco (geradas pelo Drizzle)
-hooks/            Estado da conta e tema
+hooks/            Estado da conta, do estúdio (use-studio), do dia (use-studio-today, use-today), tamanho de tela (use-media-query) e tema
 lib/              Lógica sem React; lib/schema.ts (zod: o que as Server Actions recebem), lib/limits.ts (limites), lib/account-rate-limit.ts (gravações por minuto), lib/db (schema e conexão) e lib/data (leitura e Server Actions)
 proxy.ts          Manda para o login quem abre /app sem sessão
 public/           Arquivos estáticos
@@ -183,7 +183,7 @@ Na Vercel, com o banco Postgres do Neon ligado pela integração da Vercel (ela 
 
 ## Próximos passos
 
-- [ ] Publicar e definir o endereço final
+- [ ] Domínio próprio (opcional): o app já está no ar em <https://dn-encaixe.vercel.app>, o endereço padrão de `lib/site.ts`
 - [ ] Serviço de e-mail para recuperar a senha
 
 ## Créditos e licença
