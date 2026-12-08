@@ -2,6 +2,7 @@ import "server-only";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
+import { ACCOUNT_EMAIL_RATE_LIMITS, accountEmails } from "@/lib/account-emails";
 import { db } from "@/lib/db";
 import * as schema from "@/lib/db/schema";
 import { ACCOUNT_HEADER, NAME_MAX, PASSWORD_MAX, PASSWORD_MIN } from "@/lib/auth-form";
@@ -9,8 +10,12 @@ import { guardAccountRoutes, limitUser } from "@/lib/auth-guard";
 import { saveLimitKey } from "@/lib/limits";
 import { SITE_NAME, SITE_URL } from "@/lib/site";
 
+// referência adiada: o auth.$context só é lido quando alguém troca a senha
+const emails = accountEmails(() => auth.$context);
+
 /**
- * Conta com e-mail e senha. `BETTER_AUTH_SECRET` assina os cookies de sessão.
+ * Conta com e-mail e senha, com o e-mail confirmado antes de entrar (lib/account-emails.ts).
+ * `BETTER_AUTH_SECRET` assina os cookies de sessão.
  * O endereço do site vem de `BETTER_AUTH_URL` (desenvolvimento e testes) ou, na
  * Vercel, do mesmo `SITE_URL` usado no SEO, sem variável a mais.
  */
@@ -32,8 +37,10 @@ export const auth = betterAuth({
     enabled: true,
     minPasswordLength: PASSWORD_MIN,
     maxPasswordLength: PASSWORD_MAX,
-    autoSignIn: true,
+    ...emails.emailAndPassword,
   },
+  // confirmação de e-mail obrigatória e "esqueci minha senha" (lib/account-emails.ts)
+  emailVerification: emails.emailVerification,
   // excluir a conta pede a senha, e uma aba antiga não apaga a conta de quem entrou depois
   hooks: { before: guardAccountRoutes({ accountHeader: ACCOUNT_HEADER }) },
   // nome e e-mail com limite de tamanho, no cadastro e na edição (lib/auth-guard.ts)
@@ -70,7 +77,8 @@ export const auth = betterAuth({
     storage: "database",
     modelName: "rateLimit",
     // a senha de quem já está logado não pode ser adivinhada pela exclusão da conta
-    customRules: { "/delete-user": { window: 60, max: 5 } },
+    // e os pedidos que mandam e-mail têm limite próprio (lib/account-emails.ts)
+    customRules: { "/delete-user": { window: 60, max: 5 }, ...ACCOUNT_EMAIL_RATE_LIMITS },
   },
   // precisa ser o último: grava o cookie quando o login roda numa Server Action
   plugins: [nextCookies()],

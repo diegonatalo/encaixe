@@ -5,9 +5,20 @@ import {
   deleteErrorMessage,
   hasErrors,
   safeRedirect,
+  validateEmail,
+  validateNewPassword,
   validateSignIn,
   validateSignUp,
 } from "@/lib/auth-form";
+
+describe("validateEmail e validateNewPassword", () => {
+  it("pedem e-mail válido e senha nova no tamanho certo", () => {
+    expect(validateEmail({ email: "" }).email).toBe("Informe seu e-mail.");
+    expect(validateEmail({ email: " a@b.co " })).toEqual({});
+    expect(validateNewPassword({ password: "1234567" }).password).toContain(`${PASSWORD_MIN} caracteres`);
+    expect(validateNewPassword({ password: "12345678" })).toEqual({});
+  });
+});
 
 describe("validateSignIn", () => {
   it("pede e-mail e senha", () => {
@@ -68,8 +79,8 @@ describe("authErrorMessage", () => {
 
 describe("safeRedirect", () => {
   it("volta para a página do app pedida", () => {
-    expect(safeRedirect("/app/alunos")).toBe("/app/alunos");
-    expect(safeRedirect("/app/horarios?x=1")).toBe("/app/horarios?x=1");
+    expect(safeRedirect("/app/pagina")).toBe("/app/pagina");
+    expect(safeRedirect("/app/item/abc?x=1")).toBe("/app/item/abc?x=1");
   });
 
   it("sem destino ou com destino fora do app, vai para o início do app", () => {
@@ -88,5 +99,12 @@ describe("deleteErrorMessage", () => {
     expect(deleteErrorMessage("INVALID_PASSWORD")).toMatch(/Senha incorreta/);
     expect(deleteErrorMessage("PASSWORD_REQUIRED")).toMatch(/Digite sua senha/);
     expect(deleteErrorMessage(undefined)).toMatch(/Não foi possível excluir/);
+  });
+});
+
+describe("authErrorMessage da confirmação e da senha", () => {
+  it("explica o e-mail não confirmado e o link vencido", () => {
+    expect(authErrorMessage({ code: "EMAIL_NOT_VERIFIED" })).toContain("Confirme seu e-mail");
+    expect(authErrorMessage({ code: "INVALID_TOKEN" })).toBe("Esse link venceu ou já foi usado. Peça um novo.");
   });
 });

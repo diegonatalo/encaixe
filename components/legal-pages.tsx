@@ -5,7 +5,7 @@ import { PrintButton } from "@/components/print-button";
 import { PRIVACY_EMAIL, SITE_NAME, SOURCE_URL } from "@/lib/site";
 
 /** Data da última mudança nos textos (`AAAA-MM-DD`). */
-const UPDATED_AT = "2026-12-03";
+const UPDATED_AT = "2026-12-08";
 
 const linkClass = "font-semibold text-primary underline underline-offset-2";
 
@@ -101,6 +101,12 @@ export const PrivacyPage = () => (
                 O banco e o servidor que lê e grava os dados ficam em <strong>São Paulo</strong>. Mas a Vercel e o Neon
                 são empresas estrangeiras e <strong>podem tratar dados fora do Brasil</strong>, inclusive os de saúde,
                 por exemplo em suporte, manutenção e registros técnicos (transferência internacional, art. 33 da LGPD).
+              </p>
+              <p>
+                O <strong>Resend</strong>, que entrega os e-mails da conta: o link para confirmar o e-mail e o link
+                para trocar a senha. Ele recebe só o seu <strong>nome e e-mail</strong> e o conteúdo dessas mensagens,
+                e trata esses dados nos <strong>Estados Unidos</strong> (transferência internacional, art. 33 da LGPD).
+                O {SITE_NAME} não manda propaganda nem newsletter.
               </p>
               <p>
                 O botão de WhatsApp na ficha só abre o WhatsApp com o número do cliente; nada é enviado sem você mandar.
