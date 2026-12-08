@@ -27,7 +27,7 @@
 
 Encaixe é um sistema de agendamento para quem atende com hora marcada e tem clientes que voltam toda semana: estúdio de pilates, personal com academia particular, professor particular (idiomas, música, reforço), psicólogo e barbearia. Cada conta escolhe o seu ramo, e o app passa a falar em alunos, pacientes ou clientes, com os campos de ficha que fazem sentido para aquele negócio. Quem atende define a duração e as vagas de cada horário e controla a agenda, a presença, as reposições, os atendimentos avulsos e a mensalidade. Os clientes não acessam o sistema. Cada conta tem os próprios dados, num banco Postgres.
 
-**Stack:** Next.js 16 · React 19 · TypeScript 6 · Tailwind CSS 4 · Better Auth · Drizzle ORM · Neon Postgres · ESLint 9 · Vitest 5
+**Stack:** Next.js 16 · React 19 · TypeScript 6 · Tailwind CSS 4 · Better Auth · Drizzle ORM · Neon Postgres · Resend · ESLint 9 · Vitest 5
 
 ## Destaques
 
@@ -43,7 +43,7 @@ Encaixe é um sistema de agendamento para quem atende com hora marcada e tem cli
 - **Ficha por ramo.** Aluno, paciente ou cliente: nomes e campos da ficha mudam conforme o seu negócio.
 - **Reposição.** Cada desmarcação vira crédito, sem expiração.
 - **Mensalidade.** Indicador de pago ou pendente por mês.
-- **Conta.** Login com e-mail e senha e os dados no Postgres, iguais no computador e no celular.
+- **Conta.** E-mail e senha, com confirmação e troca de senha por link no e-mail, e os dados no Postgres, iguais no computador e no celular.
 - **Tema claro e escuro.** Segue o sistema ou a sua escolha, sem piscar ao abrir.
 
 ## Demonstração
@@ -116,7 +116,7 @@ pnpm dev        # http://localhost:3000
 Veja [`.env.example`](.env.example).
 
 <details>
-<summary>Ver as 5 variáveis</summary>
+<summary>Ver as 6 variáveis</summary>
 
 | Variável | Descrição | Se não definir |
 |---|---|---|
@@ -124,6 +124,7 @@ Veja [`.env.example`](.env.example).
 | `DATABASE_URL_UNPOOLED` | URL sem pooler, usada pelas migrações. | As migrações usam a `DATABASE_URL` |
 | `BETTER_AUTH_SECRET` | Segredo que assina os cookies de sessão. Gere com `openssl rand -base64 32`, um por ambiente. | Em produção, o login e o app dão erro |
 | `BETTER_AUTH_URL` | Endereço do site em desenvolvimento e nos testes, sem barra no final. Na Vercel não precisa: vale o `SITE_URL`. | Better Auth deduz pela requisição e avisa no log |
+| `RESEND_API_KEY` | Chave do [Resend](https://resend.com) (permissão "Sending access"), para os e-mails de confirmação e de troca de senha, enviados por `nao-responda@mail.diegonatalo.dev`. | Em desenvolvimento, o e-mail (com o link) aparece no terminal do `pnpm dev`; na Vercel, o cadastro e o "esqueci minha senha" dão erro |
 | `NEXT_PUBLIC_SITE_URL` | URL pública do site, usada nas tags Open Graph, no `robots.txt` e no `sitemap.xml`. Sem barra no final. | Usa `https://dn-encaixe.vercel.app` |
 
 </details>
@@ -134,11 +135,11 @@ Veja [`.env.example`](.env.example).
 pnpm test
 ```
 
-Cobrem a lógica em `lib/` (vagas por horário, conflito e geração de horários, vocabulário por ramo, saldo de reposição e a validação com zod do que chega às Server Actions) e o comportamento dos componentes.
+Cobrem a lógica em `lib/` (vagas por horário, conflito e geração de horários, vocabulário por ramo, saldo de reposição, a validação com zod do que chega às Server Actions e os e-mails da conta) e o comportamento dos componentes.
 
 Para reexecutar ao salvar: `pnpm test:watch`.
 
-Os testes de ponta a ponta (Playwright, em `e2e/`) abrem o app no Chromium e percorrem os fluxos inteiros com uma conta nova por teste: criar a conta, entrar e sair, senha errada, e-mail repetido, isolamento entre contas e excluir a conta; montar a grade, cadastrar um aluno e recarregar; abrir todas as páginas sem erros; e passar o [axe](https://github.com/dequelabs/axe-core) (WCAG 2.1, níveis A e AA) nas telas principais, nos temas claro e escuro. Usam o banco do `.env.local` (no CI, um Postgres descartável).
+Os testes de ponta a ponta (Playwright, em `e2e/`) abrem o app no Chromium e percorrem os fluxos inteiros com uma conta nova por teste: criar a conta e confirmar pelo link do e-mail, entrar sem confirmar, esqueci minha senha, entrar e sair, senha errada, e-mail repetido, isolamento entre contas e excluir a conta; montar a grade, cadastrar um aluno e recarregar; abrir todas as páginas sem erros; e passar o [axe](https://github.com/dequelabs/axe-core) (WCAG 2.1, níveis A e AA) nas telas principais, nos temas claro e escuro. Usam o banco do `.env.local` (no CI, um Postgres descartável). Nenhum e-mail de verdade sai dos testes: o servidor grava cada um num arquivo em `.e2e-outbox/`, de onde o teste tira o link.
 
 ```bash
 pnpm exec playwright install chromium   # só na primeira vez
@@ -157,13 +158,13 @@ README_SHOTS=1 pnpm test:e2e e2e/readme-screenshots.spec.ts
 <summary>Ver a árvore de pastas</summary>
 
 ```text
-app/              Apenas arquivos de rota: landing (/), o app em /app, /entrar, /cadastro, /privacidade, /termos e a API de login
+app/              Apenas arquivos de rota: landing (/), o app em /app, /entrar, /cadastro, /recuperar-senha, /redefinir-senha, /confirmar-email, /privacidade, /termos e a API de login
 components/       Telas e componentes de interface
 docs/             Fontes do README
 e2e/              Testes de ponta a ponta (Playwright); a11y.spec.ts passa o axe nas telas
 drizzle/          Migrações do banco (geradas pelo Drizzle)
-hooks/            Estado da conta, do estúdio (use-studio), do dia (use-studio-today, use-today), tamanho de tela (use-media-query) e tema
-lib/              Lógica sem React; lib/schema.ts (zod: o que as Server Actions recebem), lib/limits.ts (limites), lib/account-rate-limit.ts (gravações por minuto), lib/db (schema e conexão) e lib/data (leitura e Server Actions)
+hooks/            Estado da conta, do estúdio (use-studio), do dia (use-studio-today, use-today), tamanho de tela (use-media-query), parâmetros da URL (use-search-params) e tema
+lib/              Lógica sem React; lib/schema.ts (zod: o que as Server Actions recebem), lib/limits.ts (limites), lib/account-rate-limit.ts (gravações por minuto), lib/account-emails.ts, lib/email.ts e lib/email-templates.ts (e-mails da conta pelo Resend: confirmação e troca de senha), lib/db (schema e conexão) e lib/data (leitura e Server Actions)
 proxy.ts          Manda para o login quem abre /app sem sessão
 public/           Arquivos estáticos
 types/            Tipos compartilhados do domínio
@@ -176,6 +177,7 @@ types/            Tipos compartilhados do domínio
 Na Vercel, com o banco Postgres do Neon ligado pela integração da Vercel (ela cria a `DATABASE_URL` e a `DATABASE_URL_UNPOOLED`).
 
 - Defina `BETTER_AUTH_SECRET` em Settings > Environment Variables, com um valor só da produção.
+- Defina `RESEND_API_KEY` (só em Production), para os e-mails de confirmação e de troca de senha. A chave tem permissão "Sending access" no domínio `mail.diegonatalo.dev`, uma por projeto.
 - O script `vercel-build` aplica as migrações pendentes (`drizzle-kit migrate`) antes do build. A Vercel só publica a `main` (`vercel.json`).
 - As funções rodam em São Paulo (`gru1`), junto do banco: é escolhido em Settings > Functions > Function Regions, na Vercel, e vale a partir do deploy seguinte. Se mudar, atualize a política de privacidade.
 - `NEXT_PUBLIC_SITE_URL` é opcional e define o endereço usado em metadados e no sitemap; sem ela vale `https://dn-encaixe.vercel.app`.
@@ -184,7 +186,6 @@ Na Vercel, com o banco Postgres do Neon ligado pela integração da Vercel (ela 
 ## Próximos passos
 
 - [ ] Domínio próprio (opcional): o app já está no ar em <https://dn-encaixe.vercel.app>, o endereço padrão de `lib/site.ts`
-- [ ] Serviço de e-mail para recuperar a senha
 
 ## Créditos e licença
 

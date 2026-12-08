@@ -21,6 +21,7 @@
     "Better Auth",
     "Drizzle ORM",
     "Neon Postgres",
+    "Resend",
     {
       "pkg": "eslint"
     },
@@ -117,7 +118,7 @@
     },
     {
       "title": "Conta",
-      "desc": "Login com e-mail e senha e os dados no Postgres, iguais no computador e no celular."
+      "desc": "E-mail e senha, com confirmação e troca de senha por link no e-mail, e os dados no Postgres, iguais no computador e no celular."
     },
     {
       "title": "Tema claro e escuro",

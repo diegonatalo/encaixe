@@ -1,4 +1,6 @@
 import { expect, test as base, type APIRequestContext, type Page } from "@playwright/test";
+import { paths } from "@/lib/paths";
+import { SUBJECTS, emailTo } from "./outbox";
 
 export const PASSWORD = "senha-de-teste-123";
 
@@ -6,17 +8,38 @@ export const PASSWORD = "senha-de-teste-123";
 export const uniqueEmail = () =>
   `e2e-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}@exemplo.test`;
 
-/**
- * Cria uma conta pela API do Better Auth. A resposta já traz o cookie de
- * sessão, que fica no contexto do navegador do teste.
- */
-export const signUpByApi = async (request: APIRequestContext, baseURL: string, email = uniqueEmail()) => {
+/** A tela inicial de quem entrou (e2e/account-email.spec.ts). */
+export const HOME = paths.home;
+
+/** Cria uma conta pela API do Better Auth, sem confirmar o e-mail (e sem sessão). */
+export const signUpUnconfirmed = async (request: APIRequestContext, baseURL: string, email = uniqueEmail()) => {
   const response = await request.post("/api/auth/sign-up/email", {
-    data: { name: "Estúdio de Teste", email, password: PASSWORD },
+    data: { name: "Estúdio de Teste", email, password: PASSWORD, callbackURL: paths.confirmEmail },
     headers: { origin: baseURL },
   });
   expect(response.ok(), await response.text()).toBe(true);
   return email;
+};
+
+/**
+ * Cria uma conta pela API e abre o link de confirmação do e-mail, que já entra
+ * na conta: o cookie de sessão fica no contexto do navegador do teste.
+ */
+export const signUpByApi = async (request: APIRequestContext, baseURL: string, email = uniqueEmail()) => {
+  await signUpUnconfirmed(request, baseURL, email);
+  const { link } = await emailTo(email, SUBJECTS.confirm);
+  const confirmed = await request.get(link);
+  expect(confirmed.url()).toContain(paths.confirmEmail);
+  expect(confirmed.url()).not.toContain("error=");
+  return email;
+};
+
+/** Entra pela tela de entrar, sem esperar o resultado (e2e/account-email.spec.ts). */
+export const signInByForm = async (page: Page, email: string, password: string) => {
+  await page.goto(paths.signIn);
+  await page.getByRole("textbox", { name: "E-mail" }).fill(email);
+  await page.getByLabel("Senha", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "Entrar" }).click();
 };
 
 /** Na primeira visita, a conta escolhe o ramo do negócio. */

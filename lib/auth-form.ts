@@ -35,13 +35,25 @@ export function validateSignIn(input: SignInInput): FieldErrors<SignInInput> {
   });
 }
 
+const newPasswordError = (password: string) => {
+  if (password.length < PASSWORD_MIN) return `A senha precisa ter pelo menos ${PASSWORD_MIN} caracteres.`;
+  if (password.length > PASSWORD_MAX) return `A senha pode ter no máximo ${PASSWORD_MAX} caracteres.`;
+  return undefined;
+};
+
+/** "Esqueci minha senha": só o e-mail. */
+export function validateEmail(input: { email: string }): FieldErrors<{ email: string }> {
+  return compact({ email: emailError(input.email) });
+}
+
+/** A senha nova, escolhida pelo link do e-mail. */
+export function validateNewPassword(input: { password: string }): FieldErrors<{ password: string }> {
+  return compact({ password: newPasswordError(input.password) });
+}
+
 export function validateSignUp(input: SignUpInput): FieldErrors<SignUpInput> {
   const name = input.name.trim();
-  let password: string | undefined;
-  if (input.password.length < PASSWORD_MIN)
-    password = `A senha precisa ter pelo menos ${PASSWORD_MIN} caracteres.`;
-  else if (input.password.length > PASSWORD_MAX)
-    password = `A senha pode ter no máximo ${PASSWORD_MAX} caracteres.`;
+  const password = newPasswordError(input.password);
   return compact({
     name: !name
       ? "Informe seu nome."
@@ -73,6 +85,11 @@ export function authErrorMessage(error: AuthError): string {
       return `A senha precisa ter pelo menos ${PASSWORD_MIN} caracteres.`;
     case "PASSWORD_TOO_LONG":
       return `A senha pode ter no máximo ${PASSWORD_MAX} caracteres.`;
+    case "EMAIL_NOT_VERIFIED":
+      return "Confirme seu e-mail antes de entrar. Enviamos um link novo para a sua caixa de entrada.";
+    case "INVALID_TOKEN":
+    case "TOKEN_EXPIRED":
+      return "Esse link venceu ou já foi usado. Peça um novo.";
     default:
       return "Não foi possível continuar. Verifique sua conexão e tente de novo.";
   }

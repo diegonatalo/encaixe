@@ -8,6 +8,13 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({ db: {} }));
+// os e-mails da conta ficam numa lista, de onde os testes tiram os links
+const sent = vi.hoisted(() => [] as { to: string; subject: string; text: string }[]);
+vi.mock("@/lib/email", () => ({
+  sendEmail: async (to: string, content: { subject: string; text: string }) => {
+    sent.push({ to, subject: content.subject, text: content.text });
+  },
+}));
 
 const store = vi.hoisted(() => ({}) as Record<string, Record<string, unknown>[]>);
 vi.mock("better-auth/adapters/drizzle", async () => {
@@ -21,6 +28,7 @@ const ORIGIN = "http://localhost:3000";
 const PASSWORD = "senha-de-teste-123";
 
 let auth: typeof import("@/lib/auth").auth;
+let SUBJECTS: { confirm: string; reset: string; existing: string };
 let ACCOUNT_HEADER: string;
 
 // Importar o Better Auth inteiro leva alguns segundos e passava dos 10 s padrão com a
@@ -32,10 +40,18 @@ beforeAll(async () => {
   vi.stubEnv("BETTER_AUTH_URL", ORIGIN);
   ({ auth } = await import("@/lib/auth"));
   ({ ACCOUNT_HEADER } = await import("@/lib/auth-form"));
+  const templates = await import("@/lib/email-templates");
+  const subject = (message: typeof templates.verifyEmailMessage) => message({ name: "", url: "" }).subject;
+  SUBJECTS = {
+    confirm: subject(templates.verifyEmailMessage),
+    reset: subject(templates.resetPasswordMessage),
+    existing: subject(templates.existingAccountMessage),
+  };
 }, IMPORT_TIMEOUT_MS);
 
 beforeEach(() => {
   for (const model of ["user", "session", "account", "verification", "rateLimit"]) store[model] = [];
+  sent.length = 0;
 });
 
 const post = async (path: string, body: object, headers: Record<string, string> = {}) => {
@@ -51,9 +67,33 @@ const post = async (path: string, body: object, headers: Record<string, string> 
   return { status: response.status, code: json?.code, cookie };
 };
 
+const get = async (url: string, headers: Record<string, string> = {}) => {
+  const response = await auth.handler(new Request(url, { headers: { origin: ORIGIN, ...headers } }));
+  const cookie = response.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
+  return { status: response.status, location: response.headers.get("location"), cookie };
+};
+
+/** O link do último e-mail mandado para `to`. */
+const linkSentTo = (to: string) => {
+  const email = sent.findLast((item) => item.to === to);
+  const url = email?.text.match(/https?:\/\/\S+/)?.[0];
+  if (!email || !url) throw new Error(`nenhum link enviado para ${to}`);
+  return { subject: email.subject, url };
+};
+
 let count = 0;
-const signUp = (name = "Ana") => post("sign-up/email", { name, email: `pessoa${++count}@exemplo.test`, password: PASSWORD });
-const users = () => store.user as { id: string; name: string; image?: string | null }[];
+const nextEmail = () => `pessoa${++count}@exemplo.test`;
+const users = () => store.user as { id: string; name: string; email: string; emailVerified: boolean; image?: string | null }[];
+
+/** Cadastro já confirmado e com sessão aberta, para os testes do que vem depois. */
+const signUp = async (name = "Ana") => {
+  const email = nextEmail();
+  const created = await post("sign-up/email", { name, email, password: PASSWORD });
+  if (created.status !== 200) return created;
+  const user = users().find((item) => item.email === email)!;
+  user.emailVerified = true;
+  return post("sign-in/email", { email, password: PASSWORD });
+};
 
 describe("cadastro e edição da conta", () => {
   it("recusa nome grande demais no cadastro e não cria a conta", async () => {
@@ -103,5 +143,102 @@ describe("excluir a conta", () => {
     expect((await remove({ password: PASSWORD }, cookie)).status).toBe(200);
     expect(users()).toHaveLength(0);
     expect(store.rateLimit.map((row) => row.key)).toEqual(["127.0.0.1/sign-in"]);
+  });
+});
+
+describe("confirmação do e-mail", () => {
+  it("o cadastro não abre sessão e manda o link; o link confirma e já entra", async () => {
+    const email = nextEmail();
+    const created = await post("sign-up/email", { name: "Ana", email, password: PASSWORD, callbackURL: "/confirmar-email" });
+    expect(created.status).toBe(200);
+    expect(created.cookie).not.toContain("session_token");
+    expect(users()[0].emailVerified).toBe(false);
+
+    const { subject, url } = linkSentTo(email);
+    expect(subject).toBe(SUBJECTS.confirm);
+    const opened = await get(url);
+    expect(opened.status).toBe(302);
+    expect(opened.location).toBe("/confirmar-email");
+    expect(opened.cookie).toContain("session_token");
+    expect(users()[0].emailVerified).toBe(true);
+  });
+
+  it("entrar sem confirmar recusa com EMAIL_NOT_VERIFIED e manda um link novo", async () => {
+    const email = nextEmail();
+    await post("sign-up/email", { name: "Ana", email, password: PASSWORD });
+    sent.length = 0;
+    const result = await post("sign-in/email", { email, password: PASSWORD });
+    expect(result.status).toBe(403);
+    expect(result.code).toBe("EMAIL_NOT_VERIFIED");
+    expect(result.cookie).not.toContain("session_token");
+    expect(linkSentTo(email).subject).toBe(SUBJECTS.confirm);
+  });
+
+  it("com a senha errada, não manda link nenhum", async () => {
+    const email = nextEmail();
+    await post("sign-up/email", { name: "Ana", email, password: PASSWORD });
+    sent.length = 0;
+    expect((await post("sign-in/email", { email, password: "outra-senha-123" })).code).toBe("INVALID_EMAIL_OR_PASSWORD");
+    expect(sent).toHaveLength(0);
+  });
+
+  it("cadastro com e-mail que já tem conta responde igual e avisa a dona da conta por e-mail", async () => {
+    const email = nextEmail();
+    await post("sign-up/email", { name: "Ana", email, password: PASSWORD });
+    sent.length = 0;
+    const again = await post("sign-up/email", { name: "Outra", email, password: "outra-senha-123" });
+    expect(again.status).toBe(200);
+    expect(users()).toHaveLength(1);
+    const { subject, url } = linkSentTo(email);
+    expect(subject).toBe(SUBJECTS.existing);
+    expect(url).toBe(`${ORIGIN}/recuperar-senha`);
+  });
+});
+
+describe("esqueci minha senha", () => {
+  const request = (email: string) =>
+    post("request-password-reset", { email, redirectTo: "/redefinir-senha" });
+
+  it("o link troca a senha, confirma o e-mail e tira as outras sessões", async () => {
+    const email = nextEmail();
+    await post("sign-up/email", { name: "Ana", email, password: PASSWORD });
+    expect((await request(email)).status).toBe(200);
+    const { subject, url } = linkSentTo(email);
+    expect(subject).toBe(SUBJECTS.reset);
+
+    // o link passa pelo Better Auth e volta para a tela com o token
+    const opened = await get(url);
+    expect(opened.status).toBe(302);
+    const token = new URL(opened.location!, ORIGIN).searchParams.get("token");
+    expect(new URL(opened.location!, ORIGIN).pathname).toBe("/redefinir-senha");
+    expect(token).toBeTruthy();
+
+    const NEW = "senha-nova-456789";
+    expect((await post("reset-password", { newPassword: NEW, token })).status).toBe(200);
+    expect(users()[0].emailVerified).toBe(true);
+    expect((await post("sign-in/email", { email, password: PASSWORD })).code).toBe("INVALID_EMAIL_OR_PASSWORD");
+    expect((await post("sign-in/email", { email, password: NEW })).status).toBe(200);
+    // o link só vale uma vez
+    expect((await post("reset-password", { newPassword: "mais-uma-senha-1", token })).code).toBe("INVALID_TOKEN");
+  });
+
+  it("trocar a senha encerra a sessão que já estava aberta", async () => {
+    await signUp();
+    expect(store.session).toHaveLength(1);
+    const email = users()[0].email;
+    await request(email);
+    const token = new URL((await get(linkSentTo(email).url)).location!, ORIGIN).searchParams.get("token");
+    await post("reset-password", { newPassword: "senha-nova-456789", token });
+    expect(store.session).toHaveLength(0);
+  });
+
+  it("e-mail sem conta responde igual e não manda nada", async () => {
+    const result = await request("ninguem@exemplo.test");
+    expect(result.status).toBe(200);
+    expect(sent).toHaveLength(0);
+  });
+
+  it("token inventado é recusado", async () => {
+    expect((await post("reset-password", { newPassword: "senha-nova-456789", token: "inventado" })).code).toBe("INVALID_TOKEN");
   });
 });

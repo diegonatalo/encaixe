@@ -31,6 +31,12 @@ const EYE_OFF =
 
 const noSubscribe = () => () => {};
 
+/**
+ * `true` depois de hidratar. Os botões de envio ficam desligados até lá: antes do
+ * JavaScript carregar, o envio nativo (GET por padrão) poria os campos na URL.
+ */
+export const useHydrated = () => useSyncExternalStore(noSubscribe, () => true, () => false);
+
 export const AuthForm = ({ mode, onSubmit }: Props) => {
   const id = useId();
   const [values, setValues] = useState<SignUpInput>({ name: "", email: "", password: "" });
@@ -38,7 +44,7 @@ export const AuthForm = ({ mode, onSubmit }: Props) => {
   const [formError, setFormError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
-  const hydrated = useSyncExternalStore(noSubscribe, () => true, () => false);
+  const hydrated = useHydrated();
   const signUp = mode === "sign-up";
 
   const change = (field: keyof SignUpInput) => (value: string) => {
@@ -106,31 +112,7 @@ export const AuthForm = ({ mode, onSubmit }: Props) => {
           value: values.password,
           onChange: change("password"),
         }}
-        trailing={
-          <button
-            type="button"
-            onClick={() => setShowPassword((v) => !v)}
-            aria-label={showPassword ? "Esconder senha" : "Mostrar senha"}
-            aria-pressed={showPassword}
-            className={cn(
-              "grid size-10 place-items-center rounded-md text-muted hover:bg-surface-2 hover:text-fg",
-              FOCUS_RING,
-            )}
-          >
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 24 24"
-              className="size-5"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d={showPassword ? EYE_OFF : EYE} />
-            </svg>
-          </button>
-        }
+        trailing={<PasswordToggle shown={showPassword} onToggle={() => setShowPassword((v) => !v)} />}
       />
 
       {formError && (
@@ -145,6 +127,30 @@ export const AuthForm = ({ mode, onSubmit }: Props) => {
     </form>
   );
 };
+
+/** Botão de olho que mostra ou esconde a senha, dentro do campo. */
+export const PasswordToggle = ({ shown, onToggle }: { shown: boolean; onToggle: () => void }) => (
+  <button
+    type="button"
+    onClick={onToggle}
+    aria-label={shown ? "Esconder senha" : "Mostrar senha"}
+    aria-pressed={shown}
+    className={cn("grid size-10 place-items-center rounded-md text-muted hover:bg-surface-2 hover:text-fg", FOCUS_RING)}
+  >
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      className="size-5"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d={shown ? EYE_OFF : EYE} />
+    </svg>
+  </button>
+);
 
 type FieldProps = {
   id: string;
@@ -161,7 +167,8 @@ type FieldProps = {
   trailing?: ReactNode;
 };
 
-const AuthField = ({ id, label, hint, error, input, trailing }: FieldProps) => {
+/** Campo das telas da conta, com dica e erro ligados ao campo (`aria-describedby`). */
+export const AuthField = ({ id, label, hint, error, input, trailing }: FieldProps) => {
   const describedBy = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(" ");
   return (
     <div className="flex flex-col gap-1.5">
