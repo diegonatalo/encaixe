@@ -41,7 +41,7 @@ test("o link de confirmação confirma o e-mail e já entra", async ({ page, bas
   await expect(page).toHaveURL("/confirmar-email");
   await expect(heading(page, "E-mail confirmado")).toBeVisible();
   expect((await sessionOf(page.request))?.user.email).toBe(email);
-  await page.getByRole("link", { name: /^Abrir/ }).click();
+  await page.getByRole("link", { name: "Abrir o app", exact: true }).click();
   await expect(page).toHaveURL(HOME);
 });
 
@@ -67,7 +67,7 @@ test("entrar sem confirmar manda um link novo, e o reenviar também", async ({ p
 
   // o link mais novo confirma e entra
   await page.goto((await emailTo(email, SUBJECTS.confirm)).link);
-  await page.getByRole("link", { name: /^Abrir/ }).click();
+  await page.getByRole("link", { name: "Abrir o app", exact: true }).click();
   await expect(page).toHaveURL(HOME);
 });
 
