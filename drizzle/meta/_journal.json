@@ -29,6 +29,13 @@
       "when": 1796762213292,
       "tag": "0003_verify_existing_emails",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796909787459,
+      "tag": "0004_health_consent",
+      "breakpoints": true
     }
   ]
 }

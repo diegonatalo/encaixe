@@ -44,6 +44,7 @@ Encaixe é um sistema de agendamento para quem atende com hora marcada e tem cli
 - **Reposição.** Cada desmarcação vira crédito, sem expiração.
 - **Mensalidade.** Indicador de pago ou pendente por mês.
 - **Conta.** E-mail e senha, com confirmação e troca de senha por link no e-mail, e os dados no Postgres, iguais no computador e no celular.
+- **Privacidade.** Saúde só com o consentimento marcado, cópia da ficha e de todos os dados, aviso de inativos e nomes de avulsos anonimizados.
 - **Tema claro e escuro.** Segue o sistema ou a sua escolha, sem piscar ao abrir.
 
 ## Demonstração
@@ -140,6 +141,8 @@ Cobrem a lógica em `lib/` (vagas por horário, conflito e geração de horário
 Para reexecutar ao salvar: `pnpm test:watch`.
 
 Os testes de ponta a ponta (Playwright, em `e2e/`) abrem o app no Chromium e percorrem os fluxos inteiros com uma conta nova por teste: criar a conta e confirmar pelo link do e-mail, entrar sem confirmar, esqueci minha senha, entrar e sair, senha errada, e-mail repetido, isolamento entre contas e excluir a conta; montar a grade, cadastrar um aluno e recarregar; abrir todas as páginas sem erros; e passar o [axe](https://github.com/dequelabs/axe-core) (WCAG 2.1, níveis A e AA) nas telas principais, nos temas claro e escuro. Usam o banco do `.env.local` (no CI, um Postgres descartável). Nenhum e-mail de verdade sai dos testes: o servidor grava cada um num arquivo em `.e2e-outbox/`, de onde o teste tira o link.
+
+O `e2e/privacy.spec.ts` cobre o que a política de privacidade promete: a ficha de saúde só grava com o consentimento marcado, baixar a ficha e os dados da conta, mudar o nome, o aviso de clientes inativos e o nome dos experimentais antigos virando "Anônimo".
 
 ```bash
 pnpm exec playwright install chromium   # só na primeira vez

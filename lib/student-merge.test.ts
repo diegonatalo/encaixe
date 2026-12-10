@@ -4,7 +4,8 @@ import { createEmptyStudent } from "@/lib/students";
 import { LIMITS } from "@/lib/limits";
 import type { Student } from "@/types/pilates";
 
-const base: Student = { ...createEmptyStudent("a", "2026-01-01"), name: "Ana", slotIds: ["s1"] };
+// com o consentimento registrado, para os testes que mexem na ficha de saúde
+const base: Student = { ...createEmptyStudent("a", "2026-01-01"), name: "Ana", slotIds: ["s1"], healthConsentAt: "2026-01-01" };
 const note = (id: string) => ({ id, date: "2026-11-22", text: `nota ${id}` });
 
 describe("mergeStudent", () => {
@@ -72,4 +73,28 @@ describe("mergeStudent", () => {
     const current = { ...base, slotIds: ["s1", ...ids("y")] };
     expect(mergeStudent(base, next, current)).toBeNull();
   });
+
+  it("não põe de volta dado de saúde que outro aparelho apagou ao revogar o consentimento", () => {
+    const withData = { ...base, health: { ...base.health, injuries: "ombro" } };
+    const revoked = { ...withData, healthConsentAt: null, health: { ...base.health } };
+    const edited = { ...withData, health: { ...withData.health, surgeries: "joelho" } };
+    expect(mergeStudent(withData, edited, revoked)).toBeNull();
+  });
+
+  it("uma aba aberta antes do campo existir mantém o consentimento salvo", () => {
+    const old = { ...base } as Partial<Student>;
+    delete old.healthConsentAt;
+    const merged = mergeStudent(old as Student, { ...old, goals: "costas" } as Student, base);
+    expect(merged).toEqual({ ...base, goals: "costas" });
+  });
+
+  it("ficha de antes do consentimento continua mesclando com os dados de saúde salvos", () => {
+    const legacy = { ...base, healthConsentAt: null, health: { ...base.health, injuries: "ombro" } };
+    expect(mergeStudent(legacy, { ...legacy, goals: "costas" }, { ...legacy, phone: "11" })).toEqual({
+      ...legacy,
+      goals: "costas",
+      phone: "11",
+    });
+  });
 });
+

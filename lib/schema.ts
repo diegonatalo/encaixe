@@ -68,6 +68,8 @@ const studentShape = z.object({
     medicalClearance: z.boolean(),
     emergencyContact: text(LIMITS.shortText),
   }),
+  // opcional só para uma aba aberta antes do campo existir (a mesclagem mantém o salvo)
+  healthConsentAt: dateSchema.nullable().optional(),
   attention: text(),
   goals: text(),
   evolution: z

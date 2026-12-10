@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 const db = vi.hoisted(() => ({ select: vi.fn(), insert: vi.fn(), transaction: vi.fn() }));
 vi.mock("@/lib/db", () => ({ db }));
+const anonymizeOldGuests = vi.hoisted(() => vi.fn<(userId: string, today: string) => Promise<void>>(async () => {}));
+vi.mock("./retention", () => ({ anonymizeOldGuests }));
 
 import { DEFAULT_SETTINGS } from "@/lib/constants";
 import { studioSettings } from "@/lib/db/schema";
@@ -28,6 +30,8 @@ beforeEach(() => {
   db.select.mockReset();
   db.insert.mockReset();
   db.transaction.mockReset();
+  anonymizeOldGuests.mockReset();
+  anonymizeOldGuests.mockImplementation(async () => {});
 });
 
 describe("loadStudio", () => {
@@ -64,5 +68,33 @@ describe("loadStudio", () => {
     expect(values).toHaveBeenCalledWith(settingsToRow("u1", DEFAULT_SETTINGS));
     expect(onConflictDoNothing).toHaveBeenCalledOnce();
     expect(state.settings.capacity).toBe(7);
+  });
+
+  it("tira o nome dos experimentais antigos antes de ler, para a tela já chegar sem eles", async () => {
+    const order: string[] = [];
+    mockTables([[settingsToRow("u1", DEFAULT_SETTINGS)]]);
+    anonymizeOldGuests.mockImplementation(async () => void order.push("anonymize"));
+    const read = db.transaction.getMockImplementation()!;
+    db.transaction.mockImplementation(async (...args: unknown[]) => {
+      order.push("read");
+      return read(...args);
+    });
+
+    await loadStudio("u1");
+
+    expect(anonymizeOldGuests).toHaveBeenCalledWith("u1", expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/));
+    expect(order).toEqual(["anonymize", "read"]);
+  });
+
+  it("abre o app mesmo se a limpeza falhar, sem mandar dado nenhum para o log", async () => {
+    mockTables([[settingsToRow("u1", DEFAULT_SETTINGS)]]);
+    anonymizeOldGuests.mockRejectedValue(Object.assign(new Error("Ana Souza"), { cause: { code: "57P01" } }));
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const state = await loadStudio("u1");
+
+    expect(state.settings).toEqual(DEFAULT_SETTINGS);
+    expect(log).toHaveBeenCalledWith("anonymizeOldGuests failed", "57P01");
+    log.mockRestore();
   });
 });

@@ -1,13 +1,16 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import Link from "next/link";
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
+import { ExportButton, type ExportFile } from "@/components/export-button";
 import { Field } from "@/components/field";
 import {
   BUTTON_DANGER,
   BUTTON_PRIMARY,
   BUTTON_SECONDARY,
   CARD,
+  FOCUS_RING,
   INPUT_CLASS,
   LINK_BUTTON,
 } from "@/components/form-styles";
@@ -20,10 +23,12 @@ import { formatCurrency } from "@/lib/payments";
 import { findPlan, formatWeeklyClasses, slotsOverPlan } from "@/lib/plans";
 import { formatSlot } from "@/lib/slots";
 import {
+  hasHealthData,
   studentsInSlot,
   validateNote,
   validateStudent,
   whatsappLink,
+  withoutHealthData,
 } from "@/lib/students";
 import type {
   ClassSlot,
@@ -46,11 +51,14 @@ type Props = {
   onSave: (student: Student) => void;
   onCancel: () => void;
   onDelete: (studentId: string) => void;
+  /** A ficha salva em texto, para entregar ao cliente (direito de acesso). */
+  exportRecord: (student: Student) => ExportFile;
 };
 
 /** Campo de cada erro da ficha, para o erro aparecer junto dele e o foco ir até ele. */
 const ERROR_FIELDS = {
   name: ["Informe o nome.", "O nome passou"],
+  consent: ["Marque que o cliente autorizou"],
   phone: ["O telefone passou"],
   emergencyContact: ["O contato de emergência passou"],
   plan: ["O plano escolhido não existe"],
@@ -76,7 +84,9 @@ export const StudentForm = ({
   onSave,
   onCancel,
   onDelete,
+  exportRecord,
 }: Props) => {
+  const id = useId();
   const [draft, setDraft] = useState<Student>(initial);
   const [error, setError] = useState<string | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -88,6 +98,7 @@ export const StudentForm = ({
   const deleteRef = useRef<HTMLButtonElement>(null);
   const confirmDeleteRef = useRef<HTMLButtonElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
+  const consentRef = useRef<HTMLInputElement>(null);
   const phoneRef = useRef<HTMLInputElement>(null);
   const emergencyContactRef = useRef<HTMLInputElement>(null);
   const planRef = useRef<HTMLSelectElement>(null);
@@ -98,6 +109,7 @@ export const StudentForm = ({
   const fieldElement = (field: ErrorField): HTMLElement | null =>
     ({
       name: nameRef,
+      consent: consentRef,
       phone: phoneRef,
       emergencyContact: emergencyContactRef,
       plan: planRef,
@@ -149,6 +161,23 @@ export const StudentForm = ({
       ...current,
       health: { ...current.health, [key]: value },
     }));
+
+  /**
+   * Marcar registra a data do consentimento; desmarcar revoga e apaga os dados de saúde
+   * da ficha (só ao salvar: "Voltar" desfaz).
+   */
+  const setConsent = (consented: boolean) =>
+    setDraft((current) =>
+      consented ? { ...current, healthConsentAt: todayKey(settings.timeZone) } : withoutHealthData(current),
+    );
+  const consented = draft.healthConsentAt !== null;
+  /** Apaga os dados de saúde de uma ficha antiga; o botão some, e o foco vai para a caixa. */
+  const eraseHealth = () => {
+    flushSync(() => setDraft((current) => withoutHealthData(current)));
+    consentRef.current?.focus();
+  };
+  /** Ficha de antes do consentimento: os dados ficam como estão, sem edição, até marcar a caixa. */
+  const unconsentedData = !consented && hasHealthData(draft);
 
   const fee = draft.monthlyFee;
   const selectedPlan = findPlan(fee?.planId ?? null, plans);
@@ -337,6 +366,48 @@ export const StudentForm = ({
       {record ? (
         <fieldset className={SECTION}>
           <legend className={LEGEND}>{record.legend}</legend>
+          <div className="flex flex-col gap-1.5">
+            <label className="flex items-start gap-3 text-sm font-medium">
+              <input
+                ref={consentRef}
+                type="checkbox"
+                className="mt-0.5 size-5 shrink-0 accent-primary"
+                checked={consented}
+                aria-describedby={
+                  errorField === "consent" ? `${id}-consent-hint ${id}-consent-error` : `${id}-consent-hint`
+                }
+                aria-invalid={errorField === "consent" || undefined}
+                onChange={(e) => setConsent(e.target.checked)}
+              />
+              O {client.one} autorizou guardar estes dados
+            </label>
+            <p id={`${id}-consent-hint`} className="pl-8 text-xs font-normal text-muted">
+              São dados de saúde, sensíveis pela LGPD. Preencher é opcional; marque só com o{" "}
+              <Link href="/termos/consentimento" className="underline underline-offset-2">
+                termo de consentimento
+              </Link>{" "}
+              assinado. Desmarcar apaga os dados desta seção ao salvar.
+              {consented && draft.healthConsentAt
+                ? ` Autorização registrada em ${draft.healthConsentAt.split("-").reverse().join("/")}.`
+                : ""}
+            </p>
+            {errorField === "consent" ? (
+              <p id={`${id}-consent-error`} className="pl-8 text-sm font-medium text-danger">
+                {error}
+              </p>
+            ) : null}
+          </div>
+          {unconsentedData ? (
+            <div className="flex flex-col items-start gap-2 rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn-soft-fg">
+              <p>
+                Esta ficha tem dados de antes do registro da autorização. Eles continuam guardados, mas só podem ser
+                editados depois de marcar a caixa.
+              </p>
+              <button type="button" className={`rounded font-medium underline underline-offset-4 ${FOCUS_RING}`} onClick={eraseHealth}>
+                O {client.one} não autorizou: apagar estes dados
+              </button>
+            </div>
+          ) : null}
           {(["injuries", "surgeries", "restrictions"] as const).map((key) => {
             const field = record[key];
             return field ? (
@@ -344,6 +415,7 @@ export const StudentForm = ({
                 <textarea
                   className={TEXTAREA}
                   value={draft.health[key]}
+                  disabled={!consented}
                   maxLength={lengthLimit(LIMITS.longText, (s) => s.health[key])}
                   onChange={(e) => setHealth(key, e.target.value)}
                 />
@@ -356,6 +428,7 @@ export const StudentForm = ({
                 type="checkbox"
                 className="size-5 accent-primary"
                 checked={draft.health.medicalClearance}
+                disabled={!consented}
                 onChange={(e) => setHealth("medicalClearance", e.target.checked)}
               />
               {record.clearance}
@@ -542,6 +615,27 @@ export const StudentForm = ({
           </ul>
         ) : null}
       </fieldset>
+
+      {!isNew ? (
+        <section aria-labelledby={`${id}-export-title`} className={SECTION}>
+          <h2 id={`${id}-export-title`} className={LEGEND}>
+            Cópia da ficha
+          </h2>
+          <p className="text-sm text-muted">
+            Para entregar ao {client.one} quando ele pedir os próprios dados. O arquivo leva a ficha como está salva.
+          </p>
+          <ExportButton
+            label="Baixar ficha"
+            makeFile={() => exportRecord(initial)}
+            warning={
+              <p>
+                O arquivo pode ter dados de saúde e sai do app sem senha. Entregue só ao próprio {client.one} (ou
+                ao responsável) e apague a cópia do aparelho depois.
+              </p>
+            }
+          />
+        </section>
+      ) : null}
 
       {/* os erros de um campo aparecem junto dele; aqui ficam os outros (textos longos demais) */}
       {error && !errorField ? (

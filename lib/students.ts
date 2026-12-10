@@ -18,6 +18,7 @@ export const createEmptyStudent = (id: string, today: DateKey): Student => ({
     medicalClearance: false,
     emergencyContact: "",
   },
+  healthConsentAt: null,
   attention: "",
   goals: "",
   evolution: [],
@@ -34,6 +35,31 @@ export const validateNote = (text: string, notes: number): string | null => {
     return `A ficha chegou ao limite de ${formatCount(LIMITS.evolutionNotes)} notas de evolução. Remova as mais antigas antes de adicionar outra.`;
   return null;
 };
+
+/** Os campos de saúde que só são gravados com o consentimento do cliente. */
+export const HEALTH_CONSENT_FIELDS = ["injuries", "surgeries", "restrictions", "medicalClearance"] as const;
+
+/** A ficha tem algum dado de saúde preenchido. */
+export const hasHealthData = (student: Pick<Student, "health">): boolean =>
+  HEALTH_CONSENT_FIELDS.some((key) => Boolean(student.health[key]));
+
+/**
+ * Revoga o consentimento: tira a data e apaga os dados de saúde (o contato de
+ * emergência fica, porque não é dado de saúde).
+ */
+export const withoutHealthData = (student: Student): Student => ({
+  ...student,
+  health: { ...student.health, injuries: "", surgeries: "", restrictions: "", medicalClearance: false },
+  healthConsentAt: null,
+});
+
+/**
+ * Sem o consentimento, um dado de saúde só fica como estava salvo ou é apagado:
+ * nada novo é gravado. Fichas de antes do consentimento continuam como estão.
+ */
+const healthWithoutConsent = (student: Student, saved?: Student): boolean =>
+  !student.healthConsentAt &&
+  HEALTH_CONSENT_FIELDS.some((key) => student.health[key] && student.health[key] !== saved?.health[key]);
 
 const LONG_TEXTS = [
   (s: Student) => s.health.injuries,
@@ -60,6 +86,8 @@ export const validateStudentFields = (student: Student, saved?: Student): string
     saved !== undefined && JSON.stringify(pick(student)) === JSON.stringify(pick(saved));
 
   if (!kept((s) => s.name) && !student.name.trim()) return "Informe o nome.";
+  if (healthWithoutConsent(student, saved))
+    return "Marque que o cliente autorizou guardar os dados de saúde antes de preenchê-los.";
   if (!fits((s) => s.name.length, LIMITS.shortText))
     return `O nome passou de ${formatCount(LIMITS.shortText)} caracteres.`;
   if (!fits((s) => s.phone.length, LIMITS.phone))

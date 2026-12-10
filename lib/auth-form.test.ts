@@ -63,8 +63,8 @@ describe("validateSignUp", () => {
 describe("authErrorMessage", () => {
   it("traduz os erros do Better Auth", () => {
     expect(authErrorMessage({ code: "INVALID_EMAIL_OR_PASSWORD" })).toBe("E-mail ou senha incorretos.");
-    expect(authErrorMessage({ code: "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL" })).toMatch(/Já existe/);
-    expect(authErrorMessage({ code: "USER_ALREADY_EXISTS" })).toMatch(/Já existe/);
+    expect(authErrorMessage({ code: "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL" })).toMatch(/tente entrar/);
+    expect(authErrorMessage({ code: "USER_ALREADY_EXISTS" })).not.toMatch(/já existe|já tem uma conta com esse/i);
   });
 
   it("muitas tentativas vira um pedido para esperar", () => {

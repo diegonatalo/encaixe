@@ -17,7 +17,12 @@ const slots: ClassSlot[] = [
 ];
 
 const setup = (overrides: Partial<Student> = {}, props: { isNew?: boolean; plans?: Plan[] } = {}) => {
-  const handlers = { onSave: vi.fn(), onCancel: vi.fn(), onDelete: vi.fn() };
+  const handlers = {
+    onSave: vi.fn(),
+    onCancel: vi.fn(),
+    onDelete: vi.fn(),
+    exportRecord: vi.fn((student: Student) => ({ name: "ficha.txt", content: student.name, type: "text/plain" })),
+  };
   const initial = { ...createEmptyStudent("a1", "2026-03-01"), ...overrides };
   render(
     <StudentForm
@@ -189,6 +194,7 @@ describe("StudentForm: cada ramo com a sua ficha", () => {
         onSave={vi.fn()}
         onCancel={vi.fn()}
         onDelete={vi.fn()}
+        exportRecord={vi.fn()}
       />,
     );
 
@@ -215,5 +221,94 @@ describe("StudentForm: cada ramo com a sua ficha", () => {
     renderFor("tutor");
     expect(screen.queryByRole("group", { name: "Saúde" })).not.toBeInTheDocument();
     expect(screen.getByLabelText("Responsável ou contato de emergência")).toBeInTheDocument();
+  });
+});
+
+describe("StudentForm: consentimento para os dados de saúde", () => {
+  const consent = () => screen.getByRole("checkbox", { name: "O aluno autorizou guardar estes dados" });
+  const injuries = () => screen.getByRole("textbox", { name: "Lesões e condições" });
+
+  it("sem a caixa marcada, os campos de saúde não aceitam texto; marcar registra a data", async () => {
+    const { onSave } = setup({ name: "Ana" });
+    expect(consent()).not.toBeChecked();
+    expect(injuries()).toBeDisabled();
+    expect(screen.getByRole("checkbox", { name: "Tem liberação médica" })).toBeDisabled();
+    expect(consent()).toHaveAccessibleDescription(/termo de consentimento assinado/);
+
+    await userEvent.click(consent());
+    await userEvent.type(injuries(), "Hérnia");
+    await save();
+    expect(saved(onSave).health.injuries).toBe("Hérnia");
+    expect(saved(onSave).healthConsentAt).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+
+  it("desmarcar revoga e apaga os dados de saúde ao salvar, mas não o contato de emergência", async () => {
+    const health = { injuries: "Hérnia", surgeries: "", restrictions: "Não pular", medicalClearance: true, emergencyContact: "Rui" };
+    const { onSave } = setup({ name: "Ana", health, healthConsentAt: "2026-01-02" }, { isNew: false });
+    expect(consent()).toHaveAccessibleDescription(/registrada em 02\/01\/2026/);
+    await userEvent.click(consent());
+    expect(injuries()).toHaveValue("");
+    await save();
+    expect(saved(onSave).healthConsentAt).toBeNull();
+    expect(saved(onSave).health).toEqual({ ...health, injuries: "", restrictions: "", medicalClearance: false });
+  });
+
+  it("ficha de antes do consentimento: mostra os dados sem deixar editar e oferece apagar", async () => {
+    const health = { injuries: "Hérnia", surgeries: "", restrictions: "", medicalClearance: false, emergencyContact: "" };
+    const { onSave } = setup({ name: "Ana", health }, { isNew: false });
+    expect(injuries()).toHaveValue("Hérnia");
+    expect(injuries()).toBeDisabled();
+
+    await userEvent.click(screen.getByRole("button", { name: "O aluno não autorizou: apagar estes dados" }));
+    expect(injuries()).toHaveValue("");
+    expect(consent()).toHaveFocus();
+    await save();
+    expect(saved(onSave).health.injuries).toBe("");
+  });
+
+  it("ficha antiga salva sem mudar a saúde continua com os dados", async () => {
+    const health = { injuries: "Hérnia", surgeries: "", restrictions: "", medicalClearance: false, emergencyContact: "" };
+    const { onSave } = setup({ name: "Ana", health }, { isNew: false });
+    await userEvent.type(screen.getByRole("textbox", { name: "Objetivos" }), "Postura");
+    await save();
+    expect(saved(onSave).health.injuries).toBe("Hérnia");
+  });
+});
+
+describe("StudentForm: cópia da ficha", () => {
+  it("ficha nova não tem cópia para baixar", () => {
+    setup();
+    expect(screen.queryByRole("button", { name: "Baixar ficha" })).toBeNull();
+  });
+
+  it("pede confirmação com o aviso de dado sensível e baixa a ficha como está salva", async () => {
+    const createObjectURL = vi.fn(() => "blob:ficha");
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() }));
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    const { exportRecord } = setup({ name: "Ana" }, { isNew: false });
+    await userEvent.type(screen.getByRole("textbox", { name: "Nome" }), " editada");
+
+    await userEvent.click(screen.getByRole("button", { name: "Baixar ficha" }));
+    const group = screen.getByRole("group", { name: "Baixar ficha?" });
+    expect(group).toHaveTextContent(/dados de saúde/);
+    expect(screen.getByRole("button", { name: "Baixar o arquivo" })).toHaveFocus();
+    expect(exportRecord).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole("button", { name: "Baixar o arquivo" }));
+    expect(exportRecord).toHaveBeenCalledWith(expect.objectContaining({ name: "Ana" }));
+    expect(click).toHaveBeenCalledOnce();
+    expect(screen.getByRole("button", { name: "Baixar ficha" })).toHaveFocus();
+    expect(screen.getByText("Arquivo ficha.txt baixado.")).toBeInTheDocument();
+    click.mockRestore();
+    vi.unstubAllGlobals();
+  });
+
+  it("Esc cancela sem baixar", async () => {
+    const { exportRecord } = setup({ name: "Ana" }, { isNew: false });
+    await userEvent.click(screen.getByRole("button", { name: "Baixar ficha" }));
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("group", { name: "Baixar ficha?" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Baixar ficha" })).toHaveFocus();
+    expect(exportRecord).not.toHaveBeenCalled();
   });
 });

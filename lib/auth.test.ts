@@ -10,8 +10,11 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({ db: {} }));
 // os e-mails da conta ficam numa lista, de onde os testes tiram os links
 const sent = vi.hoisted(() => [] as { to: string; subject: string; text: string }[]);
+// `hold` segura o envio (um Resend lento), para conferir que a resposta não espera por ele
+const mail = vi.hoisted(() => ({ hold: null as Promise<void> | null }));
 vi.mock("@/lib/email", () => ({
   sendEmail: async (to: string, content: { subject: string; text: string }) => {
+    if (mail.hold) await mail.hold;
     sent.push({ to, subject: content.subject, text: content.text });
   },
 }));
@@ -52,6 +55,7 @@ beforeAll(async () => {
 beforeEach(() => {
   for (const model of ["user", "session", "account", "verification", "rateLimit"]) store[model] = [];
   sent.length = 0;
+  mail.hold = null;
 });
 
 const post = async (path: string, body: object, headers: Record<string, string> = {}) => {
@@ -144,6 +148,17 @@ describe("excluir a conta", () => {
     expect(users()).toHaveLength(0);
     expect(store.rateLimit.map((row) => row.key)).toEqual(["127.0.0.1/sign-in"]);
   });
+
+  it("não deixa nada da conta: sessões, senha e links de troca de senha", async () => {
+    const { cookie } = await signUp();
+    const { id, email } = users()[0];
+    await post("request-password-reset", { email, redirectTo: "/redefinir-senha" });
+    expect(store.verification.some((row) => row.value === id)).toBe(true);
+    expect((await remove({ password: PASSWORD }, cookie)).status).toBe(200);
+    expect(store.session.filter((row) => row.userId === id)).toEqual([]);
+    expect(store.account.filter((row) => row.userId === id)).toEqual([]);
+    expect(store.verification.filter((row) => row.value === id)).toEqual([]);
+  });
 });
 
 describe("confirmação do e-mail", () => {
@@ -230,6 +245,21 @@ describe("esqueci minha senha", () => {
     const token = new URL((await get(linkSentTo(email).url)).location!, ORIGIN).searchParams.get("token");
     await post("reset-password", { newPassword: "senha-nova-456789", token });
     expect(store.session).toHaveLength(0);
+  });
+
+  it("responde sem esperar o envio do e-mail: o tempo não revela quem tem conta", async () => {
+    const email = nextEmail();
+    await post("sign-up/email", { name: "Ana", email, password: PASSWORD });
+    mail.hold = new Promise(() => {}); // o Resend nunca responde
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error("a resposta esperou o e-mail (falta advanced.backgroundTasks no lib/auth.ts)")), 3000);
+    });
+    try {
+      expect((await Promise.race([request(email), late])).status).toBe(200);
+    } finally {
+      clearTimeout(timer);
+    }
   });
 
   it("e-mail sem conta responde igual e não manda nada", async () => {

@@ -12,7 +12,17 @@ const mergeList = <T>(base: T[], next: T[], current: T[], key: (item: T) => stri
   return [...kept, ...added];
 };
 
-const FIELDS = ["name", "phone", "birthDate", "startedAt", "active", "attention", "goals", "monthlyFee"] as const;
+const FIELDS = [
+  "name",
+  "phone",
+  "birthDate",
+  "startedAt",
+  "active",
+  "attention",
+  "goals",
+  "monthlyFee",
+  "healthConsentAt",
+] as const;
 const HEALTH = ["injuries", "surgeries", "restrictions", "medicalClearance", "emergencyContact"] as const;
 
 /**
@@ -49,6 +59,7 @@ export const mergeStudent = (
   merged.slotIds = mergeList(base.slotIds, next.slotIds, current.slotIds, (id) => id);
   merged.evolution = mergeList(base.evolution, next.evolution, current.evolution, (note) => note.id);
 
-  // two valid edits together can pass a limit
-  return isStudent(merged) ? (merged as Student) : null;
+  // two valid edits together can pass a limit, or put health data back after another
+  // device revoked the consent; compared with what is saved, as any other edit
+  return isStudent(merged, current) ? (merged as Student) : null;
 };

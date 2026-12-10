@@ -84,6 +84,8 @@ export const studentToRow = (userId: string, s: Student): Insert<typeof schema.s
   monthlyFee: s.monthlyFee
     ? { planId: s.monthlyFee.planId, customAmount: s.monthlyFee.customAmount, dueDay: s.monthlyFee.dueDay }
     : null,
+  // ausente numa aba aberta antes do campo existir; a mesclagem já pôs o valor salvo
+  healthConsentAt: s.healthConsentAt ?? null,
 });
 
 export const studentFromRow = (r: Select<typeof schema.students>): Student => ({
@@ -99,6 +101,7 @@ export const studentFromRow = (r: Select<typeof schema.students>): Student => ({
   goals: r.goals,
   evolution: r.evolution,
   monthlyFee: r.monthlyFee,
+  healthConsentAt: r.healthConsentAt,
 });
 
 export const bookingToRow = (userId: string, b: Booking): Insert<typeof schema.bookings> => ({

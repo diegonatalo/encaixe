@@ -2,10 +2,11 @@
 
 import { useId, useRef, useState, type FormEvent } from "react";
 import { flushSync } from "react-dom";
-import { BUTTON_DANGER, BUTTON_SECONDARY, CARD, INPUT_CLASS } from "@/components/form-styles";
+import { BUTTON_DANGER, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, INPUT_CLASS } from "@/components/form-styles";
 import { useAccount } from "@/hooks/use-account";
 import { authClient } from "@/lib/auth-client";
-import { ACCOUNT_HEADER, deleteErrorMessage } from "@/lib/auth-form";
+import { ACCOUNT_HEADER, deleteErrorMessage, NAME_MAX } from "@/lib/auth-form";
+import { PRIVACY_EMAIL } from "@/lib/site";
 
 /**
  * Navegação completa de propósito, não `router.push`: descarta o store e o
@@ -22,6 +23,61 @@ export const AccountSection = () => {
   const [password, setPassword] = useState("");
   const deleteRef = useRef<HTMLButtonElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
+  /** O nome que aparece: muda na hora ao salvar, sem recarregar a página. */
+  const [name, setName] = useState(account.name);
+  const [editingName, setEditingName] = useState(false);
+  const [nameDraft, setNameDraft] = useState("");
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [status, setStatus] = useState("");
+  const editNameRef = useRef<HTMLButtonElement>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
+
+  const openName = () => {
+    if (pending) return;
+    flushSync(() => {
+      setEditingName(true);
+      setNameDraft(name);
+      setNameError(null);
+      setStatus("");
+    });
+    nameRef.current?.focus();
+  };
+
+  /** Fecha o campo do nome e devolve o foco a "Mudar o nome". */
+  const closeName = (message = "") => {
+    flushSync(() => {
+      setEditingName(false);
+      setNameError(null);
+      setStatus(message);
+    });
+    editNameRef.current?.focus();
+  };
+
+  const saveName = async (event: FormEvent) => {
+    event.preventDefault();
+    if (pending) return;
+    const next = nameDraft.trim();
+    const problem = !next
+      ? "Informe seu nome."
+      : next.length > NAME_MAX
+        ? `O nome pode ter no máximo ${NAME_MAX} caracteres.`
+        : null;
+    if (problem) {
+      flushSync(() => setNameError(problem));
+      nameRef.current?.focus();
+      return;
+    }
+    setPending(true);
+    const { error } = await authClient.updateUser({ name: next }).catch(() => ({ error: true }));
+    setPending(false);
+    if (error) {
+      flushSync(() => setNameError("Não foi possível salvar o nome. Verifique sua conexão e tente de novo."));
+      nameRef.current?.focus();
+      return;
+    }
+    setName(next);
+    closeName("Nome salvo.");
+  };
 
   const openDelete = () => {
     if (pending) return;
@@ -74,11 +130,69 @@ export const AccountSection = () => {
         Sua conta
       </h2>
       <div className="min-w-0">
-        <p className="truncate font-semibold">{account.name}</p>
+        <p className="truncate font-semibold">{name}</p>
         <p className="truncate text-sm text-muted">{account.email}</p>
       </div>
+      {editingName ? (
+        <form
+          aria-labelledby={`${id}-name-title`}
+          onSubmit={saveName}
+          onKeyDown={(event) => {
+            if (event.key !== "Escape" || pending) return;
+            event.preventDefault();
+            closeName();
+          }}
+          noValidate
+          className="flex flex-col gap-3 rounded-xl bg-surface-2 p-4"
+        >
+          <p id={`${id}-name-title`} className="font-semibold">
+            Mudar o nome
+          </p>
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor={`${id}-name`} className="text-sm font-medium">
+              Nome
+            </label>
+            <input
+              ref={nameRef}
+              id={`${id}-name`}
+              autoComplete="name"
+              value={nameDraft}
+              maxLength={NAME_MAX}
+              onChange={(event) => setNameDraft(event.target.value)}
+              aria-invalid={nameError ? true : undefined}
+              aria-describedby={nameError ? `${id}-name-error` : undefined}
+              className={INPUT_CLASS}
+            />
+            {nameError ? (
+              <p id={`${id}-name-error`} className="text-sm font-medium text-danger">
+                {nameError}
+              </p>
+            ) : null}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button type="submit" aria-disabled={pending} className={BUTTON_PRIMARY}>
+              Salvar nome
+            </button>
+            <button type="button" onClick={() => !pending && closeName()} aria-disabled={pending} className={BUTTON_SECONDARY}>
+              Cancelar
+            </button>
+          </div>
+        </form>
+      ) : null}
+      <p className="text-sm text-muted">
+        Para trocar o e-mail da conta, escreva para{" "}
+        <a href={`mailto:${PRIVACY_EMAIL}`} className="font-medium wrap-anywhere text-fg underline underline-offset-2">
+          {PRIVACY_EMAIL}
+        </a>
+        .
+      </p>
       <div className="flex flex-wrap gap-2">
         {/* aria-disabled, não disabled: o botão pode estar com o foco quando o pedido termina */}
+        {!editingName && (
+          <button ref={editNameRef} type="button" onClick={openName} aria-disabled={pending} className={BUTTON_SECONDARY}>
+            Mudar o nome
+          </button>
+        )}
         <button type="button" onClick={signOut} aria-disabled={pending} className={BUTTON_SECONDARY}>
           Sair
         </button>
@@ -147,6 +261,9 @@ export const AccountSection = () => {
           {error}
         </p>
       )}
+      <p role="status" className="sr-only">
+        {status}
+      </p>
     </section>
   );
 };

@@ -32,6 +32,7 @@ const fullStudent = (): Student => ({
     medicalClearance: true,
     emergencyContact: text(LIMITS.shortText),
   },
+  healthConsentAt: "2020-01-01",
   attention: text(LIMITS.longText),
   goals: text(LIMITS.longText),
   evolution: Array.from({ length: LIMITS.evolutionNotes }, (_, i) => ({

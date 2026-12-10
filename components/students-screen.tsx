@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { EmptyState } from "@/components/empty-state";
+import { InactiveStudents } from "@/components/inactive-students";
 import { Field } from "@/components/field";
 import { BUTTON_PRIMARY, CARD, INPUT_CLASS } from "@/components/form-styles";
 import { PaymentToolbar } from "@/components/payment-toolbar";
@@ -15,10 +16,12 @@ import { useStudio } from "@/hooks/use-studio";
 import { useStudioToday } from "@/hooks/use-studio-today";
 import { creditBalance } from "@/lib/credits";
 import { todayKey } from "@/lib/dates";
+import { exportFileName, studentRecordText } from "@/lib/export";
 import { newId } from "@/lib/ids";
 import { ACCOUNT_LIMITS, accountLimitText } from "@/lib/limits";
 import { monthOf, paymentStatus, summarizeMonth } from "@/lib/payments";
 import { SITE_NAME } from "@/lib/site";
+import { inactiveStudents } from "@/lib/retention";
 import { createEmptyStudent } from "@/lib/students";
 import type { Student } from "@/types/pilates";
 
@@ -42,6 +45,9 @@ export const StudentsScreen = () => {
   const [query, setQuery] = useState("");
   const [pickedMonth, setPickedMonth] = useState<string | null>(null);
   const [onlyUnpaid, setOnlyUnpaid] = useState(false);
+  /** O aviso de inativos fica na tela depois de apagar a última ficha dele, para o foco não se perder. */
+  const [cleaningUp, setCleaningUp] = useState(false);
+  const inactive = today ? inactiveStudents(students, bookings, today) : [];
 
   const month = pickedMonth ?? (today ? monthOf(today) : null);
   const current =
@@ -138,6 +144,19 @@ export const StudentsScreen = () => {
             removeStudent(studentId);
             close(`Ficha de ${current.name} excluída.`);
           }}
+          exportRecord={(student) => {
+            const exportedAt = todayKey(settings.timeZone);
+            return {
+              name: exportFileName(["ficha", student.name], exportedAt, "txt"),
+              content: studentRecordText(student, {
+                business,
+                state: { slots, plans, bookings, payments, settings },
+                exportedAt,
+                siteName: SITE_NAME,
+              }),
+              type: "text/plain;charset=utf-8",
+            };
+          }}
         />
       </main>
     );
@@ -169,6 +188,20 @@ export const StudentsScreen = () => {
           </Link>{" "}
           de cada {business.client.one}.
         </p>
+      ) : null}
+
+      {inactive.length > 0 || cleaningUp ? (
+        <InactiveStudents
+          inactive={inactive}
+          business={business}
+          onOpen={setSelectedId}
+          onDelete={(studentId) => {
+            const name = students.find((student) => student.id === studentId)?.name ?? "";
+            setCleaningUp(true);
+            removeStudent(studentId);
+            setNotice(`Ficha de ${name} excluída.`);
+          }}
+        />
       ) : null}
 
       {month && today ? (

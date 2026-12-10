@@ -405,6 +405,7 @@ export async function saveChanges(owner: unknown, input: unknown): Promise<SaveR
             "goals",
             "evolution",
             "monthlyFee",
+            "healthConsentAt",
           ]),
         });
     for (const part of chunks(upsert.bookings.map((b) => bookingToRow(userId, b))))
