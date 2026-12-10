@@ -78,7 +78,9 @@ export function authErrorMessage(error: AuthError): string {
       return "E-mail ou senha incorretos.";
     case "USER_ALREADY_EXISTS":
     case "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL":
-      return "Já existe uma conta com esse e-mail. Tente entrar.";
+      // nunca diz que o e-mail tem conta (hoje o Better Auth nem devolve esse erro com a
+      // confirmação ligada; se um dia devolver, a tela continua sem revelar quem tem conta)
+      return "Não foi possível criar a conta com esses dados. Se você já tem conta, tente entrar.";
     case "INVALID_EMAIL":
       return "Esse e-mail não parece válido.";
     case "PASSWORD_TOO_SHORT":

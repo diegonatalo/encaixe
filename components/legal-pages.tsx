@@ -5,9 +5,10 @@ import { PrintButton } from "@/components/print-button";
 import { PRIVACY_EMAIL, SITE_NAME, SOURCE_URL } from "@/lib/site";
 
 /** Data da última mudança nos textos (`AAAA-MM-DD`). */
-const UPDATED_AT = "2026-12-08";
+const UPDATED_AT = "2026-12-10";
 
 const linkClass = "font-semibold text-primary underline underline-offset-2";
+const listClass = "flex list-disc flex-col gap-2 pl-6";
 
 const Contact = () => (
   <a href={`mailto:${PRIVACY_EMAIL}`} className={linkClass}>
@@ -19,30 +20,131 @@ export const PrivacyPage = () => (
   <PublicShell>
     <LegalPage
       title="Privacidade"
-      summary={`O ${SITE_NAME} guarda os dados de quem usa o app e dos clientes dele num banco de dados ligado à conta. Esta página diz o que é guardado, onde, quem consegue ler e como apagar.`}
+      summary={`O ${SITE_NAME} guarda os dados de quem usa o app e dos clientes dele num banco de dados ligado à conta. Esta página diz o que é guardado, para quê, por quanto tempo, quem consegue ler e como apagar.`}
       updatedAt={UPDATED_AT}
       sections={[
         {
-          id: "o-que-fica-guardado",
-          title: "O que fica guardado",
+          id: "responsavel",
+          title: "Quem é o responsável",
           content: (
             <>
               <p>
-                A grade de horários, os bloqueios (feriados e férias), os planos, o ramo do negócio e as
-                configurações, a agenda e os pagamentos. E, de cada cliente (aluno, paciente ou cliente, conforme o
-                ramo): nome, telefone, data de nascimento, data de início, horários fixos, mensalidade, objetivos,
-                pontos de atenção, anotações e, nos ramos que usam, a <strong>ficha de saúde</strong>{" "}
-                (lesões e condições, cirurgias, restrições de movimento, liberação médica e contato de emergência).
+                O {SITE_NAME} é mantido por Diego Natalo. Quem cadastra os clientes é o profissional ou o negócio dono
+                da conta: ele é o <strong>controlador</strong> dos dados dos clientes, decide o que registrar e
+                atende os pedidos deles. O {SITE_NAME} é o <strong>operador</strong> desses dados: guarda e mostra o
+                que o profissional cadastra, em nome dele.
               </p>
+              <p>Dos dados da própria conta (nome, e-mail, senha e acessos), o {SITE_NAME} é o controlador.</p>
+            </>
+          ),
+        },
+        {
+          id: "dados-da-conta",
+          title: "Dados da conta",
+          content: (
+            <ul className={listClass}>
+              <li>
+                <strong>Nome, e-mail e senha</strong> (a senha fica só como hash, não dá para ler de volta): para entrar
+                na conta e mandar os e-mails dela. Base legal: execução do contrato. Ficam até você excluir a conta.
+              </li>
+              <li>
+                <strong>Endereço IP e navegador de cada login</strong>: para manter você conectado e proteger a conta.
+                Base legal: legítimo interesse (segurança). Ficam até você sair ou até a sessão vencer (30 dias sem
+                uso); a sessão vencida é apagada automaticamente.
+              </li>
+              <li>
+                <strong>Contagem de tentativas, com o IP</strong> (entrar, criar conta, pedir e-mail): para limitar
+                tentativas e evitar abusos. Base legal: legítimo interesse (segurança). Não fica ligada à conta e é
+                apagada automaticamente 1 dia depois da última tentativa.
+              </li>
+              <li>
+                <strong>Contagem de gravações da conta no último minuto</strong>: para evitar abusos. Base legal:
+                legítimo interesse. Sai junto com a conta.
+              </li>
+              <li>
+                <strong>Links de confirmar o e-mail e de trocar a senha</strong>: para confirmar que o e-mail é seu.
+                Base legal: execução do contrato. Vencem em 24 horas (confirmação) ou 1 hora (senha) e são apagados
+                automaticamente depois disso.
+              </li>
+              <li>
+                <strong>Cadastro que nunca confirmou o e-mail</strong>: fica para a pessoa poder confirmar depois.
+                Base legal: execução do contrato. É apagado automaticamente depois de 7 dias.
+              </li>
+            </ul>
+          ),
+        },
+        {
+          id: "dados-dos-clientes",
+          title: "Dados dos clientes",
+          content: (
+            <>
               <p>
-                Da conta: nome, e-mail e a senha, guardada só como hash (não dá para ler a senha de volta). De cada
-                login: o endereço IP e o navegador usado. Para limitar tentativas de login, também um contador por
-                endereço IP, que não fica ligado à conta. Para limitar gravações em excesso, um contador de quantas
-                alterações a conta enviou no último minuto.
+                O profissional cadastra estes dados para organizar a agenda e os atendimentos. A base legal é dele
+                (por exemplo, o contrato com o cliente e, para a saúde, o consentimento):
               </p>
+              <ul className={listClass}>
+                <li>
+                  <strong>A ficha</strong> de cada cliente (aluno, paciente ou cliente, conforme o ramo): nome,
+                  telefone, data de nascimento, data de início, horários fixos, mensalidade, objetivos, pontos de
+                  atenção, anotações e, nos ramos que usam, a ficha de saúde e o contato de emergência (dado de
+                  outra pessoa, informado pelo cliente).
+                </li>
+                <li>
+                  <strong>Presenças, faltas e pagamentos</strong> de cada cliente.
+                </li>
+                <li>
+                  <strong>O nome de quem faz aula experimental ou vem avulso</strong>, que não tem ficha.
+                </li>
+                <li>A grade de horários, os bloqueios (feriados e férias, com o motivo), os planos, o ramo e o fuso.</li>
+              </ul>
               <p>
-                Tudo fica num banco de dados Postgres no <strong>Neon</strong>, em São Paulo. No navegador ficam o
-                cookie de sessão e a preferência de tema claro ou escuro.
+                <strong>Por quanto tempo:</strong> a ficha, as presenças e os pagamentos ficam até o profissional
+                apagar a ficha ou excluir a conta. O app não apaga uma ficha sozinho, porque guardar ou não é decisão
+                do profissional; mas, na aba dos clientes, ele avisa quem está marcado como inativo e não vem há
+                mais de 12 meses, com um botão para apagar. O nome de quem veio uma vez (experimental ou avulso) é
+                trocado por &quot;Anônimo&quot; automaticamente 90 dias depois do horário.
+              </p>
+            </>
+          ),
+        },
+        {
+          id: "dados-de-saude",
+          title: "Dados de saúde",
+          content: (
+            <>
+              <p>
+                Lesões e condições, cirurgias, restrições, liberação médica e, no ramo de psicologia, demanda,
+                medicação e acompanhamento são <strong>dados pessoais sensíveis</strong> (LGPD, art. 5º, II). Servem
+                para planejar e acompanhar os atendimentos com segurança.
+              </p>
+              <ul className={listClass}>
+                <li>
+                  <strong>Base legal:</strong> o consentimento específico do cliente (art. 11, I), que o profissional
+                  colhe, por exemplo com o{" "}
+                  <Link href="/termos/consentimento" className={linkClass}>
+                    modelo de termo de consentimento
+                  </Link>
+                  . Psicólogos seguem também as regras do seu conselho sobre registro e sigilo.
+                </li>
+                <li>
+                  <strong>Antes de preencher:</strong> a ficha tem a caixa &quot;autorizou guardar estes dados&quot;.
+                  Sem ela marcada, esses campos não são gravados. O app guarda a data em que a caixa foi marcada.
+                </li>
+                <li>
+                  <strong>Opcional e revogável:</strong> o app funciona sem esses dados. Se o cliente revogar, desmarcar
+                  a caixa apaga os dados de saúde da ficha ao salvar.
+                </li>
+                <li>
+                  <strong>Por quanto tempo:</strong> até o profissional apagar, revogar ou excluir a conta.
+                </li>
+                <li>
+                  Nunca vão para URL, log ou estatística, e não são compartilhados com ninguém além dos operadores
+                  listados abaixo.
+                </li>
+              </ul>
+              <p>
+                Os pontos de atenção e as anotações são texto livre: registre só o necessário para atender. Use uma
+                senha forte e só sua, e saia da conta em aparelhos de outras pessoas.
               </p>
             </>
           ),
@@ -63,83 +165,94 @@ export const PrivacyPage = () => (
           ),
         },
         {
-          id: "dados-sensiveis",
-          title: "Dados de saúde",
+          id: "cookies",
+          title: "Cookies e navegador",
           content: (
             <>
               <p>
-                Pela LGPD (art. 5º, II), dados de saúde são <strong>dados pessoais sensíveis</strong>. Quem cadastra
-                os clientes é o profissional ou o negócio dono da conta, que é o responsável por esses dados
-                (controlador) e precisa de uma base legal para tratá-los, como o consentimento específico do cliente.
-                Psicólogos seguem também as regras do seu conselho sobre registro e sigilo.
+                Usamos só o cookie necessário para o app funcionar. Não usamos cookies de propaganda, de rastreamento
+                nem de estatística de visitas.
               </p>
-              <p>
-                Para ajudar, deixamos um{" "}
-                <Link href="/termos/consentimento" className={linkClass}>
-                  modelo de termo de consentimento
-                </Link>{" "}
-                para imprimir. Ele é um ponto de partida e deve ser revisado por um advogado.
-              </p>
-              <p>
-                Recomendações: use uma senha forte e só sua; saia da conta em aparelhos de outras pessoas; cadastre só
-                o necessário para atender com segurança; e apague a ficha de quem deixou de ser cliente.
-              </p>
+              <ul className={listClass}>
+                <li>
+                  <code>better-auth.session_token</code>: mantém você conectado. Dura até você sair ou até 30 dias sem
+                  uso. Os scripts da página não leem esse cookie, e ele só vai para este site.
+                </li>
+              </ul>
+              <p>No armazenamento do navegador fica só a escolha de tema claro ou escuro.</p>
             </>
           ),
         },
         {
           id: "terceiros",
-          title: "Quem mais recebe dados",
+          title: "Com quem compartilhamos",
           content: (
             <>
-              <p>
-                O <strong>Neon</strong>, onde fica o banco de dados, e a <strong>Vercel</strong>, a hospedagem do site,
-                que registra dados técnicos de acesso (como IP e navegador) para entregar as páginas. Os dois recebem os
-                dados para o app funcionar.
-              </p>
-              <p>
-                O banco e o servidor que lê e grava os dados ficam em <strong>São Paulo</strong>. Mas a Vercel e o Neon
-                são empresas estrangeiras e <strong>podem tratar dados fora do Brasil</strong>, inclusive os de saúde,
-                por exemplo em suporte, manutenção e registros técnicos (transferência internacional, art. 33 da LGPD).
-              </p>
-              <p>
-                O <strong>Resend</strong>, que entrega os e-mails da conta: o link para confirmar o e-mail e o link
-                para trocar a senha. Ele recebe só o seu <strong>nome e e-mail</strong> e o conteúdo dessas mensagens,
-                e trata esses dados nos <strong>Estados Unidos</strong> (transferência internacional, art. 33 da LGPD).
-                O {SITE_NAME} não manda propaganda nem newsletter.
-              </p>
+              <ul className={listClass}>
+                <li>
+                  A <strong>Vercel</strong> (Vercel Inc., Estados Unidos), a hospedagem do site, que registra dados técnicos de acesso
+                  (IP, navegador e a página pedida, inclusive os links dos e-mails) para entregar as páginas e evitar
+                  abusos. O servidor que lê e grava os dados fica em <strong>São Paulo</strong>, mas a empresa e parte
+                  dos registros ficam nos Estados Unidos (transferência internacional, LGPD, art. 33).
+                </li>
+                <li>
+                  O <strong>Neon</strong> (Neon Inc., Estados Unidos), onde fica o banco de dados com a conta e os dados do app, inclusive os de
+                  saúde. O banco fica na região de <strong>São Paulo</strong>, mas a empresa fica nos Estados Unidos e
+                  pode tratar dados fora do Brasil, por exemplo em suporte e manutenção (transferência internacional,
+                  art. 33). O Neon guarda um histórico de recuperação do banco por até 7 dias.
+                </li>
+                <li>
+                  O <strong>Resend</strong> (Estados Unidos), que entrega os e-mails da conta: o link para confirmar o
+                  e-mail e o link para trocar a senha. Ele recebe só o seu <strong>nome e e-mail</strong> e o conteúdo
+                  dessas mensagens, sem nenhum dado de cliente (transferência internacional, art. 33). O {SITE_NAME}{" "}
+                  não manda propaganda nem newsletter.
+                </li>
+              </ul>
               <p>
                 O botão de WhatsApp na ficha só abre o WhatsApp com o número do cliente; nada é enviado sem você mandar.
-              </p>
-              <p>
-                O único cookie é o de <strong>sessão</strong>, necessário para manter a conta logada. Não usamos
-                estatísticas de visita nem propaganda.
               </p>
             </>
           ),
         },
         {
-          id: "como-apagar",
-          title: "Como apagar",
+          id: "seus-direitos",
+          title: "Seus direitos",
           content: (
-            <p>
-              Apague a ficha do cliente na própria tela de fichas. Para apagar tudo, use <strong>Excluir conta</strong>{" "}
-              na aba Conta: a conta e os dados dela saem do app e do banco na hora, e você não consegue
-              recuperá-los. Cópias podem continuar por um tempo no histórico de recuperação do Neon e em cópias de
-              segurança feitas para manutenção. O contador de gravações sai junto com a conta; o de tentativas por IP
-              não é apagado com ela.
-            </p>
+            <>
+              <p>
+                Pela LGPD (art. 18), você pode pedir para confirmar, ver, corrigir, levar ou apagar seus dados, e
+                revogar um consentimento. No próprio app, na aba Conta:
+              </p>
+              <ul className={listClass}>
+                <li>
+                  <strong>Mudar o nome</strong> corrige o nome da conta.
+                </li>
+                <li>
+                  <strong>Baixar meus dados</strong> baixa um arquivo com tudo o que a conta guarda.
+                </li>
+                <li>
+                  <strong>Excluir conta</strong> apaga na hora a conta, as sessões, os links de e-mail e todos os dados
+                  do app, sem como recuperar. As cópias do histórico de recuperação do Neon somem sozinhas em até 7
+                  dias, e o registro de envio dos e-mails no Resend some no prazo dele.
+                </li>
+              </ul>
+              <p>
+                Para trocar o e-mail da conta ou para o que o app não faz sozinho, escreva para <Contact />; respondemos
+                em até 15 dias.
+              </p>
+              <p>
+                <strong>Clientes do profissional:</strong> peça a quem atende você, que é o responsável pela sua ficha.
+                Na ficha, &quot;Baixar ficha&quot; gera uma cópia em texto para entregar a você; o profissional também
+                corrige ou apaga a ficha e desmarca o consentimento de saúde. Se não conseguir falar com ele, escreva
+                para <Contact />.
+              </p>
+            </>
           ),
         },
         {
-          id: "contato",
-          title: "Contato",
-          content: (
-            <p>
-              Pedidos de clientes sobre os próprios dados devem ir ao profissional ou negócio que os atende, que tem acesso às fichas. Dúvidas sobre
-              esta página: <Contact />.
-            </p>
-          ),
+          id: "mudancas",
+          title: "Mudanças",
+          content: <p>Quando esta página mudar, a data no topo muda junto.</p>,
         },
       ]}
     />
@@ -196,8 +309,8 @@ export const TermsPage = () => (
           title: "Exclusão da conta",
           content: (
             <p>
-              Os dados ficam na sua conta. Excluir a conta apaga todos eles para sempre, sem como recuperar.
-              Detalhes em{" "}
+              Os dados ficam na sua conta. Excluir a conta apaga todos eles do app na hora, sem como recuperar; as
+              cópias do histórico de recuperação do banco (Neon) somem sozinhas em até 7 dias. Detalhes em{" "}
               <Link href="/privacidade" className={linkClass}>
                 Privacidade
               </Link>

@@ -310,3 +310,48 @@ describe("StudentsScreen", () => {
     expect(screen.getByText("Nenhum aluno cadastrado ainda.")).toBeInTheDocument();
   });
 });
+
+describe("StudentsScreen: clientes inativos", () => {
+  beforeEach(() => resetStudio());
+
+  const gone = (id: string, name: string): Student => ({ ...person(id, name), active: false, startedAt: "2020-01-01" });
+
+  it("sem inativo antigo, não mostra o aviso", () => {
+    seedStudio([], [person("a", "Ana"), { ...person("b", "Bia"), active: false, startedAt: "2999-01-01" }]);
+    renderStudio(<StudentsScreen />);
+    expect(screen.queryByRole("heading", { name: /inativos? há mais de 12 meses/ })).toBeNull();
+  });
+
+  it("avisa quem saiu há mais de 12 meses e apaga a ficha só depois de confirmar", async () => {
+    seedStudio([], [person("a", "Ana"), gone("b", "Bia"), gone("c", "Caio")]);
+    const user = userEvent.setup();
+    renderStudio(<StudentsScreen />);
+
+    expect(screen.getByRole("heading", { name: "2 alunos inativos há mais de 12 meses" })).toBeInTheDocument();
+    expect(screen.getAllByText(/última vez em 01\/01\/2020/)).toHaveLength(2);
+
+    await user.click(screen.getByRole("button", { name: "Excluir ficha de Bia" }));
+    expect(screen.getByRole("button", { name: "Confirmar exclusão da ficha de Bia" })).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("button", { name: "Excluir ficha de Bia" })).toHaveFocus();
+    expect(stored("students")).toHaveLength(3);
+
+    await user.click(screen.getByRole("button", { name: "Excluir ficha de Bia" }));
+    await user.click(screen.getByRole("button", { name: "Confirmar exclusão da ficha de Bia" }));
+    expect(stored("students").map((s: Student) => s.name)).toEqual(["Ana", "Caio"]);
+    expect(screen.getByRole("button", { name: "Excluir ficha de Caio" })).toHaveFocus();
+    expect(screen.getByRole("status")).toHaveTextContent("Ficha de Bia excluída.");
+
+    await user.click(screen.getByRole("button", { name: "Excluir ficha de Caio" }));
+    await user.click(screen.getByRole("button", { name: "Confirmar exclusão da ficha de Caio" }));
+    expect(screen.getByRole("heading", { name: "Nenhum aluno inativo há mais de 12 meses" })).toHaveFocus();
+  });
+
+  it("abrir a ficha pelo aviso mostra a ficha inteira", async () => {
+    seedStudio([], [gone("b", "Bia")]);
+    const user = userEvent.setup();
+    renderStudio(<StudentsScreen />);
+    await user.click(screen.getByRole("button", { name: "Abrir ficha de Bia" }));
+    expect(screen.getByRole("heading", { level: 1, name: "Bia" })).toHaveFocus();
+  });
+});

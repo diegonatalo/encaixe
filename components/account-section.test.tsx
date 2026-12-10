@@ -6,6 +6,7 @@ import { AccountContext } from "@/hooks/use-account";
 const authClient = vi.hoisted(() => ({
   signOut: vi.fn(),
   deleteUser: vi.fn(),
+  updateUser: vi.fn(),
 }));
 vi.mock("@/lib/auth-client", () => ({ authClient }));
 
@@ -112,4 +113,54 @@ describe("AccountSection", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Outra conta entrou");
     expect(assign).not.toHaveBeenCalled();
   });
+
+  it("muda o nome: abre o campo com o nome atual, salva e devolve o foco", async () => {
+    authClient.updateUser.mockResolvedValue({ error: null });
+    setup();
+    await userEvent.click(screen.getByRole("button", { name: "Mudar o nome" }));
+    const field = screen.getByRole("textbox", { name: "Nome" });
+    expect(field).toHaveFocus();
+    expect(field).toHaveValue("Ana");
+    await userEvent.clear(field);
+    await userEvent.type(field, "  Ana Souza  ");
+    await userEvent.click(screen.getByRole("button", { name: "Salvar nome" }));
+    expect(authClient.updateUser).toHaveBeenCalledWith({ name: "Ana Souza" });
+    expect(screen.getByText("Ana Souza")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Mudar o nome" })).toHaveFocus();
+    expect(screen.getByRole("status")).toHaveTextContent("Nome salvo.");
+  });
+
+  it("nome vazio não é enviado; o erro fica ligado ao campo", async () => {
+    setup();
+    await userEvent.click(screen.getByRole("button", { name: "Mudar o nome" }));
+    await userEvent.clear(screen.getByRole("textbox", { name: "Nome" }));
+    await userEvent.click(screen.getByRole("button", { name: "Salvar nome" }));
+    expect(authClient.updateUser).not.toHaveBeenCalled();
+    expect(screen.getByRole("textbox", { name: "Nome" })).toHaveAccessibleDescription("Informe seu nome.");
+    expect(screen.getByRole("textbox", { name: "Nome" })).toHaveFocus();
+  });
+
+  it("se salvar o nome falhar, avisa e mantém o nome antigo", async () => {
+    authClient.updateUser.mockRejectedValue(new Error("offline"));
+    setup();
+    await userEvent.click(screen.getByRole("button", { name: "Mudar o nome" }));
+    await userEvent.type(screen.getByRole("textbox", { name: "Nome" }), " Souza");
+    await userEvent.click(screen.getByRole("button", { name: "Salvar nome" }));
+    expect(screen.getByRole("textbox", { name: "Nome" })).toHaveAccessibleDescription(/Não foi possível salvar o nome/);
+    expect(screen.getByText("Ana")).toBeInTheDocument();
+  });
+
+  it("Esc cancela a mudança do nome", async () => {
+    setup();
+    await userEvent.click(screen.getByRole("button", { name: "Mudar o nome" }));
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("textbox", { name: "Nome" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Mudar o nome" })).toHaveFocus();
+  });
+
+  it("diz como trocar o e-mail", () => {
+    setup();
+    expect(screen.getByRole("link", { name: /@/ })).toHaveAttribute("href", expect.stringMatching(/^mailto:/));
+  });
 });
+

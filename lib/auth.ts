@@ -2,7 +2,9 @@ import "server-only";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
+import { waitUntil } from "@vercel/functions";
 import { ACCOUNT_EMAIL_RATE_LIMITS, accountEmails } from "@/lib/account-emails";
+import { deleteAccountLeftovers, scheduleAuthCleanup } from "@/lib/auth-cleanup";
 import { db } from "@/lib/db";
 import * as schema from "@/lib/db/schema";
 import { ACCOUNT_HEADER, NAME_MAX, PASSWORD_MAX, PASSWORD_MIN } from "@/lib/auth-form";
@@ -43,22 +45,29 @@ export const auth = betterAuth({
   emailVerification: emails.emailVerification,
   // excluir a conta pede a senha, e uma aba antiga não apaga a conta de quem entrou depois
   hooks: { before: guardAccountRoutes({ accountHeader: ACCOUNT_HEADER }) },
-  // nome e e-mail com limite de tamanho, no cadastro e na edição (lib/auth-guard.ts)
+  // nome e e-mail com limite de tamanho, no cadastro e na edição (lib/auth-guard.ts);
+  // a limpeza do que venceu e o que o Better Auth deixa ao excluir a conta (lib/auth-cleanup.ts)
   databaseHooks: {
     user: {
       create: { before: async (user) => ({ data: limitUser(user, NAME_MAX) }) },
       update: { before: async (user) => ({ data: limitUser(user, NAME_MAX) }) },
-      // o contador de gravações da conta (lib/account-rate-limit.ts) sai junto com ela
+      // o contador de gravações da conta (lib/account-rate-limit.ts) e os links de troca
+      // de senha saem junto com ela
       delete: {
         after: async (user, ctx) => {
           await ctx?.context.adapter.deleteMany({
             model: "rateLimit",
             where: [{ field: "key", value: saveLimitKey(user.id) }],
           });
+          await deleteAccountLeftovers(user, ctx);
         },
       },
     },
+    session: { create: { after: async (_session, ctx) => scheduleAuthCleanup(ctx) } },
   },
+  // os e-mails saem depois da resposta: com conta ou sem, "esqueci minha senha" responde
+  // no mesmo tempo, sem revelar quem tem conta, e uma falha do Resend vai só para o log
+  advanced: { backgroundTasks: { handler: waitUntil } },
   // excluir a conta apaga tudo em cascata (user_id nas tabelas do app)
   user: { deleteUser: { enabled: true } },
   session: {

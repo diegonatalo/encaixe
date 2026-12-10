@@ -1,6 +1,7 @@
 import "server-only";
 import { eq } from "drizzle-orm";
 import { DEFAULT_SETTINGS } from "@/lib/constants";
+import { todayKey } from "@/lib/dates";
 import { db } from "@/lib/db";
 import {
   blockedPeriods,
@@ -22,11 +23,14 @@ import {
   slotFromRow,
   studentFromRow,
 } from "./rows";
+import { anonymizeOldGuests } from "./retention";
 
 /**
- * Everything the app shows, for one account. Opening the app only reads: the
- * settings row is created only when it is missing (first visit), and
- * `onConflictDoNothing` keeps two tabs opened at once from creating it twice.
+ * Everything the app shows, for one account. Opening the app first drops the names
+ * of old one-off guests (`anonymizeOldGuests`, the retention promised in the privacy
+ * page) and then only reads: the settings row is created only when it is missing
+ * (first visit), and `onConflictDoNothing` keeps two tabs opened at once from
+ * creating it twice.
  *
  * The tables are read in one read-only transaction (`repeatable read`), on one
  * connection and one snapshot: read in parallel on the pool, a save from another
@@ -38,6 +42,13 @@ import {
  * the save merge compares against the whole saved state.
  */
 export async function loadStudio(userId: string): Promise<StudioState> {
+  try {
+    await anonymizeOldGuests(userId, todayKey());
+  } catch (error) {
+    // the app still opens; the next visit tries again. Only the code is logged.
+    const code = (error as { cause?: { code?: unknown } } | null)?.cause?.code;
+    console.error("anonymizeOldGuests failed", typeof code === "string" ? code : "no code");
+  }
   const readSettings = (from: Pick<typeof db, "select"> = db) =>
     from.select().from(studioSettings).where(eq(studioSettings.userId, userId));
   const snapshot = await db.transaction(

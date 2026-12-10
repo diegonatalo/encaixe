@@ -74,6 +74,12 @@ export type Student = {
     medicalClearance: boolean;
     emergencyContact: string;
   };
+  /**
+   * Quando o profissional registrou que o cliente autorizou guardar os dados de saúde
+   * (lesões, cirurgias, restrições e liberação médica). `null`: sem consentimento, esses
+   * campos só podem ficar como estavam ou ser apagados.
+   */
+  healthConsentAt: DateKey | null;
   /** Exercícios com desconforto e o que evitar; aparece em destaque na sessão. */
   attention: string;
   goals: string;

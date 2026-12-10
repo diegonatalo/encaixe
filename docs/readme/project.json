@@ -121,6 +121,10 @@
       "desc": "E-mail e senha, com confirmação e troca de senha por link no e-mail, e os dados no Postgres, iguais no computador e no celular."
     },
     {
+      "title": "Privacidade",
+      "desc": "Saúde só com o consentimento marcado, cópia da ficha e de todos os dados, aviso de inativos e nomes de avulsos anonimizados."
+    },
+    {
       "title": "Tema claro e escuro",
       "desc": "Segue o sistema ou a sua escolha, sem piscar ao abrir."
     }

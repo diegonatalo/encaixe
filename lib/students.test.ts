@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   createEmptyStudent,
+  hasHealthData,
   initialsOf,
   removeSlotFromStudents,
   slotHasVacancy,
@@ -9,6 +10,7 @@ import {
   validateNote,
   validateStudent,
   whatsappLink,
+  withoutHealthData,
 } from "@/lib/students";
 import { LIMITS } from "@/lib/limits";
 import type { Student } from "@/types/pilates";
@@ -162,5 +164,51 @@ describe("initialsOf", () => {
   it("ignora espaços sobrando e cobre nome vazio", () => {
     expect(initialsOf("  Ana   Lima ")).toBe("AL");
     expect(initialsOf("   ")).toBe("?");
+  });
+});
+
+describe("consentimento para os dados de saúde", () => {
+  const health = (changes: Partial<Student["health"]>) => ({ ...createEmptyStudent("x", "2026-01-01").health, ...changes });
+  const CONSENT = /autorizou guardar os dados de saúde/;
+
+  it("ficha nova começa sem consentimento e sem dado de saúde", () => {
+    const created = createEmptyStudent("x", "2026-01-01");
+    expect(created.healthConsentAt).toBeNull();
+    expect(hasHealthData(created)).toBe(false);
+  });
+
+  it("sem o consentimento, não grava dado de saúde novo (nem a liberação médica)", () => {
+    expect(validateStudent(student("1", { health: health({ injuries: "joelho" }) }), [])).toMatch(CONSENT);
+    expect(validateStudent(student("1", { health: health({ medicalClearance: true }) }), [])).toMatch(CONSENT);
+  });
+
+  it("com o consentimento, grava", () => {
+    const consented = student("1", { health: health({ injuries: "joelho" }), healthConsentAt: "2026-01-02" });
+    expect(validateStudent(consented, [])).toBeNull();
+  });
+
+  it("o contato de emergência não depende do consentimento", () => {
+    expect(validateStudent(student("1", { health: health({ emergencyContact: "Rui" }) }), [])).toBeNull();
+  });
+
+  it("ficha de antes do consentimento: o que já estava salvo fica, e pode ser apagado", () => {
+    const saved = student("1", { health: health({ injuries: "joelho", surgeries: "ombro" }) });
+    expect(validateStudent({ ...saved, name: "Outro nome" }, [], saved)).toBeNull();
+    expect(validateStudent({ ...saved, health: { ...saved.health, injuries: "" } }, [], saved)).toBeNull();
+    expect(validateStudent({ ...saved, health: { ...saved.health, injuries: "joelho e quadril" } }, [], saved)).toMatch(
+      CONSENT,
+    );
+  });
+
+  it("revogar apaga os dados de saúde e a data, e deixa o contato de emergência", () => {
+    const consented = student("1", {
+      health: health({ injuries: "joelho", restrictions: "x", medicalClearance: true, emergencyContact: "Rui" }),
+      healthConsentAt: "2026-01-02",
+    });
+    const revoked = withoutHealthData(consented);
+    expect(revoked.healthConsentAt).toBeNull();
+    expect(hasHealthData(revoked)).toBe(false);
+    expect(revoked.health.emergencyContact).toBe("Rui");
+    expect(validateStudent(revoked, [], consented)).toBeNull();
   });
 });

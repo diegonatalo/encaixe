@@ -173,6 +173,8 @@ export const students = pgTable(
     goals: text("goals").notNull(),
     evolution: jsonb("evolution").$type<EvolutionNote[]>().notNull(),
     monthlyFee: jsonb("monthly_fee").$type<MonthlyFee>(),
+    /** When the professional recorded the client's consent to keep the health fields. */
+    healthConsentAt: date("health_consent_at"),
   },
   (t) => [primaryKey({ columns: [t.userId, t.id] })],
 );
