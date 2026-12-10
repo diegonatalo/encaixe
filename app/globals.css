@@ -10,6 +10,8 @@
   --surface-2: #f4f4f5;
   --line: #e4e4e7;
   --line-strong: #d4d4d8;
+  /* Borda de campo: 3:1 contra o cartão e o fundo cinza (WCAG 1.4.11). As outras linhas são divisórias. */
+  --field-line: #8a8a93;
   --fg: #18181b;
   --muted: #6b6b74;
   --primary: #047857;
@@ -35,6 +37,7 @@
   --surface-2: #1f1f23;
   --line: #26262b;
   --line-strong: #3f3f46;
+  --field-line: #71717a;
   --fg: #fafafa;
   --muted: #a1a1aa;
   --primary: #34d399;
@@ -60,6 +63,7 @@
   --color-surface-2: var(--surface-2);
   --color-line: var(--line);
   --color-line-strong: var(--line-strong);
+  --color-field-line: var(--field-line);
   --color-fg: var(--fg);
   --color-muted: var(--muted);
   --color-primary: var(--primary);
@@ -97,6 +101,24 @@
       opacity: 0;
       transform: translateY(-1.5rem) rotate(-5deg);
     }
+  }
+}
+
+/*
+ * O foco nunca fica escondido sob as barras fixas (WCAG 2.4.11): o navegador rola o
+ * elemento focado para fora do cabeçalho (sticky, ~4rem no celular, ~4.5rem a partir de
+ * `md`) e da barra de abas flutuante do celular (~4.6rem com a margem). A partir de `md`
+ * as abas ficam no cabeçalho.
+ */
+html {
+  scroll-padding-top: 4.5rem;
+  scroll-padding-bottom: 6rem;
+}
+
+@media (width >= 48rem) {
+  html {
+    scroll-padding-top: 5.5rem;
+    scroll-padding-bottom: 1rem;
   }
 }
 

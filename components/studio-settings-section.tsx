@@ -1,6 +1,7 @@
 "use client";
 
-import { useId, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
+import { flushSync } from "react-dom";
 import { Field } from "@/components/field";
 import { BUTTON_PRIMARY, CARD, INPUT_CLASS } from "@/components/form-styles";
 import {
@@ -10,6 +11,7 @@ import {
   TIME_ZONE_OPTIONS,
 } from "@/lib/settings";
 import { businessOf } from "@/lib/business";
+import { fieldOfError } from "@/lib/field-error";
 import type { StudioSettings } from "@/types/pilates";
 
 type Props = {
@@ -28,6 +30,16 @@ const toDraft = (settings: StudioSettings): Draft => ({
   timeZone: settings.timeZone,
 });
 
+/** Campo de cada erro, para o erro aparecer junto dele e o foco ir até ele. */
+const ERROR_FIELDS = {
+  sessionMinutes: ["A duração deve", "Com essa duração"],
+  breakMinutes: ["O intervalo deve"],
+  capacity: ["As vagas por horário"],
+  timeZone: ["Escolha um dos fusos"],
+} as const;
+
+type ErrorField = keyof typeof ERROR_FIELDS;
+
 /** Campo numérico vazio vira `NaN`, que a validação recusa. */
 const toNumber = (value: string) => (value.trim() === "" ? Number.NaN : Number(value));
 
@@ -37,6 +49,20 @@ export const StudioSettingsSection = ({ settings, onSave }: Props) => {
   const business = businessOf(settings);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const errorField = fieldOfError(error, ERROR_FIELDS);
+  const errorOf = (field: ErrorField) => (errorField === field ? error : null);
+  const sessionMinutesRef = useRef<HTMLInputElement>(null);
+  const breakMinutesRef = useRef<HTMLSelectElement>(null);
+  const capacityRef = useRef<HTMLInputElement>(null);
+  const timeZoneRef = useRef<HTMLSelectElement>(null);
+  /** O campo de um erro, para levar o foco até ele (só fora do render). */
+  const fieldElement = (field: ErrorField): HTMLElement | null =>
+    ({
+      sessionMinutes: sessionMinutesRef,
+      breakMinutes: breakMinutesRef,
+      capacity: capacityRef,
+      timeZone: timeZoneRef,
+    })[field].current;
 
   const change = (key: keyof Draft, value: string) => {
     setDraft((current) => ({ ...current, [key]: value }));
@@ -52,8 +78,12 @@ export const StudioSettingsSection = ({ settings, onSave }: Props) => {
       capacity: toNumber(draft.capacity),
       timeZone: draft.timeZone,
     });
-    setError(problem);
-    setSaved(problem === null);
+    flushSync(() => {
+      setError(problem);
+      setSaved(problem === null);
+    });
+    const field = fieldOfError(problem, ERROR_FIELDS);
+    if (field) fieldElement(field)?.focus();
   };
 
   return (
@@ -68,8 +98,9 @@ export const StudioSettingsSection = ({ settings, onSave }: Props) => {
       </div>
       <form onSubmit={handleSubmit} className="flex flex-col gap-4" noValidate>
         <div className="grid gap-4 sm:grid-cols-3">
-          <Field label={`Duração de cada ${business.session.one} (min)`}>
+          <Field label={`Duração de cada ${business.session.one} (min)`} error={errorOf("sessionMinutes")}>
             <input
+              ref={sessionMinutesRef}
               type="number"
               inputMode="numeric"
               min={SESSION_MINUTES_RANGE.min}
@@ -80,8 +111,9 @@ export const StudioSettingsSection = ({ settings, onSave }: Props) => {
               onChange={(e) => change("sessionMinutes", e.target.value)}
             />
           </Field>
-          <Field label={`Intervalo entre ${business.session.many}`}>
+          <Field label={`Intervalo entre ${business.session.many}`} error={errorOf("breakMinutes")}>
             <select
+              ref={breakMinutesRef}
               className={INPUT_CLASS}
               value={draft.breakMinutes}
               onChange={(e) => change("breakMinutes", e.target.value)}
@@ -93,8 +125,9 @@ export const StudioSettingsSection = ({ settings, onSave }: Props) => {
               ))}
             </select>
           </Field>
-          <Field label={`${business.client.Many} por horário`}>
+          <Field label={`${business.client.Many} por horário`} error={errorOf("capacity")}>
             <input
+              ref={capacityRef}
               type="number"
               inputMode="numeric"
               min={CAPACITY_RANGE.min}
@@ -106,8 +139,11 @@ export const StudioSettingsSection = ({ settings, onSave }: Props) => {
           </Field>
         </div>
         <div className="sm:max-w-sm">
-          <Field label="Fuso horário" hint="Define o dia de hoje na agenda, nas mensalidades e nas anotações, em qualquer aparelho.">
+          <Field label="Fuso horário" hint="Define o dia de hoje na agenda, nas mensalidades e nas anotações, em qualquer aparelho."
+            error={errorOf("timeZone")}
+          >
             <select
+              ref={timeZoneRef}
               className={INPUT_CLASS}
               value={draft.timeZone}
               onChange={(e) => change("timeZone", e.target.value)}
@@ -124,13 +160,12 @@ export const StudioSettingsSection = ({ settings, onSave }: Props) => {
           <button type="submit" className={BUTTON_PRIMARY}>
             Salvar configurações
           </button>
-          {saved ? (
-            <p role="status" className="text-sm font-medium text-primary">
-              Configurações salvas.
-            </p>
-          ) : null}
+          {/* a região existe antes do aviso, para o leitor de tela ler quando ele aparece */}
+          <p role="status" className="text-sm font-medium text-primary">
+            {saved ? "Configurações salvas." : ""}
+          </p>
         </div>
-        {error ? (
+        {error && !errorField ? (
           <p role="alert" className="text-sm font-medium text-danger">
             {error}
           </p>

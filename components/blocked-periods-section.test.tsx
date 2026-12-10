@@ -48,12 +48,18 @@ describe("BlockedPeriodsSection", () => {
     const user = userEvent.setup();
     renderStudio(<BlockedPeriodsSection />);
     await user.click(screen.getByRole("button", { name: "Bloquear datas" }));
-    expect(screen.getByRole("alert")).toHaveTextContent(/data inicial/);
+    // o erro fica junto do campo, ligado a ele, e o foco vai até ele
+    expect(screen.getByLabelText("De")).toBeInvalid();
+    expect(screen.getByLabelText("De")).toHaveAccessibleDescription(/data inicial/);
+    expect(screen.getByLabelText("De")).toHaveFocus();
 
     await user.type(screen.getByLabelText("De"), "2026-11-20");
     await user.type(screen.getByLabelText(/Até/), "2026-11-10");
     await user.click(screen.getByRole("button", { name: "Bloquear datas" }));
-    expect(screen.getByRole("alert")).toHaveTextContent(/antes/);
+    // o erro fica junto do campo, ligado a ele, e o foco vai até ele
+    expect(screen.getByLabelText(/Até/)).toBeInvalid();
+    expect(screen.getByLabelText(/Até/)).toHaveAccessibleDescription(/antes/);
+    expect(screen.getByLabelText(/Até/)).toHaveFocus();
     expect(saved()).toEqual([]);
   });
 

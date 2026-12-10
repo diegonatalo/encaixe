@@ -62,7 +62,10 @@ describe("StudentForm: mensalidade", () => {
     await userEvent.click(screen.getByLabelText("Cobrar mensalidade"));
     await userEvent.selectOptions(screen.getByLabelText("Plano"), "");
     await save();
-    expect(screen.getByRole("alert")).toHaveTextContent("Escolha um plano ou informe o valor da mensalidade.");
+    // o erro fica junto do campo, ligado a ele, e o foco vai até ele
+    expect(screen.getByLabelText("Valor (R$)")).toBeInvalid();
+    expect(screen.getByLabelText("Valor (R$)")).toHaveAccessibleDescription("Escolha um plano ou informe o valor da mensalidade.");
+    expect(screen.getByLabelText("Valor (R$)")).toHaveFocus();
     expect(onSave).not.toHaveBeenCalled();
   });
 
@@ -78,7 +81,10 @@ describe("StudentForm: mensalidade", () => {
     await userEvent.click(screen.getByLabelText("Cobrar mensalidade"));
     fireEvent.change(screen.getByLabelText("Dia de vencimento"), { target: { value: "40" } });
     await save();
-    expect(screen.getByRole("alert")).toHaveTextContent("O dia de vencimento deve estar entre 1 e 31.");
+    // o erro fica junto do campo, ligado a ele, e o foco vai até ele
+    expect(screen.getByLabelText("Dia de vencimento")).toBeInvalid();
+    expect(screen.getByLabelText("Dia de vencimento")).toHaveAccessibleDescription("O dia de vencimento deve estar entre 1 e 31.");
+    expect(screen.getByLabelText("Dia de vencimento")).toHaveFocus();
     expect(onSave).not.toHaveBeenCalled();
   });
 
@@ -118,7 +124,10 @@ describe("StudentForm: evolução, validação e exclusão", () => {
     expect(screen.getByLabelText("Nome")).toHaveAttribute("maxLength", String(LIMITS.shortText));
     fireEvent.change(screen.getByLabelText("Nova nota"), { target: { value: "Mais uma" } });
     await userEvent.click(screen.getByRole("button", { name: "Adicionar nota" }));
-    expect(screen.getByRole("alert")).toHaveTextContent(/limite de 300 notas de evolução/);
+    // o erro fica junto do campo, ligado a ele, e o foco vai até ele
+    expect(screen.getByLabelText("Nova nota")).toBeInvalid();
+    expect(screen.getByLabelText("Nova nota")).toHaveAccessibleDescription(/limite de 300 notas de evolução/);
+    expect(screen.getByLabelText("Nova nota")).toHaveFocus();
     await save();
     expect(saved(onSave).evolution).toHaveLength(LIMITS.evolutionNotes);
   });
@@ -137,7 +146,10 @@ describe("StudentForm: evolução, validação e exclusão", () => {
   it("exige o nome e tira espaços antes de salvar", async () => {
     const { onSave } = setup();
     await save();
-    expect(screen.getByRole("alert")).toHaveTextContent("Informe o nome.");
+    // o erro fica junto do campo, ligado a ele, e o foco vai até ele
+    expect(screen.getByLabelText("Nome")).toBeInvalid();
+    expect(screen.getByLabelText("Nome")).toHaveAccessibleDescription("Informe o nome.");
+    expect(screen.getByLabelText("Nome")).toHaveFocus();
     await userEvent.type(screen.getByLabelText("Nome"), "  Bia  ");
     await save();
     expect(saved(onSave).name).toBe("Bia");

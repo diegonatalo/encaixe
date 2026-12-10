@@ -87,7 +87,7 @@ export const SlotDayTabs = ({
               onClick={() => onDayChange(weekday)}
               onKeyDown={(event) => handleKeyDown(event, index)}
               className={cn(
-                "flex min-h-12 flex-col items-center justify-center rounded-lg text-xs font-medium",
+                "relative flex min-h-12 flex-col items-center justify-center rounded-lg text-xs font-medium",
                 FOCUS_RING,
                 selected
                   ? "bg-surface text-fg shadow-xs ring-1 ring-line"
@@ -96,6 +96,10 @@ export const SlotDayTabs = ({
                     : "text-muted/60 hover:text-fg",
               )}
             >
+              {/* a aba aberta tem uma barra (3:1 ou mais), além do fundo e do texto mais forte */}
+              {selected ? (
+                <span aria-hidden="true" className="absolute inset-x-2 bottom-0.5 h-0.5 rounded-full bg-primary" />
+              ) : null}
               <span aria-hidden="true">{WEEKDAY_LABELS[weekday].slice(0, 3)}</span>
               <span className="sr-only">{WEEKDAY_LABELS[weekday]}</span>
               <span className="text-[0.7rem] tabular-nums opacity-80">

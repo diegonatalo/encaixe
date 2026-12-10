@@ -69,7 +69,19 @@ describe("AccountSection", () => {
   it("sem a senha, o botão de excluir fica desabilitado", async () => {
     setup();
     await userEvent.click(screen.getByRole("button", { name: "Excluir conta" }));
-    expect(screen.getByRole("button", { name: "Excluir para sempre" })).toBeDisabled();
+    const submit = screen.getByRole("button", { name: "Excluir para sempre" });
+    expect(submit).toHaveAttribute("aria-disabled", "true");
+    await userEvent.click(submit);
+    expect(authClient.deleteUser).not.toHaveBeenCalled();
+  });
+
+  it("abrir a confirmação leva o foco à senha; Esc fecha e devolve o foco", async () => {
+    setup();
+    await userEvent.click(screen.getByRole("button", { name: "Excluir conta" }));
+    expect(screen.getByLabelText("Sua senha")).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("group")).toBeNull();
+    expect(screen.getByRole("button", { name: "Excluir conta" })).toHaveFocus();
   });
 
   it("confirmar com a senha exclui a conta e sai do app", async () => {
@@ -89,6 +101,8 @@ describe("AccountSection", () => {
     await confirmWith("errada-123");
     expect(await screen.findByRole("alert")).toHaveTextContent("Senha incorreta");
     expect(assign).not.toHaveBeenCalled();
+    // a caixa fecha e o foco volta para "Excluir conta", não para o <body>
+    expect(screen.getByRole("button", { name: "Excluir conta" })).toHaveFocus();
   });
 
   it("se outra conta entrou, avisa e não sai", async () => {

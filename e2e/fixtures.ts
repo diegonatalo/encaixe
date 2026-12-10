@@ -72,9 +72,9 @@ export const saved = (page: Page) => expect(page.locator("[data-saving]")).toHav
 export const createSlots = async (page: Page) => {
   await page.goto("/app/horarios");
   const create = page.getByRole("button", { name: /^Criar \d+ horários?$/ });
-  await expect(create).toBeEnabled();
+  await expect(create).not.toHaveAttribute("aria-disabled", "true");
   await create.click();
-  await expect(page.getByRole("main").getByRole("status")).toBeVisible();
+  await expect(page.getByRole("main").getByRole("status").filter({ hasText: /criados?\./ })).toBeVisible();
   await saved(page);
 };
 

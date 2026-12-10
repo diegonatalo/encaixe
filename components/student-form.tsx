@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { flushSync } from "react-dom";
 import { Field } from "@/components/field";
 import {
   BUTTON_DANGER,
@@ -11,6 +12,7 @@ import {
   LINK_BUTTON,
 } from "@/components/form-styles";
 import { businessOf } from "@/lib/business";
+import { fieldOfError } from "@/lib/field-error";
 import { todayKey } from "@/lib/dates";
 import { newId } from "@/lib/ids";
 import { LIMITS } from "@/lib/limits";
@@ -46,6 +48,19 @@ type Props = {
   onDelete: (studentId: string) => void;
 };
 
+/** Campo de cada erro da ficha, para o erro aparecer junto dele e o foco ir até ele. */
+const ERROR_FIELDS = {
+  name: ["Informe o nome.", "O nome passou"],
+  phone: ["O telefone passou"],
+  emergencyContact: ["O contato de emergência passou"],
+  plan: ["O plano escolhido não existe"],
+  amount: ["Escolha um plano ou informe o valor", "Informe um valor de mensalidade"],
+  dueDay: ["O dia de vencimento"],
+  note: ["A nota passou", "A ficha chegou ao limite"],
+} as const;
+
+type ErrorField = keyof typeof ERROR_FIELDS;
+
 const SECTION = `${CARD} flex flex-col gap-4 p-4 sm:p-5`;
 const LEGEND = "px-1 font-display text-lg font-semibold";
 const TEXTAREA = `${INPUT_CLASS} min-h-20`;
@@ -66,6 +81,52 @@ export const StudentForm = ({
   const [error, setError] = useState<string | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [noteText, setNoteText] = useState("");
+  const errorField = fieldOfError(error, ERROR_FIELDS);
+  /** O erro do campo `field`, para o `Field` dele. */
+  const errorOf = (field: ErrorField) => (errorField === field ? error : null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const deleteRef = useRef<HTMLButtonElement>(null);
+  const confirmDeleteRef = useRef<HTMLButtonElement>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
+  const phoneRef = useRef<HTMLInputElement>(null);
+  const emergencyContactRef = useRef<HTMLInputElement>(null);
+  const planRef = useRef<HTMLSelectElement>(null);
+  const amountRef = useRef<HTMLInputElement>(null);
+  const dueDayRef = useRef<HTMLInputElement>(null);
+  const noteRef = useRef<HTMLTextAreaElement>(null);
+  /** O campo de um erro, para levar o foco até ele (só fora do render). */
+  const fieldElement = (field: ErrorField): HTMLElement | null =>
+    ({
+      name: nameRef,
+      phone: phoneRef,
+      emergencyContact: emergencyContactRef,
+      plan: planRef,
+      amount: amountRef,
+      dueDay: dueDayRef,
+      note: noteRef,
+    })[field].current;
+
+  // A ficha toma o lugar da lista: o foco vai para o título dela, e o leitor de tela lê qual ficha abriu.
+  useEffect(() => {
+    headingRef.current?.focus();
+  }, []);
+
+  /** Mostra o erro e leva o foco ao campo dele (ou deixa onde está, se não for de um campo). */
+  const showError = (problem: string) => {
+    flushSync(() => setError(problem));
+    const field = fieldOfError(problem, ERROR_FIELDS);
+    if (field) fieldElement(field)?.focus();
+  };
+
+  const askDelete = () => {
+    flushSync(() => setConfirmingDelete(true));
+    confirmDeleteRef.current?.focus();
+  };
+
+  const cancelDelete = () => {
+    flushSync(() => setConfirmingDelete(false));
+    deleteRef.current?.focus();
+  };
   /** A ficha como estava salva; a nova não tem. */
   const saved = isNew ? undefined : initial;
   /**
@@ -113,7 +174,7 @@ export const StudentForm = ({
     if (!text) return;
     const problem = validateNote(text, draft.evolution.length);
     if (problem) {
-      setError(problem);
+      showError(problem);
       return;
     }
     setError(null);
@@ -135,10 +196,17 @@ export const StudentForm = ({
     const candidate = { ...draft, name: draft.name.trim() };
     const problem = validateStudent(candidate, plans, saved);
     if (problem) {
-      setError(problem);
+      showError(problem);
       return;
     }
     onSave(candidate);
+  };
+
+  /** Esc cancela a confirmação de exclusão. */
+  const onConfirmKeyDown = (event: KeyboardEvent) => {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    cancelDelete();
   };
 
   const chatLink = whatsappLink(draft.phone);
@@ -147,9 +215,9 @@ export const StudentForm = ({
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-5" noValidate>
       <div className="flex items-center justify-between gap-3">
-        <h2 className="text-2xl font-semibold">
+        <h1 ref={headingRef} tabIndex={-1} className="text-2xl font-semibold focus:outline-none">
           {isNew ? `Novo ${client.one}` : draft.name || client.One}
-        </h2>
+        </h1>
         <button type="button" className={BUTTON_SECONDARY} onClick={onCancel}>
           Voltar
         </button>
@@ -157,8 +225,9 @@ export const StudentForm = ({
 
       <fieldset className={SECTION}>
         <legend className={LEGEND}>Dados básicos</legend>
-        <Field label="Nome">
+        <Field label="Nome" required error={errorOf("name")}>
           <input
+            ref={nameRef}
             className={INPUT_CLASS}
             value={draft.name}
             maxLength={lengthLimit(LIMITS.shortText, (s) => s.name)}
@@ -166,8 +235,9 @@ export const StudentForm = ({
             autoComplete="off"
           />
         </Field>
-        <Field label="Telefone (com DDD)">
+        <Field label="Telefone (com DDD)" error={errorOf("phone")}>
           <input
+            ref={phoneRef}
             type="tel"
             className={INPUT_CLASS}
             value={draft.phone}
@@ -213,8 +283,9 @@ export const StudentForm = ({
           {client.One} ativo
         </label>
         {business.emergencyContact ? (
-          <Field label={business.emergencyContact.label}>
+          <Field label={business.emergencyContact.label} error={errorOf("emergencyContact")}>
             <input
+              ref={emergencyContactRef}
               className={INPUT_CLASS}
               value={draft.health.emergencyContact}
               maxLength={lengthLimit(LIMITS.shortText, (s) => s.health.emergencyContact)}
@@ -345,8 +416,9 @@ export const StudentForm = ({
                 informe um valor combinado abaixo.
               </p>
             ) : (
-              <Field label="Plano">
+              <Field label="Plano" error={errorOf("plan")}>
                 <select
+                  ref={planRef}
                   className={INPUT_CLASS}
                   value={fee.planId ?? ""}
                   onChange={(e) =>
@@ -382,8 +454,9 @@ export const StudentForm = ({
             ) : null}
             <div className="grid gap-4 sm:grid-cols-2">
               {fee.customAmount !== null || !selectedPlan ? (
-                <Field label="Valor (R$)">
+                <Field label="Valor (R$)" error={errorOf("amount")}>
                   <input
+                    ref={amountRef}
                     type="number"
                     min="0"
                     step="0.01"
@@ -400,8 +473,9 @@ export const StudentForm = ({
                   />
                 </Field>
               ) : null}
-              <Field label="Dia de vencimento">
+              <Field label="Dia de vencimento" error={errorOf("dueDay")}>
                 <input
+                  ref={dueDayRef}
                   type="number"
                   min="1"
                   max="31"
@@ -425,8 +499,9 @@ export const StudentForm = ({
 
       <fieldset className={SECTION}>
         <legend className={LEGEND}>{business.evolution.legend}</legend>
-        <Field label={business.evolution.label}>
+        <Field label={business.evolution.label} error={errorOf("note")}>
           <textarea
+            ref={noteRef}
             className={TEXTAREA}
             value={noteText}
             maxLength={LIMITS.noteText}
@@ -457,6 +532,10 @@ export const StudentForm = ({
                   onClick={() => removeNote(note.id)}
                 >
                   Remover nota
+                  <span className="sr-only">
+                    {" "}
+                    de {note.date.split("-").reverse().join("/")}: {note.text.slice(0, 40)}
+                  </span>
                 </button>
               </li>
             ))}
@@ -464,7 +543,8 @@ export const StudentForm = ({
         ) : null}
       </fieldset>
 
-      {error ? (
+      {/* os erros de um campo aparecem junto dele; aqui ficam os outros (textos longos demais) */}
+      {error && !errorField ? (
         <p role="alert" className="text-sm font-medium text-danger">
           {error}
         </p>
@@ -476,8 +556,9 @@ export const StudentForm = ({
         </button>
         {!isNew ? (
           confirmingDelete ? (
-            <>
+            <div className="flex flex-wrap items-center gap-3" onKeyDown={onConfirmKeyDown}>
               <button
+                ref={confirmDeleteRef}
                 type="button"
                 className={BUTTON_DANGER}
                 onClick={() => onDelete(draft.id)}
@@ -487,16 +568,17 @@ export const StudentForm = ({
               <button
                 type="button"
                 className={BUTTON_SECONDARY}
-                onClick={() => setConfirmingDelete(false)}
+                onClick={cancelDelete}
               >
                 Cancelar
               </button>
-            </>
+            </div>
           ) : (
             <button
+              ref={deleteRef}
               type="button"
               className={BUTTON_SECONDARY}
-              onClick={() => setConfirmingDelete(true)}
+              onClick={askDelete}
             >
               Excluir {client.one}
             </button>

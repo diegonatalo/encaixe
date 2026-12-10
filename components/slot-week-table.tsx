@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState, type KeyboardEvent } from "react";
 import { CARD, FOCUS_RING } from "@/components/form-styles";
 import { SlotRemove } from "@/components/slot-remove";
 import { businessOf, countOf, enrolledOf } from "@/lib/business";
@@ -28,21 +28,69 @@ const CELL_TONE = {
   full: "border-transparent bg-primary text-primary-fg hover:bg-primary-hover",
 };
 
-/** A semana inteira: dias nas colunas, horários nas linhas. */
+/** Teclas que movem o foco na grade: linha (horário) e coluna (dia) de destino. */
+const moveTo = (
+  key: string,
+  ctrl: boolean,
+  row: number,
+  col: number,
+  rows: number,
+  cols: number,
+): [number, number, number, number] | null => {
+  // [linha, coluna, passo na linha, passo na coluna]: o passo pula as células vazias
+  if (key === "ArrowRight") return [row, col + 1, 0, 1];
+  if (key === "ArrowLeft") return [row, col - 1, 0, -1];
+  if (key === "ArrowDown") return [row + 1, col, 1, 0];
+  if (key === "ArrowUp") return [row - 1, col, -1, 0];
+  if (key === "Home") return ctrl ? [0, 0, 0, 1] : [row, 0, 0, 1];
+  if (key === "End") return ctrl ? [rows - 1, cols - 1, 0, -1] : [row, cols - 1, 0, -1];
+  return null;
+};
+
+/**
+ * A semana inteira: dias nas colunas, horários nas linhas. Só uma célula fica na ordem
+ * do Tab (tabindex itinerante); as setas, Home e End andam pela grade, pulando as células
+ * sem horário. Assim o Tab passa da grade de uma vez, em vez de parar em cada horário.
+ */
 export const SlotWeekTable = ({ slots, students, settings, onRemove }: Props) => {
   const business = businessOf(settings);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const cells = useRef(new Map<string, HTMLButtonElement>());
   const days = weekdaysOf(slots);
   const times = startTimesOf(slots);
   const selected = slots.find((slot) => slot.id === selectedId) ?? null;
   const selectedStudents = selected ? studentsInSlot(selected.id, students) : [];
+  const slotAt = (row: number, col: number) =>
+    slots.find((s) => s.weekday === days[col] && s.startTime === times[row]);
+  const firstSlot = times.flatMap((_, row) => days.map((_, col) => slotAt(row, col))).find(Boolean);
+  const tabbableId = slots.some((s) => s.id === activeId) ? activeId : (firstSlot?.id ?? null);
+
+  const handleKeyDown = (event: KeyboardEvent, row: number, col: number) => {
+    const move = moveTo(event.key, event.ctrlKey, row, col, times.length, days.length);
+    if (!move) return;
+    event.preventDefault();
+    let [r, c] = move;
+    const [, , dr, dc] = move;
+    while (r >= 0 && r < times.length && c >= 0 && c < days.length) {
+      const target = slotAt(r, c);
+      if (target) {
+        setActiveId(target.id);
+        cells.current.get(target.id)?.focus();
+        return;
+      }
+      r += dr;
+      c += dc;
+    }
+  };
 
   return (
     <div className="flex flex-col gap-4">
       <div className={cn(CARD, "overflow-x-auto p-2")}>
         <table className="w-full border-separate border-spacing-1 text-sm">
           <caption className="sr-only">
-            Grade da semana: {business.client.many} fixos em cada horário
+            Grade da semana: {business.client.many} fixos em cada horário. Use as setas para
+            andar entre os horários.
           </caption>
           <thead>
             <tr>
@@ -58,24 +106,33 @@ export const SlotWeekTable = ({ slots, students, settings, onRemove }: Props) =>
             </tr>
           </thead>
           <tbody>
-            {times.map((time) => (
+            {times.map((time, row) => (
               <tr key={time}>
                 <th scope="row" className="pr-2 text-left text-xs font-medium tabular-nums text-muted">
                   {time}
                 </th>
-                {days.map((day) => {
-                  const slot = slots.find((s) => s.weekday === day && s.startTime === time);
+                {days.map((day, col) => {
+                  const slot = slotAt(row, col);
                   if (!slot) return <td key={day} aria-label="Sem horário" />;
                   const enrolled = studentsInSlot(slot.id, students).length;
                   const isSelected = slot.id === selectedId;
                   return (
                     <td key={day}>
                       <button
+                        ref={(element) => {
+                          if (element) cells.current.set(slot.id, element);
+                          else cells.current.delete(slot.id);
+                        }}
                         type="button"
+                        tabIndex={slot.id === tabbableId ? 0 : -1}
                         aria-pressed={isSelected}
                         // o nome leva o "1/3" que aparece na célula, para quem usa comando de voz
                         aria-label={`${WEEKDAY_LABELS[day]}, ${time}: ${enrolled}/${countOf(settings.capacity, business.client)}`}
-                        onClick={() => setSelectedId(isSelected ? null : slot.id)}
+                        onClick={() => {
+                          setActiveId(slot.id);
+                          setSelectedId(isSelected ? null : slot.id);
+                        }}
+                        onKeyDown={(event) => handleKeyDown(event, row, col)}
                         className={cn(
                           "flex h-9 w-full items-center justify-center rounded-md border text-xs font-semibold tabular-nums",
                           FOCUS_RING,

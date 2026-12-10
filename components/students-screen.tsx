@@ -1,13 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { EmptyState } from "@/components/empty-state";
 import { Field } from "@/components/field";
 import { BUTTON_PRIMARY, CARD, INPUT_CLASS } from "@/components/form-styles";
 import { PaymentToolbar } from "@/components/payment-toolbar";
 import { StudentForm } from "@/components/student-form";
 import { StudentRow } from "@/components/student-row";
+import { countOf } from "@/lib/business";
 import { cn } from "@/lib/cn";
 import { useStudio } from "@/hooks/use-studio";
 import { useStudioToday } from "@/hooks/use-studio-today";
@@ -16,6 +18,7 @@ import { todayKey } from "@/lib/dates";
 import { newId } from "@/lib/ids";
 import { ACCOUNT_LIMITS, accountLimitText } from "@/lib/limits";
 import { monthOf, paymentStatus, summarizeMonth } from "@/lib/payments";
+import { SITE_NAME } from "@/lib/site";
 import { createEmptyStudent } from "@/lib/students";
 import type { Student } from "@/types/pilates";
 
@@ -44,9 +47,32 @@ export const StudentsScreen = () => {
   const current =
     creating ?? students.find((student) => student.id === selectedId) ?? null;
 
-  const close = () => {
-    setCreating(null);
-    setSelectedId(null);
+  /** Aviso do que acabou de acontecer (ficha salva ou excluída), lido pelo leitor de tela. */
+  const [notice, setNotice] = useState("");
+  const listRef = useRef<HTMLUListElement>(null);
+
+  // O servidor não sabe o ramo e põe "Fichas" na aba; aqui ela ganha o nome da aba do app
+  // ("Alunos", "Pacientes", "Clientes").
+  useEffect(() => {
+    document.title = `${business.client.Many} | ${SITE_NAME}`;
+  }, [business.client.Many]);
+  const newButtonRef = useRef<HTMLButtonElement>(null);
+
+  /**
+   * Volta para a lista. A ficha some junto com o botão focado: o foco volta para o aluno
+   * na lista (ou para "Novo aluno", se ele saiu da lista ou era uma ficha nova).
+   */
+  const close = (message = "") => {
+    const studentId = creating ? null : selectedId;
+    flushSync(() => {
+      setCreating(null);
+      setSelectedId(null);
+      setNotice(message);
+    });
+    const row = studentId
+      ? listRef.current?.querySelector<HTMLElement>(`[data-student="${studentId}"]`)
+      : null;
+    (row ?? newButtonRef.current)?.focus();
   };
 
   // A conta cheia não abre uma ficha nova que o servidor recusaria.
@@ -72,9 +98,28 @@ export const StudentsScreen = () => {
     return status === "pending" || status === "overdue";
   });
 
+  const filtering = query.trim() !== "" || onlyUnpaid;
+  // a busca e o filtro dizem quantos acharam; um aviso de ação (salvou, excluiu) vem antes
+  const announcement =
+    notice ||
+    (ready && filtering && students.length > 0
+      ? visible.length === 0
+        ? onlyUnpaid && !query.trim()
+          ? "Nenhuma mensalidade pendente neste mês."
+          : `Nenhum ${business.client.one} encontrado.`
+        : `${countOf(visible.length, business.client)} na lista.`
+      : "");
+  // a região existe nas duas telas (lista e ficha), para o aviso ser lido ao voltar
+  const status = (
+    <p role="status" className="sr-only">
+      {announcement}
+    </p>
+  );
+
   if (current) {
     return (
       <main>
+        {status}
         <StudentForm
           key={current.id}
           initial={current}
@@ -86,12 +131,12 @@ export const StudentsScreen = () => {
           credits={creditBalance(current.id, bookings)}
           onSave={(student) => {
             saveStudent(student);
-            close();
+            close(`Ficha de ${student.name} salva.`);
           }}
-          onCancel={close}
+          onCancel={() => close()}
           onDelete={(studentId) => {
             removeStudent(studentId);
-            close();
+            close(`Ficha de ${current.name} excluída.`);
           }}
         />
       </main>
@@ -100,12 +145,13 @@ export const StudentsScreen = () => {
 
   return (
     <main className="flex flex-col gap-6">
+      {status}
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-3xl font-semibold">{business.client.Many}</h1>
           <p className="text-muted">Fichas, horários fixos e mensalidades.</p>
         </div>
-        <button type="button" className={BUTTON_PRIMARY} onClick={startCreating}>
+        <button ref={newButtonRef} type="button" className={BUTTON_PRIMARY} onClick={startCreating}>
           Novo {business.client.one}
         </button>
       </header>
@@ -131,7 +177,10 @@ export const StudentsScreen = () => {
           summary={summarizeMonth(students, plans, month, payments, today)}
           onlyUnpaid={onlyUnpaid}
           onMonthChange={setPickedMonth}
-          onOnlyUnpaidChange={setOnlyUnpaid}
+          onOnlyUnpaidChange={(value) => {
+            setOnlyUnpaid(value);
+            setNotice("");
+          }}
         />
       ) : null}
 
@@ -141,7 +190,10 @@ export const StudentsScreen = () => {
             type="search"
             className={INPUT_CLASS}
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setNotice("");
+            }}
           />
         </Field>
       ) : null}
@@ -159,7 +211,7 @@ export const StudentsScreen = () => {
           }
         />
       ) : (
-        <ul className={cn(CARD, "flex flex-col divide-y divide-line p-1.5")}>
+        <ul ref={listRef} className={cn(CARD, "flex flex-col divide-y divide-line p-1.5")}>
           {visible.map((student) => {
             const status = statusOf(student);
             return (

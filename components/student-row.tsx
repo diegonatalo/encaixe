@@ -52,6 +52,7 @@ export const StudentRow = ({
     <li className="flex items-center gap-2 pr-2">
       <button
         type="button"
+        data-student={student.id}
         onClick={onOpen}
         className={cn(
           "flex min-w-0 flex-1 items-center gap-3 rounded-lg p-3 text-left hover:bg-surface-2",

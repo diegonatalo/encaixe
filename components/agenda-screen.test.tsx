@@ -319,12 +319,45 @@ describe("AgendaScreen", () => {
       await user.click(screen.getByRole("button", { name: /Encaixar aluno/ }));
       await user.click(screen.getByRole("radio", { name: "Aula experimental" }));
       await user.click(screen.getByRole("button", { name: "Encaixar" }));
-      expect(screen.getByRole("alert")).toHaveTextContent(/nome/);
+      // o erro fica junto do campo, ligado a ele, e o foco vai até ele
+      expect(screen.getByLabelText("Nome de quem vai fazer a aula")).toBeInvalid();
+      expect(screen.getByLabelText("Nome de quem vai fazer a aula")).toHaveAccessibleDescription(/nome/);
+      expect(screen.getByLabelText("Nome de quem vai fazer a aula")).toHaveFocus();
 
       await user.type(screen.getByLabelText("Nome de quem vai fazer a aula"), "Visitante");
       await user.click(screen.getByRole("button", { name: "Encaixar" }));
       await user.click(screen.getByRole("button", { name: /Remover aula experimental/ }));
       expect(screen.queryByText("Visitante")).not.toBeInTheDocument();
+    });
+  });
+
+  describe("foco (teclado e leitor de tela)", () => {
+    it("abrir leva o foco à opção marcada; Esc fecha e devolve o foco a Encaixar", async () => {
+      seedStudio({ slots: [slot], students: [] });
+      const user = userEvent.setup();
+      renderStudio(<AgendaScreen />);
+
+      await user.click(screen.getByRole("button", { name: /Encaixar aluno/ }));
+      expect(screen.getByRole("radio", { name: "Reposição" })).toHaveFocus();
+      await user.keyboard("{Escape}");
+      expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Encaixar aluno/ })).toHaveFocus();
+    });
+
+    it("encaixar e remover não deixam o foco no body", async () => {
+      seedStudio({ slots: [slot], students: [] });
+      const user = userEvent.setup();
+      renderStudio(<AgendaScreen />);
+
+      await user.click(screen.getByRole("button", { name: /Encaixar aluno/ }));
+      await user.click(screen.getByRole("radio", { name: "Aula experimental" }));
+      await user.type(screen.getByLabelText("Nome de quem vai fazer a aula"), "Visitante");
+      await user.click(screen.getByRole("button", { name: "Encaixar" }));
+      expect(screen.getByRole("button", { name: /Encaixar aluno/ })).toHaveFocus();
+
+      await user.click(screen.getByRole("button", { name: /Remover aula experimental/ }));
+      // o botão sumiu: o foco vai para o título do horário
+      expect(screen.getByRole("heading", { level: 3, name: /às/ })).toHaveFocus();
     });
   });
 

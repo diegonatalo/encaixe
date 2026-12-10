@@ -176,14 +176,14 @@ export const SlotGeneratorSection = ({ timing, existing, onCreate }: Props) => {
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          <button type="submit" className={BUTTON_PRIMARY} disabled={count === 0}>
+          {/* aria-disabled, não disabled: depois de criar, o botão focado fica sem nada a criar */}
+          <button type="submit" className={BUTTON_PRIMARY} aria-disabled={count === 0}>
             {count > 0 ? `Criar ${plural(count, "horário", "horários")}` : "Criar horários"}
           </button>
-          {message ? (
-            <p role="status" className="text-sm font-medium text-primary">
-              {message}
-            </p>
-          ) : null}
+          {/* a região existe antes do aviso, para o leitor de tela ler quando ele aparece */}
+          <p role="status" className="text-sm font-medium text-primary">
+            {message}
+          </p>
         </div>
       </form>
     </section>

@@ -34,7 +34,7 @@ export const MainNav = () => {
                 href={item.href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-xs font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary md:min-h-11 md:flex-row md:gap-2 md:rounded-lg md:px-3 md:text-sm",
+                  "relative flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-xs font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary md:min-h-11 md:flex-row md:gap-2 md:rounded-lg md:px-3 md:text-sm",
                   active
                     ? "bg-surface-2 text-fg md:bg-surface md:shadow-xs md:ring-1 md:ring-line"
                     : "text-muted hover:bg-surface-2 hover:text-fg",
@@ -53,6 +53,13 @@ export const MainNav = () => {
                   <path d={item.icon} />
                 </svg>
                 {label}
+                {/* a aba atual tem uma barra (3:1 ou mais), além do fundo e do texto mais forte */}
+                {active ? (
+                  <span
+                    aria-hidden="true"
+                    className="absolute inset-x-4 bottom-1 h-0.5 rounded-full bg-primary md:inset-x-3 md:bottom-0.5"
+                  />
+                ) : null}
               </Link>
             </li>
           );

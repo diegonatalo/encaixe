@@ -40,13 +40,48 @@ describe("StudentsScreen", () => {
     expect(screen.getByText("Seg 08:00")).toBeInTheDocument();
   });
 
+  it("abrir a ficha foca o título dela; voltar devolve o foco ao aluno na lista", async () => {
+    seedStudio([], [person("a", "Ana"), person("b", "Bia")]);
+    const user = userEvent.setup();
+    renderStudio(<StudentsScreen />);
+
+    await user.click(screen.getByRole("button", { name: /^Bia/ }));
+    expect(screen.getByRole("heading", { level: 1, name: "Bia" })).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "Voltar" }));
+    expect(screen.getByRole("button", { name: /^Bia/ })).toHaveFocus();
+
+    await user.click(screen.getByRole("button", { name: /^Bia/ }));
+    await user.click(screen.getByRole("button", { name: "Excluir aluno" }));
+    expect(screen.getByRole("button", { name: "Confirmar exclusão" })).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("button", { name: "Excluir aluno" })).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "Excluir aluno" }));
+    await user.click(screen.getByRole("button", { name: "Confirmar exclusão" }));
+    // a ficha sumiu: o foco vai para "Novo aluno" e o leitor de tela ouve o que aconteceu
+    expect(screen.getByRole("button", { name: "Novo aluno" })).toHaveFocus();
+    expect(screen.getByRole("status")).toHaveTextContent("Ficha de Bia excluída.");
+  });
+
+  it("a busca diz quantos alunos achou", async () => {
+    seedStudio([], [person("a", "Ana"), person("b", "Bia")]);
+    const user = userEvent.setup();
+    renderStudio(<StudentsScreen />);
+    await user.type(screen.getByRole("searchbox", { name: "Buscar por nome" }), "an");
+    expect(screen.getByRole("status")).toHaveTextContent("1 aluno na lista.");
+    await user.type(screen.getByRole("searchbox", { name: "Buscar por nome" }), "zzz");
+    expect(screen.getByRole("status")).toHaveTextContent("Nenhum aluno encontrado.");
+  });
+
   it("não salva sem nome", async () => {
     const user = userEvent.setup();
     renderStudio(<StudentsScreen />);
     await user.click(screen.getByRole("button", { name: "Novo aluno" }));
     await user.click(screen.getByRole("button", { name: "Salvar aluno" }));
 
-    expect(screen.getByRole("alert")).toHaveTextContent(/nome/);
+    // o erro fica junto do campo, ligado a ele, e o foco vai até ele
+    expect(screen.getByLabelText("Nome")).toBeInvalid();
+    expect(screen.getByLabelText("Nome")).toHaveAccessibleDescription(/nome/);
+    expect(screen.getByLabelText("Nome")).toHaveFocus();
     expect(savedChanges()).toEqual([]);
   });
 
@@ -170,7 +205,8 @@ describe("StudentsScreen", () => {
       const user = userEvent.setup();
       renderStudio(<StudentsScreen />);
       await user.click(screen.getByRole("checkbox", { name: "Mostrar só pendentes" }));
-      expect(screen.getByText("Nenhuma mensalidade pendente neste mês.")).toBeInTheDocument();
+      // na tela e no aviso para o leitor de tela
+      expect(screen.getAllByText("Nenhuma mensalidade pendente neste mês.")).toHaveLength(2);
 
       await user.click(screen.getByRole("button", { name: "Mês anterior" }));
       expect(screen.getByText("Nenhum aluno com mensalidade neste mês.")).toBeInTheDocument();

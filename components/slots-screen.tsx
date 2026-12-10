@@ -1,6 +1,7 @@
 "use client";
 
-import { useId, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
+import { flushSync } from "react-dom";
 import { BlockedPeriodsSection } from "@/components/blocked-periods-section";
 import { EmptyState } from "@/components/empty-state";
 import { Field } from "@/components/field";
@@ -18,9 +19,13 @@ import { StudioSettingsSection } from "@/components/studio-settings-section";
 import { DESKTOP_QUERY, useMediaQuery } from "@/hooks/use-media-query";
 import { useStudio } from "@/hooks/use-studio";
 import { businessOf } from "@/lib/business";
+import { fieldOfError } from "@/lib/field-error";
 import { formatMinutes } from "@/lib/settings";
 import { WEEKDAY_LABELS, WEEKDAY_ORDER, weekdaysOf } from "@/lib/slots";
 import type { Weekday } from "@/types/pilates";
+
+/** Erros do horário avulso que são do campo "Início". */
+const SINGLE_SLOT_FIELDS = { startTime: ["Informe um horário válido", "Conflita com o horário"] } as const;
 
 export const SlotsScreen = () => {
   const id = useId();
@@ -50,12 +55,36 @@ export const SlotsScreen = () => {
   const hasSlots = slots.length > 0;
   const configOpen = !hasSlots || (configToggled ?? startedEmpty ?? false);
   const day = pickedDay ?? weekdaysOf(slots)[0] ?? 1;
+  /** Aviso do que acabou de acontecer, lido pelo leitor de tela. */
+  const [notice, setNotice] = useState("");
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const gridTitleRef = useRef<HTMLHeadingElement>(null);
+  const startTimeRef = useRef<HTMLInputElement>(null);
+  const errorField = fieldOfError(error, SINGLE_SLOT_FIELDS);
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
     const problem = addSlot({ weekday, startTime });
-    setError(problem);
-    if (!problem) setPickedDay(weekday);
+    flushSync(() => setError(problem));
+    if (problem) {
+      if (fieldOfError(problem, SINGLE_SLOT_FIELDS)) startTimeRef.current?.focus();
+      return;
+    }
+    setPickedDay(weekday);
+    setNotice(`Horário de ${WEEKDAY_LABELS[weekday]} às ${startTime} adicionado.`);
+  };
+
+  /**
+   * O botão focado some junto com o horário: o foco vai para o título da grade (ou da
+   * tela, se a grade ficou vazia) e o leitor de tela ouve que deu certo.
+   */
+  const handleRemove = (slotId: string) => {
+    const slot = slots.find((s) => s.id === slotId);
+    flushSync(() => {
+      removeSlot(slotId);
+      setNotice(slot ? `Horário de ${WEEKDAY_LABELS[slot.weekday]} às ${slot.startTime} removido.` : "Horário removido.");
+    });
+    (gridTitleRef.current ?? headingRef.current)?.focus();
   };
 
   return (
@@ -63,7 +92,9 @@ export const SlotsScreen = () => {
       <div className="flex flex-col gap-6">
         <header className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h1 className="text-3xl font-semibold">Horários</h1>
+            <h1 ref={headingRef} tabIndex={-1} className="text-3xl font-semibold focus:outline-none">
+              Horários
+            </h1>
             <p className="text-muted">
               Grade semanal fixa. Cada {business.session.one} dura{" "}
               {formatMinutes(settings.sessionMinutes)}, com até{" "}
@@ -132,8 +163,9 @@ export const SlotsScreen = () => {
                     ))}
                   </select>
                 </Field>
-                <Field label="Início">
+                <Field label="Início" error={errorField === "startTime" ? error : null}>
                   <input
+                    ref={startTimeRef}
                     type="time"
                     className={INPUT_CLASS}
                     value={startTime}
@@ -146,7 +178,7 @@ export const SlotsScreen = () => {
               </form>
             ) : null}
 
-            {error ? (
+            {error && !errorField ? (
               <p role="alert" className="text-sm font-medium text-danger">
                 {error}
               </p>
@@ -160,7 +192,12 @@ export const SlotsScreen = () => {
           </EmptyState>
         ) : (
           <section aria-labelledby={`${id}-grid-title`} className="flex flex-col gap-3">
-            <h2 id={`${id}-grid-title`} className="text-xl font-semibold">
+            <h2
+              ref={gridTitleRef}
+              id={`${id}-grid-title`}
+              tabIndex={-1}
+              className="text-xl font-semibold focus:outline-none"
+            >
               Grade da semana
             </h2>
             {isDesktop ? (
@@ -168,7 +205,7 @@ export const SlotsScreen = () => {
                 slots={slots}
                 students={students}
                 settings={settings}
-                onRemove={removeSlot}
+                onRemove={handleRemove}
               />
             ) : (
               <SlotDayTabs
@@ -177,13 +214,16 @@ export const SlotsScreen = () => {
                 settings={settings}
                 day={day}
                 onDayChange={setPickedDay}
-                onRemove={removeSlot}
+                onRemove={handleRemove}
               />
             )}
           </section>
         )}
       </div>
 
+      <p role="status" className="sr-only">
+        {notice}
+      </p>
       <BlockedPeriodsSection />
     </main>
   );
