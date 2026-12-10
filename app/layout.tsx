@@ -12,7 +12,8 @@ const geist = Geist({
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  title: SITE_NAME,
+  // cada rota diz o próprio nome na aba, seguido do nome do app
+  title: { default: SITE_NAME, template: `%s | ${SITE_NAME}` },
   description: SITE_DESCRIPTION,
   icons: { icon: "/icon.svg" },
   // Uso pessoal da instrutora: não deve aparecer em buscadores.

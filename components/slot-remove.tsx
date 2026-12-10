@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import {
   BUTTON_DANGER,
   BUTTON_SECONDARY,
@@ -17,17 +18,34 @@ type Props = {
   onRemove: (slotId: string) => void;
 };
 
-/** Botão "Remover" que pede confirmação antes. */
+/**
+ * Botão "Remover" que pede confirmação antes. Ao abrir a pergunta, o foco vai para
+ * "Confirmar remoção"; ao cancelar (ou Esc), volta para "Remover". Depois de remover,
+ * quem chamou decide para onde o foco vai.
+ */
 export const SlotRemove = ({ slot, enrolled, onRemove }: Props) => {
   const business = useBusiness();
   const [confirming, setConfirming] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const confirmRef = useRef<HTMLButtonElement>(null);
+
+  const ask = () => {
+    flushSync(() => setConfirming(true));
+    confirmRef.current?.focus();
+  };
+
+  const cancel = () => {
+    flushSync(() => setConfirming(false));
+    triggerRef.current?.focus();
+  };
 
   if (!confirming) {
     return (
       <button
+        ref={triggerRef}
         type="button"
         className={BUTTON_SECONDARY}
-        onClick={() => setConfirming(true)}
+        onClick={ask}
       >
         Remover{" "}
         <span className="sr-only">
@@ -38,7 +56,14 @@ export const SlotRemove = ({ slot, enrolled, onRemove }: Props) => {
   }
 
   return (
-    <div className="flex flex-col gap-2">
+    <div
+      className="flex flex-col gap-2"
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return;
+        event.preventDefault();
+        cancel();
+      }}
+    >
       <p className="text-sm">
         {enrolled > 0
           ? `Remover o horário e desvincular ${countOf(enrolled, business.client)}?`
@@ -46,6 +71,7 @@ export const SlotRemove = ({ slot, enrolled, onRemove }: Props) => {
       </p>
       <div className="flex flex-wrap gap-2">
         <button
+          ref={confirmRef}
           type="button"
           className={BUTTON_DANGER}
           onClick={() => onRemove(slot.id)}
@@ -55,7 +81,7 @@ export const SlotRemove = ({ slot, enrolled, onRemove }: Props) => {
         <button
           type="button"
           className={BUTTON_SECONDARY}
-          onClick={() => setConfirming(false)}
+          onClick={cancel}
         >
           Cancelar
         </button>

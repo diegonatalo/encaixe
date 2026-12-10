@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import { BUTTON_PRIMARY, CARD } from "@/components/form-styles";
 import { PublicShell } from "@/components/landing/public-shell";
 import { cn } from "@/lib/cn";
@@ -11,10 +11,19 @@ export const AUTH_BUTTON = cn(BUTTON_PRIMARY, "mt-1 w-full text-base");
 /** Link de texto das telas da conta. */
 export const AUTH_LINK = "rounded font-semibold text-primary underline underline-offset-2";
 
-/** Título e texto de abertura do cartão das telas da conta. */
-export const AuthHeading = ({ title, lead }: { title: string; lead?: ReactNode }) => (
+/**
+ * Título e texto de abertura do cartão das telas da conta. Com `ref`, o título pode
+ * receber o foco (`tabIndex={-1}`), para a tela que troca sem navegar.
+ */
+export const AuthHeading = ({ title, lead, ref }: { title: string; lead?: ReactNode; ref?: Ref<HTMLHeadingElement> }) => (
   <>
-    <h1 className={cn("font-display text-2xl font-semibold tracking-tight", !lead && "mb-5")}>{title}</h1>
+    <h1
+      ref={ref}
+      tabIndex={ref ? -1 : undefined}
+      className={cn("font-display text-2xl font-semibold tracking-tight focus:outline-none", !lead && "mb-5")}
+    >
+      {title}
+    </h1>
     {lead && <p className="mb-6 mt-1 text-sm text-pretty text-muted">{lead}</p>}
   </>
 );
@@ -34,16 +43,20 @@ export const AuthShell = ({ title, lead, children }: { title: string; lead?: Rea
   </PublicShell>
 );
 
-/** Aviso de que deu certo (ou do que fazer agora), lido pelo leitor de tela. */
-export const AuthNotice = ({ children }: { children: ReactNode }) => (
-  <p role="status" className="rounded-lg bg-primary-soft px-3 py-2.5 text-sm font-medium text-primary-soft-fg">
+/**
+ * Aviso de que deu certo (ou do que fazer agora), lido pelo leitor de tela. Vazio, fica
+ * escondido mas no DOM: a região já existe quando o aviso chega. Com `ref`, pode receber
+ * o foco quando toma o lugar do formulário.
+ */
+export const AuthNotice = ({ children, ref }: { children: ReactNode; ref?: Ref<HTMLParagraphElement> }) => (
+  <p ref={ref} tabIndex={ref ? -1 : undefined} role="status" className="rounded-lg bg-primary-soft px-3 py-2.5 text-sm font-medium text-primary-soft-fg empty:sr-only">
     {children}
   </p>
 );
 
 /** Erro de envio, no mesmo estilo do formulário de entrar. */
-export const AuthError = ({ children }: { children: ReactNode }) => (
-  <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2.5 text-sm font-medium text-danger-soft-fg">
+export const AuthError = ({ children, ref }: { children: ReactNode; ref?: Ref<HTMLParagraphElement> }) => (
+  <p ref={ref} tabIndex={ref ? -1 : undefined} role="alert" className="rounded-lg bg-danger-soft px-3 py-2.5 text-sm font-medium text-danger-soft-fg">
     {children}
   </p>
 );

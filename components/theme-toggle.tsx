@@ -3,15 +3,19 @@
 import { useTheme } from "@/hooks/use-theme";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
 
-/** Alterna claro/escuro; sem escolha salva, acompanha o sistema. */
+/**
+ * Alterna claro/escuro; sem escolha salva, acompanha o sistema. É um botão de alternância
+ * ("Tema escuro", pressionado ou não), para o leitor de tela dizer qual tema está ativo.
+ */
 export const ThemeToggle = () => {
-  const { toggle } = useTheme(STORAGE_KEYS.theme);
+  const { theme, toggle } = useTheme(STORAGE_KEYS.theme);
 
   return (
     <button
       type="button"
       onClick={toggle}
-      aria-label="Alternar entre tema claro e escuro"
+      aria-label="Tema escuro"
+      aria-pressed={theme === "dark"}
       className="inline-flex size-11 items-center justify-center rounded-full border border-line bg-surface text-fg hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
     >
       {/* O ícone troca só por CSS, então não depende de estado no cliente. */}

@@ -1,6 +1,7 @@
 "use client";
 
-import { useId, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
+import { flushSync } from "react-dom";
 import { BUTTON_DANGER, BUTTON_SECONDARY, CARD, INPUT_CLASS } from "@/components/form-styles";
 import { useAccount } from "@/hooks/use-account";
 import { authClient } from "@/lib/auth-client";
@@ -19,13 +20,26 @@ export const AccountSection = () => {
   const [error, setError] = useState<string | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [password, setPassword] = useState("");
+  const deleteRef = useRef<HTMLButtonElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
 
+  const openDelete = () => {
+    if (pending) return;
+    flushSync(() => setConfirmingDelete(true));
+    passwordRef.current?.focus();
+  };
+
+  /** Fecha a caixa da senha e devolve o foco a "Excluir conta". */
   const closeDelete = () => {
-    setConfirmingDelete(false);
-    setPassword("");
+    flushSync(() => {
+      setConfirmingDelete(false);
+      setPassword("");
+    });
+    deleteRef.current?.focus();
   };
 
   const signOut = async () => {
+    if (pending) return;
     setPending(true);
     setError(null);
     const { error } = await authClient.signOut().catch(() => ({ error: true }));
@@ -39,7 +53,7 @@ export const AccountSection = () => {
 
   const deleteAccount = async (event: FormEvent) => {
     event.preventDefault();
-    if (!password) return;
+    if (!password || pending) return;
     setPending(true);
     setError(null);
     const { error } = await authClient
@@ -47,8 +61,8 @@ export const AccountSection = () => {
       .catch(() => ({ error: { code: "NETWORK" } }));
     if (error) {
       setPending(false);
-      closeDelete();
       setError(deleteErrorMessage(error.code));
+      closeDelete();
       return;
     }
     leave();
@@ -64,14 +78,16 @@ export const AccountSection = () => {
         <p className="truncate text-sm text-muted">{account.email}</p>
       </div>
       <div className="flex flex-wrap gap-2">
-        <button type="button" onClick={signOut} disabled={pending} className={BUTTON_SECONDARY}>
+        {/* aria-disabled, não disabled: o botão pode estar com o foco quando o pedido termina */}
+        <button type="button" onClick={signOut} aria-disabled={pending} className={BUTTON_SECONDARY}>
           Sair
         </button>
         {!confirmingDelete && (
           <button
+            ref={deleteRef}
             type="button"
-            onClick={() => setConfirmingDelete(true)}
-            disabled={pending}
+            onClick={openDelete}
+            aria-disabled={pending}
             className={`${BUTTON_SECONDARY} text-danger`}
           >
             Excluir conta
@@ -83,6 +99,11 @@ export const AccountSection = () => {
           role="group"
           aria-labelledby={`${id}-delete-title`}
           onSubmit={deleteAccount}
+          onKeyDown={(event) => {
+            if (event.key !== "Escape" || pending) return;
+            event.preventDefault();
+            closeDelete();
+          }}
           className="flex flex-col gap-3 rounded-xl bg-danger-soft p-4 text-danger-soft-fg"
         >
           <p id={`${id}-delete-title`} className="font-semibold">
@@ -97,6 +118,7 @@ export const AccountSection = () => {
               Sua senha
             </label>
             <input
+              ref={passwordRef}
               id={`${id}-delete-password`}
               type="password"
               autoComplete="current-password"
@@ -106,13 +128,13 @@ export const AccountSection = () => {
             />
           </div>
           <div className="flex flex-wrap gap-2">
-            <button type="submit" disabled={pending || !password} className={BUTTON_DANGER}>
+            <button type="submit" aria-disabled={pending || !password} className={BUTTON_DANGER}>
               Excluir para sempre
             </button>
             <button
               type="button"
-              onClick={closeDelete}
-              disabled={pending}
+              onClick={() => !pending && closeDelete()}
+              aria-disabled={pending}
               className={BUTTON_SECONDARY}
             >
               Cancelar

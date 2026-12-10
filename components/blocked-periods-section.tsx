@@ -1,6 +1,7 @@
 "use client";
 
-import { useId, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
+import { flushSync } from "react-dom";
 import { Field } from "@/components/field";
 import {
   BUTTON_PRIMARY,
@@ -10,7 +11,14 @@ import {
 } from "@/components/form-styles";
 import { useBusiness, useStudio } from "@/hooks/use-studio";
 import { formatDateBr } from "@/lib/dates";
+import { fieldOfError } from "@/lib/field-error";
 import { LIMITS } from "@/lib/limits";
+
+/** Campo de cada erro, para o erro aparecer junto dele e o foco ir até ele. */
+const ERROR_FIELDS = {
+  startDate: ["Informe a data inicial"],
+  endDate: ["A data final não pode"],
+} as const;
 
 export const BlockedPeriodsSection = () => {
   const id = useId();
@@ -21,22 +29,43 @@ export const BlockedPeriodsSection = () => {
   const [endDate, setEndDate] = useState("");
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
+  /** Aviso do que acabou de acontecer, lido pelo leitor de tela. */
+  const [notice, setNotice] = useState("");
+  const errorField = fieldOfError(error, ERROR_FIELDS);
+  const startRef = useRef<HTMLInputElement>(null);
+  const endRef = useRef<HTMLInputElement>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
     const problem = addBlockedPeriod(startDate, endDate || startDate, reason);
-    setError(problem);
+    flushSync(() => setError(problem));
+    const field = fieldOfError(problem, ERROR_FIELDS);
+    if (field) (field === "startDate" ? startRef : endRef).current?.focus();
     if (!problem) {
       setStartDate("");
       setEndDate("");
       setReason("");
+      setNotice("Datas bloqueadas.");
     }
+  };
+
+  /** O botão some com o bloqueio: o foco vai para o "Remover" seguinte (ou o título da seção). */
+  const handleRemove = (periodId: string) => {
+    const index = blockedPeriods.findIndex((period) => period.id === periodId);
+    flushSync(() => {
+      removeBlockedPeriod(periodId);
+      setNotice("Bloqueio removido.");
+    });
+    const buttons = listRef.current?.querySelectorAll<HTMLElement>("button") ?? [];
+    (buttons[Math.min(index, buttons.length - 1)] ?? titleRef.current)?.focus();
   };
 
   return (
     <section aria-labelledby={`${id}-blocked-title`} className="flex flex-col gap-4">
       <div>
-        <h2 id={`${id}-blocked-title`} className="text-2xl font-semibold">
+        <h2 ref={titleRef} id={`${id}-blocked-title`} tabIndex={-1} className="text-2xl font-semibold focus:outline-none">
           Datas bloqueadas
         </h2>
         <p className="text-muted">
@@ -49,16 +78,18 @@ export const BlockedPeriodsSection = () => {
         className={`${CARD} flex flex-col gap-4 p-4 sm:p-5`}
       >
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="De">
+          <Field label="De" required error={errorField === "startDate" ? error : null}>
             <input
+              ref={startRef}
               type="date"
               className={INPUT_CLASS}
               value={startDate}
               onChange={(e) => setStartDate(e.target.value)}
             />
           </Field>
-          <Field label="Até" hint="Deixe vazio para bloquear só um dia.">
+          <Field label="Até" hint="Deixe vazio para bloquear só um dia." error={errorField === "endDate" ? error : null}>
             <input
+              ref={endRef}
               type="date"
               className={INPUT_CLASS}
               value={endDate}
@@ -82,16 +113,19 @@ export const BlockedPeriodsSection = () => {
         </div>
       </form>
 
-      {error ? (
+      {error && !errorField ? (
         <p role="alert" className="text-sm font-medium text-danger">
           {error}
         </p>
       ) : null}
+      <p role="status" className="sr-only">
+        {notice}
+      </p>
 
       {!ready ? null : blockedPeriods.length === 0 ? (
         <p className="text-muted">Nenhuma data bloqueada.</p>
       ) : (
-        <ul className="flex flex-col gap-3">
+        <ul ref={listRef} className="flex flex-col gap-3">
           {blockedPeriods.map((period) => (
             <li
               key={period.id}
@@ -108,7 +142,7 @@ export const BlockedPeriodsSection = () => {
               <button
                 type="button"
                 className={BUTTON_SECONDARY}
-                onClick={() => removeBlockedPeriod(period.id)}
+                onClick={() => handleRemove(period.id)}
               >
                 Remover{" "}
                 <span className="sr-only">bloqueio de {period.reason || formatDateBr(period.startDate)}</span>

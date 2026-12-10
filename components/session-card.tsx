@@ -12,7 +12,8 @@ import { cn } from "@/lib/cn";
 import type { Attendee, ReactivationBlock, Session } from "@/lib/schedule";
 import { endTime } from "@/lib/slots";
 import type { Booking, BookingStatus, Student } from "@/types/pilates";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useBusiness } from "@/hooks/use-studio";
 
 type Props = {
@@ -36,7 +37,8 @@ const ACTIONS: Record<Action, { label: string; tone: string }> = {
   absent: { label: "Faltou", tone: "bg-danger text-danger-fg shadow-xs" },
   cancelled: {
     label: "Desmarcou",
-    tone: "bg-surface text-fg shadow-xs ring-1 ring-line-strong",
+    // anel de 3:1 ou mais: o fundo branco sozinho quase não se distingue do cinza em volta
+    tone: "bg-surface text-fg shadow-xs ring-2 ring-muted",
   },
 };
 
@@ -77,6 +79,13 @@ export const SessionCard = ({
   const business = useBusiness();
   const { slot, blockedBy, attendees, occupied, capacity } = session;
   const titleId = `session-${slot.id}`;
+  /** O título do cartão recebe o foco quando o botão focado some (remover alguém, sessão lotou). */
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const focusTitle = () => titleRef.current?.focus();
+  const remove = (attendee: Attendee) => {
+    flushSync(() => onRemove(attendee));
+    focusTitle();
+  };
   /** O aviso de quem não pôde voltar, ao lado dos botões dele. */
   const [blocked, setBlocked] = useState<{ key: string; reason: ReactivationBlock } | null>(null);
   const setStatus = (attendee: Attendee, status: BookingStatus) => {
@@ -94,7 +103,7 @@ export const SessionCard = ({
       className={cn(CARD, "flex flex-col gap-4 p-4 sm:p-5", blockedBy && "bg-surface-2 shadow-none")}
     >
       <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-        <h3 id={titleId} className="font-display text-lg font-semibold">
+        <h3 ref={titleRef} id={titleId} tabIndex={-1} className="font-display text-lg font-semibold focus:outline-none">
           {slot.startTime} às {endTime(slot.startTime, sessionMinutes)}
         </h3>
         {blockedBy ? null : (
@@ -194,7 +203,7 @@ export const SessionCard = ({
                         <button
                           type="button"
                           className={LINK_BUTTON}
-                          onClick={() => onRemove(attendee)}
+                          onClick={() => remove(attendee)}
                         >
                           {attendee.kind === "makeup"
                             ? "Cancelar reposição"
@@ -216,6 +225,7 @@ export const SessionCard = ({
             bookings={bookings}
             onBookMakeup={onBookMakeup}
             onBookTrial={onBookTrial}
+            onFocusLost={focusTitle}
           />
         </>
       )}

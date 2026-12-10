@@ -3,9 +3,9 @@ const FOCUS =
 
 export const FOCUS_RING = FOCUS;
 
-export const INPUT_CLASS = `w-full rounded-lg border border-line-strong bg-surface px-3.5 py-2.5 shadow-xs text-base text-fg placeholder:text-muted focus-visible:border-primary focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-primary`;
+export const INPUT_CLASS = `w-full rounded-lg border border-field-line bg-surface px-3.5 py-2.5 shadow-xs text-base text-fg placeholder:text-muted focus-visible:border-primary focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-primary aria-invalid:border-danger`;
 
-const BUTTON_BASE = `inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS}`;
+const BUTTON_BASE = `inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 ${FOCUS}`;
 
 export const BUTTON_PRIMARY = `${BUTTON_BASE} bg-primary text-primary-fg shadow-sm hover:bg-primary-hover`;
 

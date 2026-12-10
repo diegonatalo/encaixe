@@ -13,16 +13,17 @@ describe("ThemeToggle", () => {
   it("alterna para o escuro e salva a escolha", async () => {
     const user = userEvent.setup();
     render(<ThemeToggle />);
-    await user.click(screen.getByRole("button", { name: /Alternar entre tema/ }));
+    await user.click(screen.getByRole("button", { name: "Tema escuro" }));
 
     expect(document.documentElement).toHaveClass("dark");
     expect(window.localStorage.getItem(STORAGE_KEYS.theme)).toBe("dark");
+    expect(screen.getByRole("button", { name: "Tema escuro" })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("volta para o claro no segundo clique", async () => {
     const user = userEvent.setup();
     render(<ThemeToggle />);
-    const button = screen.getByRole("button", { name: /Alternar entre tema/ });
+    const button = screen.getByRole("button", { name: "Tema escuro" });
     await user.click(button);
     await user.click(button);
 
@@ -34,7 +35,7 @@ describe("ThemeToggle", () => {
     document.documentElement.classList.add("dark");
     const user = userEvent.setup();
     render(<ThemeToggle />);
-    await user.click(screen.getByRole("button", { name: /Alternar entre tema/ }));
+    await user.click(screen.getByRole("button", { name: "Tema escuro" }));
 
     expect(document.documentElement).not.toHaveClass("dark");
     expect(window.localStorage.getItem(STORAGE_KEYS.theme)).toBe("light");

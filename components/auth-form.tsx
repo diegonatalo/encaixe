@@ -121,7 +121,13 @@ export const AuthForm = ({ mode, onSubmit }: Props) => {
         </p>
       )}
 
-      <button type="submit" disabled={!hydrated || pending} className={cn(BUTTON_PRIMARY, "mt-1 w-full text-base")}>
+      {/* durante o envio, aria-disabled (não disabled): o foco fica no botão se der erro */}
+      <button
+        type="submit"
+        disabled={!hydrated}
+        aria-disabled={pending || undefined}
+        className={cn(BUTTON_PRIMARY, "mt-1 w-full text-base")}
+      >
         {pending ? COPY[mode].pending : COPY[mode].submit}
       </button>
     </form>
@@ -178,7 +184,7 @@ export const AuthField = ({ id, label, hint, error, input, trailing }: FieldProp
       <div
         className={cn(
           "flex items-center gap-1 rounded-lg border bg-surface pr-1 shadow-xs focus-within:outline-2 focus-within:outline-primary",
-          error ? "border-danger" : "border-line-strong",
+          error ? "border-danger" : "border-field-line",
         )}
       >
         <input

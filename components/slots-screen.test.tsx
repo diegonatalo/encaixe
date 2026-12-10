@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import { renderStudio, resetStudio, savedChanges, seed, stored } from "@/components/studio-test-utils";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -58,13 +58,33 @@ describe("SlotsScreen", () => {
     expect(saved[0]).toMatchObject({ weekday: 2, startTime: "09:00" });
   });
 
+  it("remover pede confirmação com foco, e depois leva o foco ao título da grade", async () => {
+    const user = userEvent.setup();
+    renderStudio(<SlotsScreen />);
+    await addSlot(user, "Segunda", "08:00");
+    await addSlot(user, "Segunda", "09:00");
+
+    await user.click(screen.getByRole("button", { name: "Remover horário de Segunda às 08:00" }));
+    expect(screen.getByRole("button", { name: "Confirmar remoção" })).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("button", { name: "Remover horário de Segunda às 08:00" })).toHaveFocus();
+
+    await user.click(screen.getByRole("button", { name: "Remover horário de Segunda às 08:00" }));
+    await user.click(screen.getByRole("button", { name: "Confirmar remoção" }));
+    expect(screen.getByRole("heading", { level: 2, name: "Grade da semana" })).toHaveFocus();
+    expect(screen.getAllByRole("status").some((s) => s.textContent === "Horário de Segunda às 08:00 removido.")).toBe(true);
+  });
+
   it("recusa um horário que conflita com outro", async () => {
     const user = userEvent.setup();
     renderStudio(<SlotsScreen />);
     await addSlot(user, "Terça", "09:00");
     await addSlot(user, "Terça", "09:30");
 
-    expect(screen.getByRole("alert")).toHaveTextContent(/Conflita/);
+    // o erro fica junto do campo, ligado a ele, e o foco vai até ele
+    expect(screen.getByLabelText("Início")).toBeInvalid();
+    expect(screen.getByLabelText("Início")).toHaveAccessibleDescription(/Conflita/);
+    expect(screen.getByLabelText("Início")).toHaveFocus();
     expect(screen.getAllByRole("listitem")).toHaveLength(1);
   });
 
@@ -93,7 +113,7 @@ describe("SlotsScreen", () => {
       await user.type(capacity, "4");
       await user.click(screen.getByRole("button", { name: "Salvar configurações" }));
 
-      expect(screen.getByRole("status")).toHaveTextContent("Configurações salvas.");
+      expect(screen.getByText("Configurações salvas.")).toHaveAttribute("role", "status");
       expect(screen.getByText(/Cada aula dura 50 min, com até 4 alunos por horário/)).toBeInTheDocument();
       expect(
         stored("settings"),
@@ -115,7 +135,7 @@ describe("SlotsScreen", () => {
       await user.selectOptions(zone, "America/Manaus");
       await user.click(screen.getByRole("button", { name: "Salvar configurações" }));
 
-      expect(screen.getByRole("status")).toHaveTextContent("Configurações salvas.");
+      expect(screen.getByText("Configurações salvas.")).toHaveAttribute("role", "status");
       expect(stored("settings")).toMatchObject({ timeZone: "America/Manaus" });
       expect(savedChanges().at(-1)?.settings?.timeZone).toBe("America/Manaus");
     });
@@ -130,7 +150,10 @@ describe("SlotsScreen", () => {
       await user.type(duration, "90");
       await user.click(screen.getByRole("button", { name: "Salvar configurações" }));
 
-      expect(screen.getAllByRole("alert").at(-1)).toHaveTextContent(/sobrepostos/);
+      // o erro fica junto do campo, ligado a ele, e o foco vai até ele
+      expect(screen.getByLabelText("Duração de cada aula (min)")).toBeInvalid();
+      expect(screen.getByLabelText("Duração de cada aula (min)")).toHaveAccessibleDescription(/sobrepostos/);
+      expect(screen.getByLabelText("Duração de cada aula (min)")).toHaveFocus();
       expect(savedChanges().some((changes) => changes.settings)).toBe(false);
     });
   });
@@ -141,7 +164,9 @@ describe("SlotsScreen", () => {
       label: string,
       value: string,
     ) => {
-      const input = screen.getByLabelText(label);
+      // "Até" também existe nas datas bloqueadas: procura só no gerador
+      const generator = screen.getByRole("region", { name: "Montar grade pelo expediente" });
+      const input = within(generator).getByLabelText(label);
       await user.clear(input);
       await user.type(input, value);
     };
@@ -158,7 +183,7 @@ describe("SlotsScreen", () => {
       expect(screen.getByText(/3 horários por dia:/).parentElement).toHaveTextContent("07:00, 08:00, 09:00");
       await user.click(screen.getByRole("button", { name: "Criar 6 horários" }));
 
-      expect(screen.getByRole("status")).toHaveTextContent("6 horários criados.");
+      expect(screen.getByText("6 horários criados.")).toHaveAttribute("role", "status");
       const saved = stored("slots");
       expect(saved.map((s: { weekday: number; startTime: string }) => `${s.weekday} ${s.startTime}`)).toEqual([
         "1 07:00",
@@ -169,7 +194,7 @@ describe("SlotsScreen", () => {
         "3 09:00",
       ]);
       expect(screen.getByText("Todos esses horários já existem.")).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "Criar horários" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Criar horários" })).toHaveAttribute("aria-disabled", "true");
     });
 
     it("respeita a pausa e mantém horários já cadastrados", async () => {
@@ -199,7 +224,7 @@ describe("SlotsScreen", () => {
       await setTime(user, "Fecha às", "08:00");
 
       expect(screen.getByText("O fim do expediente deve ser depois do início.")).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "Criar horários" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Criar horários" })).toHaveAttribute("aria-disabled", "true");
     });
   });
 

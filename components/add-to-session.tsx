@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { flushSync } from "react-dom";
 import { Field } from "@/components/field";
 import {
   BUTTON_PRIMARY,
@@ -23,17 +24,23 @@ type Props = {
   bookings: Booking[];
   onBookMakeup: (studentId: string) => void;
   onBookTrial: (guestName: string) => void;
+  /** Leva o foco ao cartão do horário quando o botão "Encaixar" não volta (a sessão lotou). */
+  onFocusLost: () => void;
 };
 
 type Mode = "makeup" | "trial";
 
-/** Encaixa uma reposição ou uma aula experimental em uma vaga livre. */
+/**
+ * Encaixa uma reposição ou uma aula experimental em uma vaga livre. Ao abrir, o foco vai
+ * para a opção marcada; ao enviar, cancelar ou apertar Esc, volta para "Encaixar".
+ */
 export const AddToSession = ({
   session,
   students,
   bookings,
   onBookMakeup,
   onBookTrial,
+  onFocusLost,
 }: Props) => {
   const business = useBusiness();
   const [open, setOpen] = useState(false);
@@ -41,6 +48,9 @@ export const AddToSession = ({
   const [chosenId, setChosenId] = useState<string | null>(null);
   const [guestName, setGuestName] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const guestRef = useRef<HTMLInputElement>(null);
 
   if (!canAddToSession(session)) return null;
 
@@ -50,11 +60,21 @@ export const AddToSession = ({
     eligible[0]?.student.id;
   const idBase = `add-${session.slot.id}`;
 
+  const openForm = () => {
+    flushSync(() => setOpen(true));
+    formRef.current?.querySelector<HTMLInputElement>("input[type=radio]:checked")?.focus();
+  };
+
+  /** Fecha o formulário e devolve o foco a "Encaixar" (ou ao cartão, se a sessão lotou). */
   const close = () => {
-    setOpen(false);
-    setError(null);
-    setGuestName("");
-    setChosenId(null);
+    flushSync(() => {
+      setOpen(false);
+      setError(null);
+      setGuestName("");
+      setChosenId(null);
+    });
+    if (triggerRef.current) triggerRef.current.focus();
+    else onFocusLost();
   };
 
   const handleSubmit = (event: FormEvent) => {
@@ -65,7 +85,8 @@ export const AddToSession = ({
     } else {
       const problem = validateGuestName(guestName);
       if (problem) {
-        setError(problem);
+        flushSync(() => setError(problem));
+        guestRef.current?.focus();
         return;
       }
       onBookTrial(guestName);
@@ -73,13 +94,20 @@ export const AddToSession = ({
     close();
   };
 
+  const handleKeyDown = (event: KeyboardEvent) => {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    close();
+  };
+
   if (!open) {
     return (
       <div>
         <button
+          ref={triggerRef}
           type="button"
           className={BUTTON_SECONDARY}
-          onClick={() => setOpen(true)}
+          onClick={openForm}
         >
           <svg
             aria-hidden="true"
@@ -101,7 +129,10 @@ export const AddToSession = ({
 
   return (
     <form
+      ref={formRef}
       onSubmit={handleSubmit}
+      onKeyDown={handleKeyDown}
+      aria-label={`Encaixar ${business.client.one} às ${session.slot.startTime}`}
       className="flex flex-col gap-4 rounded-xl bg-surface-2 p-4"
     >
       <fieldset className="flex flex-wrap gap-x-5 gap-y-1">
@@ -150,8 +181,9 @@ export const AddToSession = ({
           </Field>
         )
       ) : (
-        <Field label={business.oneOff.nameLabel}>
+        <Field label={business.oneOff.nameLabel} required error={error}>
           <input
+            ref={guestRef}
             className={INPUT_CLASS}
             value={guestName}
             maxLength={LIMITS.shortText}
@@ -160,12 +192,6 @@ export const AddToSession = ({
           />
         </Field>
       )}
-
-      {error ? (
-        <p role="alert" className="text-sm font-medium text-danger">
-          {error}
-        </p>
-      ) : null}
 
       <div className="flex flex-wrap gap-2">
         <button

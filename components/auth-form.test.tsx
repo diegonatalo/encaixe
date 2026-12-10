@@ -26,7 +26,8 @@ describe("AuthForm: entrar", () => {
     await userEvent.click(screen.getByRole("button", { name: "Entrar" }));
     expect(onSubmit).toHaveBeenCalledWith({ name: "", email: "ana@exemplo.com", password: " segredo " });
     // fica esperando a navegação
-    expect(screen.getByRole("button", { name: "Entrando…" })).toBeDisabled();
+    // aria-disabled, não disabled: o botão continua focável enquanto espera
+    expect(screen.getByRole("button", { name: "Entrando…" })).toHaveAttribute("aria-disabled", "true");
   });
 
   it("mostra o erro do servidor e libera o botão", async () => {

@@ -44,13 +44,43 @@ describe("PlansScreen", () => {
     ]);
   });
 
+  it("a confirmação de exclusão recebe o foco; Esc cancela e devolve o foco", async () => {
+    seed("plans", [{ id: "p1", name: "1x", weeklyClasses: 1, amount: 150 }]);
+    const user = userEvent.setup();
+    renderStudio(<PlansScreen />);
+    await user.click(screen.getByRole("button", { name: "Excluir plano 1x" }));
+    expect(screen.getByRole("button", { name: "Confirmar exclusão" })).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("button", { name: "Excluir plano 1x" })).toHaveFocus();
+  });
+
+  it("excluir leva o foco ao plano seguinte e avisa", async () => {
+    seed("plans", [
+      { id: "p1", name: "1x", weeklyClasses: 1, amount: 150 },
+      { id: "p2", name: "2x", weeklyClasses: 2, amount: 250 },
+    ]);
+    const user = userEvent.setup();
+    renderStudio(<PlansScreen />);
+    await user.click(screen.getByRole("button", { name: "Excluir plano 1x" }));
+    await user.click(screen.getByRole("button", { name: "Confirmar exclusão" }));
+    expect(screen.getByRole("button", { name: "Editar plano 2x" })).toHaveFocus();
+    expect(screen.getByRole("status")).toHaveTextContent("Plano excluído.");
+
+    await user.click(screen.getByRole("button", { name: "Excluir plano 2x" }));
+    await user.click(screen.getByRole("button", { name: "Confirmar exclusão" }));
+    expect(screen.getByRole("heading", { level: 1, name: "Planos" })).toHaveFocus();
+  });
+
   it("mostra o erro e não salva um plano sem valor", async () => {
     const user = userEvent.setup();
     renderStudio(<PlansScreen />);
     await user.type(screen.getByLabelText("Nome"), "1x por semana");
     await user.click(screen.getByRole("button", { name: "Adicionar plano" }));
 
-    expect(screen.getByRole("alert")).toHaveTextContent(/valor/);
+    // o erro fica junto do campo, ligado a ele, e o foco vai até ele
+    expect(screen.getByLabelText("Mensalidade (R$)")).toBeInvalid();
+    expect(screen.getByLabelText("Mensalidade (R$)")).toHaveAccessibleDescription(/valor/);
+    expect(screen.getByLabelText("Mensalidade (R$)")).toHaveFocus();
     expect(savedPlans()).toEqual([]);
   });
 
