@@ -94,11 +94,16 @@ export const AccountSection = () => {
     deleteRef.current?.focus();
   };
 
-  const signOut = async () => {
+  /**
+   * Sai da conta. `everywhere` encerra antes as sessões dos outros aparelhos (o computador
+   * do estúdio, um celular perdido), que saem na hora: a sessão é conferida no banco a cada pedido.
+   */
+  const signOut = async (everywhere = false) => {
     if (pending) return;
     setPending(true);
     setError(null);
-    const { error } = await authClient.signOut().catch(() => ({ error: true }));
+    const others = everywhere ? await authClient.revokeOtherSessions().catch(() => ({ error: true })) : { error: null };
+    const { error } = others.error ? others : await authClient.signOut().catch(() => ({ error: true }));
     if (error) {
       setPending(false);
       setError("Não foi possível sair. Verifique sua conexão e tente de novo.");
@@ -193,8 +198,11 @@ export const AccountSection = () => {
             Mudar o nome
           </button>
         )}
-        <button type="button" onClick={signOut} aria-disabled={pending} className={BUTTON_SECONDARY}>
+        <button type="button" onClick={() => signOut()} aria-disabled={pending} className={BUTTON_SECONDARY}>
           Sair
+        </button>
+        <button type="button" onClick={() => signOut(true)} aria-disabled={pending} className={BUTTON_SECONDARY}>
+          Sair de todos os aparelhos
         </button>
         {!confirmingDelete && (
           <button

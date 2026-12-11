@@ -53,7 +53,7 @@ test("cria a conta pela tela, confirma pelo e-mail, e os dados ficam na conta", 
 
   await page.goto("/app/conta");
   await expect(page.getByText(email)).toBeVisible();
-  await page.getByRole("button", { name: "Sair" }).click();
+  await page.getByRole("button", { name: "Sair", exact: true }).click();
   await expect(page).toHaveURL("/");
   await page.goto("/app");
   await expect(page).toHaveURL("/entrar");
@@ -156,4 +156,25 @@ test("excluir a conta com a senha errada não apaga nada", async ({ page, baseUR
 
   await page.reload();
   await expect(page.getByRole("button", { name: "Excluir conta" })).toBeVisible();
+});
+
+test("sair de todos os aparelhos tira a conta dos outros navegadores", async ({ page, browser, baseURL }) => {
+  const email = await signUpByApi(page.request, baseURL!);
+  await chooseBusiness(page);
+  // outro aparelho, com a mesma conta
+  const other = await browser.newContext({ baseURL });
+  const otherPage = await other.newPage();
+  await otherPage.goto("/entrar");
+  await signIn(otherPage, email);
+  await expect(otherPage).toHaveURL("/app");
+
+  await page.goto("/app/conta");
+  await page.getByRole("button", { name: "Sair de todos os aparelhos" }).click();
+  await expect(page).toHaveURL("/");
+  await page.goto("/app");
+  await expect(page).toHaveURL(/\/entrar/);
+  // o cookie do outro aparelho continua lá, mas a sessão não vale mais
+  await otherPage.goto("/app/conta");
+  await expect(otherPage).toHaveURL(/\/entrar/);
+  await other.close();
 });

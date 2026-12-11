@@ -19,6 +19,16 @@ vi.mock("@/lib/email", () => ({
   },
 }));
 
+// o limite por conta (lib/account-rate-limit.ts) conta em memória, já que o banco é falso
+const counts = vi.hoisted(() => new Map<string, number>());
+vi.mock("@/lib/account-rate-limit", () => ({
+  consumeRateLimit: async (key: string, limit: { max: number }) => {
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+    return counts.get(key)! <= limit.max;
+  },
+  clearRateLimit: async (key: string) => void counts.delete(key),
+}));
+
 const store = vi.hoisted(() => ({}) as Record<string, Record<string, unknown>[]>);
 vi.mock("better-auth/adapters/drizzle", async () => {
   const { memoryAdapter } = await import("better-auth/adapters/memory");
@@ -41,10 +51,13 @@ const IMPORT_TIMEOUT_MS = 60_000;
 beforeAll(async () => {
   vi.stubEnv("BETTER_AUTH_SECRET", "segredo-so-dos-testes-0123456789-abcdefghij");
   vi.stubEnv("BETTER_AUTH_URL", ORIGIN);
+  // os limites como em produção (lib/auth.ts só os liga com NODE_ENV=production); os
+  // pedidos sem IP, como quase todos aqui, ficam fora do limite de tentativas por IP
+  vi.stubEnv("NODE_ENV", "production");
   ({ auth } = await import("@/lib/auth"));
   ({ ACCOUNT_HEADER } = await import("@/lib/auth-form"));
   const templates = await import("@/lib/email-templates");
-  const subject = (message: typeof templates.verifyEmailMessage) => message({ name: "", url: "" }).subject;
+  const subject = (message: typeof templates.verifyEmailMessage) => message({ url: "" }).subject;
   SUBJECTS = {
     confirm: subject(templates.verifyEmailMessage),
     reset: subject(templates.resetPasswordMessage),
@@ -56,6 +69,7 @@ beforeEach(() => {
   for (const model of ["user", "session", "account", "verification", "rateLimit"]) store[model] = [];
   sent.length = 0;
   mail.hold = null;
+  counts.clear();
 });
 
 const post = async (path: string, body: object, headers: Record<string, string> = {}) => {
@@ -146,7 +160,10 @@ describe("excluir a conta", () => {
     store.rateLimit.push({ id: counter.key, ...counter }, { id: "ip", key: "127.0.0.1/sign-in", count: 1, lastRequest: 0 });
     expect((await remove({ password: PASSWORD }, cookie)).status).toBe(200);
     expect(users()).toHaveLength(0);
-    expect(store.rateLimit.map((row) => row.key)).toEqual(["127.0.0.1/sign-in"]);
+    // só o contador da conta sai; os limites por IP (inclusive o do próprio pedido) ficam
+    const keys = store.rateLimit.map((row) => row.key);
+    expect(keys).not.toContain(counter.key);
+    expect(keys).toContain("127.0.0.1/sign-in");
   });
 
   it("não deixa nada da conta: sessões, senha e links de troca de senha", async () => {
@@ -268,7 +285,30 @@ describe("esqueci minha senha", () => {
     expect(sent).toHaveLength(0);
   });
 
+  it("o mesmo endereço recebe poucos e-mails, mesmo com pedidos de IPs diferentes", async () => {
+    const { ACCOUNT_EMAIL_LIMITS } = await import("@/lib/account-emails");
+    await signUp();
+    const email = users()[0].email;
+    const max = ACCOUNT_EMAIL_LIMITS.perRecipient.max;
+    for (let i = 0; i <= max; i++) {
+      const ip = { "x-vercel-forwarded-for": `203.0.113.${i + 1}` };
+      const result = await post("request-password-reset", { email, redirectTo: "/redefinir-senha" }, ip);
+      // a resposta é a mesma: o limite não revela nada
+      expect(result.status).toBe(200);
+    }
+    await vi.waitFor(() => expect(sent.filter((item) => item.to === email)).toHaveLength(max));
+  });
+
   it("token inventado é recusado", async () => {
     expect((await post("reset-password", { newPassword: "senha-nova-456789", token: "inventado" })).code).toBe("INVALID_TOKEN");
+  });
+});
+
+describe("trocar a senha", () => {
+  it("só pelo link do e-mail: a troca pela API, que não tira os outros aparelhos, fica desligada", async () => {
+    const { cookie } = await signUp();
+    const result = await post("change-password", { currentPassword: PASSWORD, newPassword: "senha-nova-456789" }, { cookie });
+    expect(result.status).toBe(404);
+    expect((await post("sign-in/email", { email: users()[0].email, password: PASSWORD })).status).toBe(200);
   });
 });

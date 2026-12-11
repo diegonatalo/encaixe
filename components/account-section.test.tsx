@@ -5,6 +5,7 @@ import { AccountContext } from "@/hooks/use-account";
 
 const authClient = vi.hoisted(() => ({
   signOut: vi.fn(),
+  revokeOtherSessions: vi.fn(),
   deleteUser: vi.fn(),
   updateUser: vi.fn(),
 }));
@@ -49,6 +50,25 @@ describe("AccountSection", () => {
     setup();
     await userEvent.click(screen.getByRole("button", { name: "Sair" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível sair.");
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  it("sair de todos os aparelhos encerra os outros e depois este", async () => {
+    authClient.revokeOtherSessions.mockResolvedValue({ error: null });
+    authClient.signOut.mockResolvedValue({ error: null });
+    setup();
+    await userEvent.click(screen.getByRole("button", { name: "Sair de todos os aparelhos" }));
+    expect(authClient.revokeOtherSessions).toHaveBeenCalled();
+    expect(authClient.signOut).toHaveBeenCalled();
+    expect(assign).toHaveBeenCalledWith(new URL("http://localhost:3000/"));
+  });
+
+  it("se não der para encerrar os outros aparelhos, avisa e continua na conta", async () => {
+    authClient.revokeOtherSessions.mockRejectedValue(new Error("offline"));
+    setup();
+    await userEvent.click(screen.getByRole("button", { name: "Sair de todos os aparelhos" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível sair.");
+    expect(authClient.signOut).not.toHaveBeenCalled();
     expect(assign).not.toHaveBeenCalled();
   });
 
