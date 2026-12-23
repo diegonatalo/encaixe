@@ -286,23 +286,37 @@ export const removeBookingsOfStudent = (
 ): Booking[] => bookings.filter((b) => b.studentId !== studentId);
 
 /**
+ * A sessão ainda não aconteceu. Hoje conta como passado se já tem presença,
+ * falta ou desmarcação registrada.
+ */
+export const isUpcoming = (booking: Pick<Booking, "date" | "status">, today: DateKey): boolean =>
+  booking.date > today || (booking.date === today && booking.status === "scheduled");
+
+/**
  * Ao excluir um horário, apaga só as sessões que ainda não aconteceram. O que
  * já passou fica como histórico e continua valendo no saldo de reposições:
  * aula desmarcada segue gerando crédito e reposição feita segue consumindo.
- * Uma reposição futura apagada devolve o crédito. Hoje conta como passado se
- * já tem presença, falta ou desmarcação registrada.
+ * Uma reposição futura apagada devolve o crédito. Uma aula futura desmarcada
+ * fica se o crédito dela já foi usado numa reposição de outro horário: sem ela,
+ * o aluno teria mais reposições que créditos.
  */
 export const removeUpcomingBookingsOfSlot = (
   bookings: Booking[],
   slotId: string,
   today: DateKey,
-): Booking[] =>
-  bookings.filter(
-    (b) =>
-      b.slotId !== slotId ||
-      b.date < today ||
-      (b.date === today && b.status !== "scheduled"),
-  );
+): Booking[] => {
+  const removed = new Set(bookings.filter((b) => b.slotId === slotId && isUpcoming(b, today)));
+  const kept = bookings.filter((b) => !removed.has(b));
+  const cancelled = [...removed]
+    .filter((b) => b.kind === "regular" && b.status === "cancelled")
+    .sort((a, b) => a.date.localeCompare(b.date));
+  for (const booking of cancelled) {
+    if (!booking.studentId || creditTotal(booking.studentId, kept) >= 0) continue;
+    removed.delete(booking);
+    kept.push(booking);
+  }
+  return bookings.filter((b) => !removed.has(b));
+};
 
 /** Devolve a mensagem de erro, ou `null` se o período pode ser bloqueado. */
 export const validateBlockedPeriod = (
