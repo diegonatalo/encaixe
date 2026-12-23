@@ -238,8 +238,12 @@ export const StudentForm = ({
     const candidate = { ...draft, name: draft.name.trim() };
     // a nota digitada e ainda não adicionada entra na ficha, com as regras do botão
     const note = noteText.trim();
+    // uma data pela metade chega vazia, igual a "sem data": só o campo sabe que há algo digitado
+    const halfTyped = birthDateRef.current?.validity.badInput ? "Informe uma data de nascimento válida." : null;
     const problem =
-      validateStudent(candidate, plans, saved) ?? (note ? validateNote(note, draft.evolution.length) : null);
+      validateStudent(candidate, plans, saved) ??
+      halfTyped ??
+      (note ? validateNote(note, draft.evolution.length) : null);
     if (problem) {
       showError(problem);
       return;

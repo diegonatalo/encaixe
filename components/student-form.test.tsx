@@ -200,6 +200,23 @@ describe("StudentForm: evolução, validação e exclusão", () => {
     expect(saved(onSave)).toMatchObject({ goals, phone: "11999990000" });
   });
 
+  it("nascimento digitado pela metade não é salvo como sem data", async () => {
+    const { onSave } = setup({ name: "Ana", birthDate: "1990-05-10" });
+    const birthDate = screen.getByLabelText<HTMLInputElement>("Data de nascimento");
+    // o navegador entrega um valor vazio e marca `badInput`; o jsdom não simula a digitação parcial
+    fireEvent.change(birthDate, { target: { value: "" } });
+    const validity = vi.spyOn(birthDate, "validity", "get").mockReturnValue({ badInput: true } as ValidityState);
+    await save();
+    expect(onSave).not.toHaveBeenCalled();
+    expect(birthDate).toHaveAccessibleDescription("Informe uma data de nascimento válida.");
+    expect(birthDate).toHaveFocus();
+
+    // o campo todo vazio continua valendo como "sem data"
+    validity.mockReturnValue({ badInput: false } as ValidityState);
+    await save();
+    expect(saved(onSave).birthDate).toBeNull();
+  });
+
   it("exige o nome e tira espaços antes de salvar", async () => {
     const { onSave } = setup();
     await save();
