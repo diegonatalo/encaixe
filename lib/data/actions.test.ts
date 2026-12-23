@@ -282,6 +282,31 @@ describe("saveChanges", () => {
       expect(savedBookings().map((b) => b.id)).toEqual(["ca", "mk"]);
     });
 
+    it("excluir o horário devolve o crédito da reposição que só o outro aparelho conhecia", async () => {
+      const { state, balance, savedBookings } = studio([cancelled], [makeup]);
+      expect(balance()).toBe(0);
+      expect(await saveChanges("u1", diffStudio(state, withoutSlot(state, "s2")))).toBe("saved");
+      expect(balance()).toBe(1);
+      expect(savedBookings().map((b) => b.id)).toEqual(["ca"]);
+    });
+
+    it("excluir o horário mantém a reposição já feita e o crédito que ela usou", async () => {
+      const done: Booking = { ...makeup, date: "2026-01-12", status: "present" };
+      const { state, balance, savedBookings } = studio([cancelled], [done]);
+      expect(await saveChanges("u1", diffStudio(state, withoutSlot(state, "s2")))).toBe("saved");
+      expect(balance()).toBe(0);
+      expect(savedBookings().map((b) => b.id)).toEqual(["ca", "mk"]);
+    });
+
+    it("excluir o horário mantém a aula desmarcada cujo crédito o outro aparelho usou", async () => {
+      const other: Booking = { ...cancelled, id: "ca2", slotId: "s2" };
+      const { state, balance, savedBookings } = studio([], [other, { ...makeup, slotId: "s1" }]);
+      expect(balance()).toBe(0);
+      expect(await saveChanges("u1", diffStudio(state, withoutSlot(state, "s2")))).toBe("saved");
+      expect(balance()).toBe(0);
+      expect(savedBookings().map((b) => b.id)).toEqual(["ca2", "mk"]);
+    });
+
     it("recusa o aluno fixo novo que lotaria a aula da reposição que o outro aparelho marcou", async () => {
       // a turma de 3 do s2 tem Bia e Caio; a Ana repõe na terceira vaga
       const others = ["b", "c"].map((id): Student => ({ ...base, id, name: id, slotIds: ["s2"] }));
