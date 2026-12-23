@@ -152,6 +152,24 @@ describe("summarizeMonth", () => {
     });
   });
 
+  it("o recebido continua no mês quando o aluno fica inativo ou perde a mensalidade", () => {
+    const students = [
+      student("a", { active: false }),
+      student("b", { monthlyFee: null }),
+      student("c", { startedAt: "2026-12-01" }),
+      student("d", { monthlyFee: fee(100, 28) }),
+      student("e", { active: false }),
+    ];
+    const payments = [paid("a", month, 280), paid("b", month, 200), paid("c", month, 50), paid("a", "2026-10", 999)];
+    expect(summarizeMonth(students, [], month, payments, "2026-11-15")).toEqual({
+      billed: 4,
+      paid: 3,
+      overdue: 0,
+      expected: 630,
+      received: 530,
+    });
+  });
+
   it("usa o valor gravado no pagamento e o preço atual do plano para quem falta", () => {
     const plans: Plan[] = [{ id: "p2", name: "2x", weeklyClasses: 2, amount: 300 }];
     const onPlan: MonthlyFee = { planId: "p2", customAmount: null, dueDay: 5 };

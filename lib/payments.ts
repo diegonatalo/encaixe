@@ -80,6 +80,7 @@ export const paymentStatus = (
 };
 
 export type MonthSummary = {
+  /** Quem pagou o mês mais quem ainda é cobrado nele. */
   billed: number;
   paid: number;
   overdue: number;
@@ -89,6 +90,10 @@ export type MonthSummary = {
   received: number;
 };
 
+/**
+ * Todo pagamento gravado no mês conta como recebido, mesmo que a pessoa tenha
+ * ficado inativa ou perdido a mensalidade depois.
+ */
 export const summarizeMonth = (
   students: Student[],
   plans: Plan[],
@@ -96,25 +101,20 @@ export const summarizeMonth = (
   payments: MonthlyPayment[],
   today: DateKey,
 ): MonthSummary => {
+  const paid = payments.filter((p) => p.month === month && p.paid);
+  const received = paid.reduce((total, p) => total + p.amount, 0);
   const summary: MonthSummary = {
-    billed: 0,
-    paid: 0,
+    billed: paid.length,
+    paid: paid.length,
     overdue: 0,
-    expected: 0,
-    received: 0,
+    expected: received,
+    received,
   };
   for (const student of students) {
     const status = paymentStatus(student, month, payments, today);
-    if (status === "not-billed" || !student.monthlyFee) continue;
+    if (status === "not-billed" || status === "paid" || !student.monthlyFee) continue;
     summary.billed += 1;
-    const payment = findPayment(payments, student.id, month);
-    if (payment) {
-      summary.paid += 1;
-      summary.received += payment.amount;
-      summary.expected += payment.amount;
-    } else {
-      summary.expected += feeAmount(student.monthlyFee, plans) ?? 0;
-    }
+    summary.expected += feeAmount(student.monthlyFee, plans) ?? 0;
     if (status === "overdue") summary.overdue += 1;
   }
   return summary;
