@@ -1,4 +1,4 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import { renderStudio, resetStudio, savedChanges, seed, stored } from "@/components/studio-test-utils";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -232,6 +232,27 @@ describe("StudentsScreen", () => {
       seed("payments", [{ studentId: "a", month: "2026-11", paid: true, paidAt: "2026-11-02", amount: 200 }]);
       renderStudio(<StudentsScreen />);
       expect(screen.getByText(/1 de 1 pagas/)).toHaveTextContent(/R\$\s200,00 de R\$\s200,00/);
+    });
+
+    it("o selo Pago continua na lista quando quem pagou ficou inativo, sem botão que apague o pagamento", async () => {
+      const payment = { studentId: "a", month: "2026-11", paid: true, paidAt: "2026-11-02", amount: 200 };
+      seedStudio([], [withFee("a", "Ana")]);
+      seed("payments", [payment]);
+      const user = userEvent.setup();
+      renderStudio(<StudentsScreen />);
+      const received = /1 de 1 pagas.*R\$\s200,00 de R\$\s200,00/;
+      expect(screen.getByText(/1 de 1 pagas/)).toHaveTextContent(received);
+
+      await user.click(screen.getByRole("button", { name: /^Ana/ }));
+      await user.click(screen.getByRole("checkbox", { name: "Aluno ativo" }));
+      await user.click(screen.getByRole("button", { name: "Salvar aluno" }));
+
+      const row = screen.getByRole("button", { name: /^Ana/ }).closest("li")!;
+      expect(within(row).getByText("Inativo")).toBeInTheDocument();
+      expect(within(row).getByText("Pago")).toBeInTheDocument();
+      expect(within(row).queryByRole("button", { name: /Pago/ })).not.toBeInTheDocument();
+      expect(screen.getByText(/1 de 1 pagas/)).toHaveTextContent(received);
+      expect(savedPayments()).toEqual([payment]);
     });
 
     it("marca como pago, persiste e desfaz", async () => {

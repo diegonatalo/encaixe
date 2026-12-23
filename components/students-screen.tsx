@@ -19,7 +19,7 @@ import { todayKey } from "@/lib/dates";
 import { exportFileName, studentRecordText } from "@/lib/export";
 import { newId } from "@/lib/ids";
 import { ACCOUNT_LIMITS, accountLimitText } from "@/lib/limits";
-import { monthOf, paymentStatus, summarizeMonth } from "@/lib/payments";
+import { isBilledIn, monthOf, paymentStatus, summarizeMonth } from "@/lib/payments";
 import { SITE_NAME } from "@/lib/site";
 import { inactiveStudents } from "@/lib/retention";
 import { createEmptyStudent } from "@/lib/students";
@@ -257,10 +257,10 @@ export const StudentsScreen = () => {
                 credits={creditBalance(student.id, bookings)}
                 status={status}
                 onOpen={() => setSelectedId(student.id)}
-                onTogglePaid={() =>
-                  month &&
-                  today &&
-                  markPayment(student.id, month, status !== "paid", today)
+                onTogglePaid={
+                  month && today && isBilledIn(student, month)
+                    ? () => markPayment(student.id, month, status !== "paid", today)
+                    : null
                 }
               />
             );
