@@ -114,6 +114,13 @@ describe("paymentStatus", () => {
     expect(paymentStatus(student("a"), month, payments, "2026-11-01")).toBe("pending");
   });
 
+  it("continua pago quando a pessoa fica inativa ou perde a mensalidade", () => {
+    const payments = [paid("a", month)];
+    expect(paymentStatus(student("a", { active: false }), month, payments, "2026-11-20")).toBe("paid");
+    expect(paymentStatus(student("a", { monthlyFee: null }), month, payments, "2026-11-20")).toBe("paid");
+    expect(paymentStatus(student("a", { active: false }), "2026-10", payments, "2026-11-20")).toBe("not-billed");
+  });
+
   it("não cobrado quando não há mensalidade", () => {
     expect(
       paymentStatus(student("a", { monthlyFee: null }), month, [], "2026-11-20"),

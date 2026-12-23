@@ -1,6 +1,7 @@
 import { createContext, useContext, useSyncExternalStore } from "react";
 import { businessOf, countOf, pickBusiness } from "@/lib/business";
-import { todayKey } from "@/lib/dates";
+import { fullFixedSlot, type CapacityData } from "@/lib/capacity";
+import { formatDateBr, todayKey } from "@/lib/dates";
 import { newId } from "@/lib/ids";
 import { ACCOUNT_LIMITS, accountLimitText } from "@/lib/limits";
 import { removePaymentsOfStudent, setPayment } from "@/lib/payments";
@@ -22,11 +23,12 @@ import {
   setAttendance,
   setBookingStatus,
   sortBlockedPeriods,
+  upcomingMakeupsIn,
   validateBlockedPeriod,
   type ReactivationBlock,
 } from "@/lib/schedule";
 import { validateSettings } from "@/lib/settings";
-import { slotsOverlap, sortSlots, validateNewSlot } from "@/lib/slots";
+import { formatSlot, slotsOverlap, sortSlots, validateNewSlot } from "@/lib/slots";
 import type { StudioState } from "@/lib/studio-changes";
 import type { StudioStore } from "@/lib/studio-store";
 import { removeSlotFromStudents, sortStudents } from "@/lib/students";
@@ -144,13 +146,30 @@ export const useStudio = () => {
       bookings: removeUpcomingBookingsOfSlot(s.bookings, slotId, todayKey(current().settings.timeZone)),
     }));
 
-  const saveStudent = (student: Student) =>
-    update((s) => ({
-      ...s,
-      students: s.students.some((x) => x.id === student.id)
-        ? s.students.map((x) => (x.id === student.id ? student : x))
-        : [...s.students, student],
-    }));
+  /**
+   * Grava a ficha. Devolve a mensagem de erro se um horário fixo dela não tem vaga
+   * (o servidor recusaria a ficha inteira), ou `null` quando salvou.
+   */
+  const saveStudent = (student: Student) => {
+    const s = current();
+    const students = s.students.some((x) => x.id === student.id)
+      ? s.students.map((x) => (x.id === student.id ? student : x))
+      : [...s.students, student];
+    if (student.active) {
+      const before: CapacityData = { ...s, capacity: s.settings.capacity, today: todayKey(s.settings.timeZone) };
+      const full = fullFixedSlot(before, { ...before, students }, student.slotIds);
+      const slot = s.slots.find((x) => x.id === full?.slotId);
+      if (full && slot) {
+        const { client, oneOff } = businessOf(s.settings);
+        const taken = `O horário de ${formatSlot(slot, s.settings.sessionMinutes)} já está com todas as vagas ocupadas`;
+        return full.date
+          ? `${taken} em ${formatDateBr(full.date)}, com uma reposição ou ${oneOff.label.toLowerCase()}. Libere a vaga na agenda, desmarque esse horário ou mude "${client.One} desde" para depois dessa data.`
+          : `${taken}. Desmarque esse horário para salvar.`;
+      }
+    }
+    update((latest) => ({ ...latest, students }));
+    return null;
+  };
 
   const removeStudent = (studentId: string) =>
     update((s) => ({
@@ -201,7 +220,10 @@ export const useStudio = () => {
 
   const cancelBooking = (bookingId: string) => setBookings((b) => removeBooking(b, bookingId));
 
-  /** Devolve a mensagem de erro, ou `null` quando bloqueou. */
+  /**
+   * Bloqueia as datas e cancela as reposições marcadas nelas, que devolvem o crédito.
+   * Devolve a mensagem de erro, ou `null` quando bloqueou.
+   */
   const addBlockedPeriod = (startDate: DateKey, endDate: DateKey, reason: string) => {
     const error = validateBlockedPeriod(startDate, endDate);
     if (error) return error;
@@ -209,7 +231,14 @@ export const useStudio = () => {
       return accountLimitText(ACCOUNT_LIMITS.blockedPeriods, "períodos bloqueados");
     // Sem motivo fica vazio: a tela mostra com o nome do ramo, que pode mudar depois.
     const period: BlockedPeriod = { id: newId(), startDate, endDate, reason: reason.trim() };
-    update((s) => ({ ...s, blockedPeriods: [...s.blockedPeriods, period] }));
+    update((s) => {
+      const cancelled = new Set(upcomingMakeupsIn(period, s.bookings, todayKey(s.settings.timeZone)));
+      return {
+        ...s,
+        blockedPeriods: [...s.blockedPeriods, period],
+        bookings: s.bookings.filter((b) => !cancelled.has(b)),
+      };
+    });
     return null;
   };
 

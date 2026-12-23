@@ -72,8 +72,9 @@ export const paymentStatus = (
   payments: MonthlyPayment[],
   today: DateKey,
 ): PaymentStatus => {
-  if (!student.monthlyFee || !isBilledIn(student, month)) return "not-billed";
+  // o que foi pago continua pago, mesmo que a pessoa não seja mais cobrada
   if (findPayment(payments, student.id, month)) return "paid";
+  if (!student.monthlyFee || !isBilledIn(student, month)) return "not-billed";
   return today > dueDateOf(month, student.monthlyFee.dueDay)
     ? "overdue"
     : "pending";

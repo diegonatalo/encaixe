@@ -14,10 +14,11 @@ import {
   setAttendance,
   setBookingStatus,
   sortBlockedPeriods,
+  upcomingMakeupsIn,
   validateBlockedPeriod,
   validateGuestName,
 } from "@/lib/schedule";
-import { creditBalance } from "@/lib/credits";
+import { creditBalance, creditTotal } from "@/lib/credits";
 import { createEmptyStudent } from "@/lib/students";
 import type { BlockedPeriod, Booking, ClassSlot, Student } from "@/types/pilates";
 
@@ -258,6 +259,53 @@ describe("removeUpcomingBookingsOfSlot", () => {
     expect(creditBalance("a", bookings)).toBe(0);
     const after = removeUpcomingBookingsOfSlot(bookings, "s1", today);
     expect(creditBalance("a", after)).toBe(1);
+  });
+
+  it("mantém a aula futura desmarcada cujo crédito já foi usado numa reposição", () => {
+    const bookings = [
+      booking({ id: "earned-1", date: "2026-11-23", status: "cancelled" }),
+      booking({ id: "earned-2", date: "2026-11-30", status: "cancelled" }),
+      booking({ id: "used", slotId: "s2", date: "2026-11-24", kind: "makeup", status: "scheduled" }),
+      booking({ id: "other-student", studentId: "b", date: "2026-11-23", status: "cancelled" }),
+    ];
+    expect(creditTotal("a", bookings)).toBe(1);
+    const after = removeUpcomingBookingsOfSlot(bookings, "s1", today);
+    // só o crédito que não foi usado some com as aulas futuras do horário
+    expect(after.map((b) => b.id)).toEqual(["earned-1", "used"]);
+    expect(creditTotal("a", after)).toBe(0);
+    // cancelar a reposição depois ainda devolve o crédito
+    expect(creditTotal("a", removeBooking(after, "used"))).toBe(1);
+  });
+
+  it("a reposição no próprio horário excluído não segura a aula desmarcada", () => {
+    const bookings = [
+      booking({ id: "earned", date: "2026-11-23", status: "cancelled" }),
+      booking({ id: "used", date: "2026-11-30", kind: "makeup", status: "scheduled" }),
+    ];
+    expect(creditTotal("a", bookings)).toBe(0);
+    const after = removeUpcomingBookingsOfSlot(bookings, "s1", today);
+    expect(after).toEqual([]);
+    expect(creditTotal("a", after)).toBe(0);
+  });
+});
+
+describe("upcomingMakeupsIn", () => {
+  const today = "2026-11-09";
+  const period = { startDate: "2026-11-02", endDate: "2026-11-20" };
+  const makeup = (id: string, date: string, overrides: Partial<Booking> = {}) =>
+    booking({ id, date, kind: "makeup", status: "scheduled", ...overrides });
+
+  it("acha as reposições que ainda não aconteceram, do primeiro ao último dia", () => {
+    const bookings = [
+      makeup("past", "2026-11-02"),
+      makeup("today-done", today, { status: "present" }),
+      makeup("today-open", today),
+      makeup("last-day", "2026-11-20"),
+      makeup("after", "2026-11-23"),
+      booking({ id: "fixed", date: "2026-11-16", status: "cancelled" }),
+      booking({ id: "trial", date: "2026-11-16", kind: "trial", status: "scheduled", studentId: null, guestName: "Visita" }),
+    ];
+    expect(upcomingMakeupsIn(period, bookings, today).map((b) => b.id)).toEqual(["today-open", "last-day"]);
   });
 });
 

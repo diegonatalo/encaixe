@@ -18,7 +18,8 @@ type Props = {
   credits: number;
   status: PaymentStatus;
   onOpen: () => void;
-  onTogglePaid: () => void;
+  /** `null` quando a pessoa não é mais cobrada no mês: desfazer o pagamento apagaria o registro sem volta. */
+  onTogglePaid: (() => void) | null;
 };
 
 const STATUS_LABEL = { paid: "Pago", pending: "Pendente", overdue: "Atrasado" };
@@ -47,6 +48,18 @@ export const StudentRow = ({
 }: Props) => {
   const studentSlots = slots.filter((slot) => student.slotIds.includes(slot.id));
   const fee = student.monthlyFee;
+  const badge =
+    status === "not-billed" ? null : (
+      <span
+        className={cn(
+          "inline-flex min-w-24 items-center justify-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium",
+          STATUS_TONE[status],
+        )}
+      >
+        <span aria-hidden="true" className={cn("size-1.5 rounded-full", STATUS_DOT[status])} />
+        {STATUS_LABEL[status]}
+      </span>
+    );
 
   return (
     <li className="flex items-center gap-2 pr-2">
@@ -89,7 +102,7 @@ export const StudentRow = ({
           ) : null}
         </span>
       </button>
-      {status !== "not-billed" ? (
+      {badge && onTogglePaid ? (
         <button
           type="button"
           onClick={onTogglePaid}
@@ -98,25 +111,16 @@ export const StudentRow = ({
             FOCUS_RING,
           )}
         >
-          <span
-            className={cn(
-              "inline-flex min-w-24 items-center justify-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium",
-              STATUS_TONE[status],
-            )}
-          >
-            <span
-              aria-hidden="true"
-              className={cn("size-1.5 rounded-full", STATUS_DOT[status])}
-            />
-            {STATUS_LABEL[status]}
-          </span>{" "}
+          {badge}{" "}
           <span className="sr-only">
             {status === "paid"
               ? `— desfazer pagamento de ${student.name}`
               : `— marcar mensalidade de ${student.name} como paga`}
           </span>
         </button>
-      ) : null}
+      ) : (
+        badge
+      )}
     </li>
   );
 };

@@ -1,8 +1,9 @@
-import { screen } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import { renderStudio, resetStudio, savedChanges, seed, stored } from "@/components/studio-test-utils";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StudentsScreen } from "@/components/students-screen";
+import { creditBalance } from "@/lib/credits";
 import { createEmptyStudent } from "@/lib/students";
 import type { ClassSlot, MonthlyPayment, Student } from "@/types/pilates";
 
@@ -103,6 +104,79 @@ describe("StudentsScreen", () => {
     expect(screen.getByText(/lotado/)).toBeInTheDocument();
   });
 
+  it("reativar um aluno num horário que lotou explica na ficha em vez de parecer salvo", async () => {
+    seedStudio(
+      [slot("s1")],
+      [
+        person("a", "Ana", ["s1"]),
+        person("b", "Bia", ["s1"]),
+        person("c", "Carla", ["s1"]),
+        { ...person("d", "Dani", ["s1"]), active: false },
+      ],
+    );
+    seed("bookings", [
+      { id: "b1", slotId: "s1", date: "2026-11-02", kind: "regular", status: "cancelled", studentId: "d", guestName: null },
+    ]);
+    const user = userEvent.setup();
+    renderStudio(<StudentsScreen />);
+    expect(creditBalance("d", stored("bookings"))).toBe(1);
+    await user.click(screen.getByRole("button", { name: /Dani/ }));
+    await user.click(screen.getByRole("checkbox", { name: "Aluno ativo" }));
+    await user.click(screen.getByRole("button", { name: "Salvar aluno" }));
+
+    // a ficha continua aberta, com o erro nos horários fixos e o foco neles
+    const group = screen.getByRole("group", { name: "Horários fixos" });
+    expect(group).toHaveFocus();
+    expect(group).toHaveAccessibleDescription(/Segunda, 08:00 às 09:00 já está com todas as vagas ocupadas/);
+    expect(savedChanges()).toEqual([]);
+
+    // sem o horário lotado, a reativação é salva e o crédito continua lá
+    await user.click(screen.getByRole("checkbox", { name: /Segunda, 08:00/ }));
+    await user.click(screen.getByRole("button", { name: "Salvar aluno" }));
+    expect(screen.getByRole("status")).toHaveTextContent("Ficha de Dani salva.");
+    expect(stored("students").find((s: Student) => s.id === "d")).toMatchObject({ active: true, slotIds: [] });
+    expect(creditBalance("d", stored("bookings"))).toBe(1);
+  });
+
+  it("aluno ativo num horário acima das vagas (a conta diminuiu as vagas) continua editável", async () => {
+    seedStudio([slot("s1")], ["Ana", "Bia", "Carla", "Dani"].map((name) => person(name, name, ["s1"])));
+    const user = userEvent.setup();
+    renderStudio(<StudentsScreen />);
+    await user.click(screen.getByRole("button", { name: /Dani/ }));
+    await user.type(screen.getByLabelText("Objetivos"), "Postura");
+    await user.click(screen.getByRole("button", { name: "Salvar aluno" }));
+    expect(stored("students").find((s: Student) => s.id === "Dani")).toMatchObject({ goals: "Postura" });
+  });
+
+  it("aluno novo não lota uma aula que já tem reposição; começar depois dela resolve", async () => {
+    seedStudio([slot("s1")], [person("a", "Ana", ["s1"]), person("b", "Bia", ["s1"]), person("c", "Caio")]);
+    const entry = { studentId: "c", guestName: null };
+    // 2999-01-14 é segunda-feira
+    seed("bookings", [
+      { ...entry, id: "ca", slotId: "s2", date: "2026-01-05", kind: "regular", status: "cancelled" },
+      { ...entry, id: "mk", slotId: "s1", date: "2999-01-14", kind: "makeup", status: "scheduled" },
+    ]);
+    const user = userEvent.setup();
+    renderStudio(<StudentsScreen />);
+    expect(creditBalance("c", stored("bookings"))).toBe(0);
+    await user.click(screen.getByRole("button", { name: "Novo aluno" }));
+    await user.type(screen.getByLabelText("Nome"), "Dani");
+    await user.click(screen.getByRole("checkbox", { name: /Segunda, 08:00/ }));
+    await user.click(screen.getByRole("button", { name: "Salvar aluno" }));
+
+    const group = screen.getByRole("group", { name: "Horários fixos" });
+    expect(group).toHaveFocus();
+    expect(group).toHaveAccessibleDescription(/já está com todas as vagas ocupadas em 14\/01\/2999/);
+    expect(savedChanges()).toEqual([]);
+
+    fireEvent.change(screen.getByLabelText("Aluno desde"), { target: { value: "2999-01-15" } });
+    await user.click(screen.getByRole("button", { name: "Salvar aluno" }));
+    expect(screen.getByRole("status")).toHaveTextContent("Ficha de Dani salva.");
+    // a reposição do Caio continua marcada, com o crédito usado
+    expect(stored("bookings")).toHaveLength(2);
+    expect(creditBalance("c", stored("bookings"))).toBe(0);
+  });
+
   it("mostra o saldo de reposição na lista e na ficha", async () => {
     seedStudio([], [person("a", "Ana")]);
     seed("bookings", [
@@ -158,6 +232,27 @@ describe("StudentsScreen", () => {
       seed("payments", [{ studentId: "a", month: "2026-11", paid: true, paidAt: "2026-11-02", amount: 200 }]);
       renderStudio(<StudentsScreen />);
       expect(screen.getByText(/1 de 1 pagas/)).toHaveTextContent(/R\$\s200,00 de R\$\s200,00/);
+    });
+
+    it("o selo Pago continua na lista quando quem pagou ficou inativo, sem botão que apague o pagamento", async () => {
+      const payment = { studentId: "a", month: "2026-11", paid: true, paidAt: "2026-11-02", amount: 200 };
+      seedStudio([], [withFee("a", "Ana")]);
+      seed("payments", [payment]);
+      const user = userEvent.setup();
+      renderStudio(<StudentsScreen />);
+      const received = /1 de 1 pagas.*R\$\s200,00 de R\$\s200,00/;
+      expect(screen.getByText(/1 de 1 pagas/)).toHaveTextContent(received);
+
+      await user.click(screen.getByRole("button", { name: /^Ana/ }));
+      await user.click(screen.getByRole("checkbox", { name: "Aluno ativo" }));
+      await user.click(screen.getByRole("button", { name: "Salvar aluno" }));
+
+      const row = screen.getByRole("button", { name: /^Ana/ }).closest("li")!;
+      expect(within(row).getByText("Inativo")).toBeInTheDocument();
+      expect(within(row).getByText("Pago")).toBeInTheDocument();
+      expect(within(row).queryByRole("button", { name: /Pago/ })).not.toBeInTheDocument();
+      expect(screen.getByText(/1 de 1 pagas/)).toHaveTextContent(received);
+      expect(savedPayments()).toEqual([payment]);
     });
 
     it("marca como pago, persiste e desfaz", async () => {

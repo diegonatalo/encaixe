@@ -1,10 +1,11 @@
 "use server";
 
-import { and, between, count, eq, inArray, like, sql } from "drizzle-orm";
+import { and, between, count, eq, gte, inArray, like, or, sql } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
 import { consumeRateLimit } from "@/lib/account-rate-limit";
 import { exceedsCapacity, isEmptyTouch, touchedBy, type CapacityData, type CapacityTouch } from "@/lib/capacity";
 import { DEFAULT_SETTINGS } from "@/lib/constants";
+import { todayKey } from "@/lib/dates";
 import { db } from "@/lib/db";
 import {
   blockedPeriods,
@@ -18,6 +19,7 @@ import {
 import { ACCOUNT_LIMITS, exceedsAccountLimits, SAVE_RATE, saveLimitKey, yearsOf, type AccountCounts } from "@/lib/limits";
 import { getCurrentUser } from "@/lib/session";
 import { newReferences } from "@/lib/references";
+import { removeUpcomingBookingsOfSlot, upcomingMakeupsIn } from "@/lib/schedule";
 import { overlappingPairs } from "@/lib/settings";
 import { mergeStudent } from "@/lib/student-merge";
 import { same } from "@/lib/three-way";
@@ -25,7 +27,7 @@ import { parseChanges } from "@/lib/schema";
 import { paymentKey, type StudioChanges } from "@/lib/studio-changes";
 import { breaksPlans, mergeBookings, mergePayment, mergeRows, mergeSettings } from "@/lib/studio-merge";
 import type { SaveResult } from "@/lib/studio-store";
-import type { Student } from "@/types/pilates";
+import type { BlockedPeriod, DateKey, Student } from "@/types/pilates";
 import {
   blockedFromRow,
   blockedToRow,
@@ -153,15 +155,23 @@ async function mergeStudents(tx: Tx, userId: string, edited: Student[], bases: S
 /**
  * What the capacity check needs, as saved right now inside the transaction: who
  * holds a fixed seat (only the columns that say it, never the health texts or the
- * evolution notes), the bookings of the touched dates and of the students who got
- * a makeup (their credits), the blocked periods, the grid and the capacity. The
- * records are read only when the batch touches a session or a fixed slot.
+ * evolution notes), the bookings of the touched dates, the ones to come in the
+ * touched fixed slots and those of the students who got a makeup (their credits),
+ * the blocked periods, the grid and the capacity. The records are read only when
+ * the batch touches a session or a fixed slot.
  */
-async function loadCapacityData(tx: Tx, userId: string, touch: CapacityTouch): Promise<CapacityData> {
+async function loadCapacityData(tx: Tx, userId: string, touch: CapacityTouch, today: DateKey): Promise<CapacityData> {
   const dates = [...new Set(touch.sessions.map((s) => s.date))];
   const bookingRows = [];
   for (const part of chunks(dates))
     bookingRows.push(...(await tx.select().from(bookings).where(and(eq(bookings.userId, userId), inArray(bookings.date, part)))));
+  for (const part of chunks(touch.slotIds))
+    bookingRows.push(
+      ...(await tx
+        .select()
+        .from(bookings)
+        .where(and(eq(bookings.userId, userId), inArray(bookings.slotId, part), gte(bookings.date, today)))),
+    );
   for (const part of chunks(touch.creditStudentIds))
     bookingRows.push(
       ...(await tx.select().from(bookings).where(and(eq(bookings.userId, userId), inArray(bookings.studentId, part)))),
@@ -189,6 +199,7 @@ async function loadCapacityData(tx: Tx, userId: string, touch: CapacityTouch): P
     blockedPeriods: periodRows.map(blockedFromRow),
     slots: slotRows.map(slotFromRow),
     capacity: settingsRow ? settingsFromRow(settingsRow).capacity : DEFAULT_SETTINGS.capacity,
+    today,
   };
 }
 
@@ -274,19 +285,44 @@ async function removalsAreStale(tx: Tx, userId: string, { remove, before }: Stud
   return false;
 }
 
+/** The bookings to come of the deleted slots, with the same rule as on screen. */
+async function removeSlotBookings(tx: Tx, userId: string, slotIds: string[], today: DateKey) {
+  const rows = [];
+  for (const part of chunks(slotIds))
+    rows.push(
+      ...(await tx
+        .select()
+        .from(bookings)
+        .where(and(eq(bookings.userId, userId), inArray(bookings.slotId, part), gte(bookings.date, today)))),
+    );
+  // the rule looks at each student's credits, so it needs all of their bookings
+  const studentIds = [...new Set(rows.flatMap((row) => (row.studentId ? [row.studentId] : [])))];
+  for (const part of chunks(studentIds))
+    rows.push(
+      ...(await tx.select().from(bookings).where(and(eq(bookings.userId, userId), inArray(bookings.studentId, part)))),
+    );
+  const saved = [...new Map(rows.map((row) => [row.id, bookingFromRow(row)])).values()];
+  const kept = new Set(slotIds.reduce((list, slotId) => removeUpcomingBookingsOfSlot(list, slotId, today), saved));
+  const gone = saved.filter((b) => !kept.has(b)).map((b) => b.id);
+  for (const part of chunks(gone))
+    await tx.delete(bookings).where(and(eq(bookings.userId, userId), inArray(bookings.id, part)));
+}
+
 /**
  * What a deleted student or slot leaves behind that this screen did not know
  * about (written by another device since it loaded): the student's bookings and
- * payments, and the slot in the records' fixed slots. Without it a booking of
- * nobody keeps a seat, and the record counts a slot that no longer exists.
+ * payments, the slot in the records' fixed slots and its bookings to come.
+ * Without it a booking of nobody keeps a seat, the record counts a slot that no
+ * longer exists and a makeup no screen shows holds its credit for good.
  * Past bookings of a deleted slot stay, as on screen: they are the history.
  */
-async function removeDependents(tx: Tx, userId: string, remove: StudioChanges["remove"]) {
+async function removeDependents(tx: Tx, userId: string, remove: StudioChanges["remove"], today: DateKey) {
   for (const part of chunks(remove.students)) {
     await tx.delete(bookings).where(and(eq(bookings.userId, userId), inArray(bookings.studentId, part)));
     await tx.delete(payments).where(and(eq(payments.userId, userId), inArray(payments.studentId, part)));
   }
   if (!remove.slots.length) return;
+  await removeSlotBookings(tx, userId, remove.slots, today);
   const removed = new Set(remove.slots);
   const rows = await tx
     .select({ id: students.id, slotIds: students.slotIds })
@@ -298,6 +334,26 @@ async function removeDependents(tx: Tx, userId: string, remove: StudioChanges["r
       .update(students)
       .set({ slotIds: row.slotIds.filter((id) => !removed.has(id)) })
       .where(and(eq(students.userId, userId), eq(students.id, row.id)));
+  }
+}
+
+/**
+ * Blocking dates cancels the makeups booked on them, which gives the credits
+ * back. The screen removes the ones it knows; these are the ones another device
+ * booked since it loaded, which would hold their credit on a day without classes.
+ */
+async function removeBlockedMakeups(tx: Tx, userId: string, periods: BlockedPeriod[], today: DateKey) {
+  for (const part of chunks(periods)) {
+    const rows = await tx
+      .select()
+      .from(bookings)
+      .where(
+        and(eq(bookings.userId, userId), or(...part.map((p) => between(bookings.date, p.startDate, p.endDate)))),
+      );
+    const saved = rows.map(bookingFromRow);
+    const ids = new Set(part.flatMap((period) => upcomingMakeupsIn(period, saved, today).map((b) => b.id)));
+    for (const some of chunks([...ids]))
+      await tx.delete(bookings).where(and(eq(bookings.userId, userId), inArray(bookings.id, some)));
   }
 }
 
@@ -327,6 +383,7 @@ export async function saveChanges(owner: unknown, input: unknown): Promise<SaveR
 
   const write = async (tx: Tx) => {
     const account = await lockAccount(tx, userId);
+    const today = todayKey(account ? settingsFromRow(account).timeZone : undefined);
     if (await removalsAreStale(tx, userId, changes)) throw new ConflictError();
     const editedStudents = await mergeStudents(tx, userId, changes.upsert.students, before.students);
     const upsert = await mergeOthers(tx, userId, changes);
@@ -336,7 +393,7 @@ export async function saveChanges(owner: unknown, input: unknown): Promise<SaveR
     // takes the seat back and spends the credit that class had earned.
     const removedBookings = before.bookings.filter((b) => remove.bookings.includes(b.id));
     const touch = touchedBy(upsert.bookings, editedStudents, removedBookings, before.bookings);
-    const capacityBefore = isEmptyTouch(touch) ? null : await loadCapacityData(tx, userId, touch);
+    const capacityBefore = isEmptyTouch(touch) ? null : await loadCapacityData(tx, userId, touch, today);
     // One batch never brings more slots than the cap, so the grid checks below
     // stay bounded even before the caps are counted again after the writes.
     if (upsert.slots.length > ACCOUNT_LIMITS.slots) throw new LimitError();
@@ -433,7 +490,8 @@ export async function saveChanges(owner: unknown, input: unknown): Promise<SaveR
           set: excluded(payments, ["paid", "paidAt", "amount"]),
         });
 
-    await removeDependents(tx, userId, remove);
+    await removeDependents(tx, userId, remove, today);
+    await removeBlockedMakeups(tx, userId, upsert.blockedPeriods, today);
     if (await missingReferences(tx, userId, newReferences(changes))) throw new ConflictError();
 
     if (exceedsAccountLimits(countsBefore, await countRecords(tx, userId, upsert))) throw new LimitError();
@@ -459,7 +517,7 @@ export async function saveChanges(owner: unknown, input: unknown): Promise<SaveR
         throw new ConflictError();
     }
 
-    if (capacityBefore && exceedsCapacity(capacityBefore, await loadCapacityData(tx, userId, touch), touch))
+    if (capacityBefore && exceedsCapacity(capacityBefore, await loadCapacityData(tx, userId, touch, today), touch))
       throw new FullError();
   };
 

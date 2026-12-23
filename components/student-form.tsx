@@ -48,7 +48,8 @@ type Props = {
   students: Student[];
   /** Saldo de reposições do aluno. */
   credits: number;
-  onSave: (student: Student) => void;
+  /** Devolve a mensagem de erro se um horário fixo não tem vaga, ou `null` quando salvou. */
+  onSave: (student: Student) => string | null;
   onCancel: () => void;
   onDelete: (studentId: string) => void;
   /** A ficha salva em texto, para entregar ao cliente (direito de acesso). */
@@ -63,6 +64,7 @@ const ERROR_FIELDS = {
   birthDate: ["Informe uma data de nascimento"],
   startedAt: ["Informe uma data de início"],
   emergencyContact: ["O contato de emergência passou"],
+  slots: ["O horário de "],
   plan: ["O plano escolhido não existe"],
   amount: ["Escolha um plano ou informe o valor", "Informe um valor de mensalidade", "O valor da mensalidade passou"],
   dueDay: ["O dia de vencimento"],
@@ -105,6 +107,7 @@ export const StudentForm = ({
   const birthDateRef = useRef<HTMLInputElement>(null);
   const startedAtRef = useRef<HTMLInputElement>(null);
   const emergencyContactRef = useRef<HTMLInputElement>(null);
+  const slotsRef = useRef<HTMLFieldSetElement>(null);
   const planRef = useRef<HTMLSelectElement>(null);
   const amountRef = useRef<HTMLInputElement>(null);
   const dueDayRef = useRef<HTMLInputElement>(null);
@@ -118,6 +121,7 @@ export const StudentForm = ({
       birthDate: birthDateRef,
       startedAt: startedAtRef,
       emergencyContact: emergencyContactRef,
+      slots: slotsRef,
       plan: planRef,
       amount: amountRef,
       dueDay: dueDayRef,
@@ -234,13 +238,18 @@ export const StudentForm = ({
     const candidate = { ...draft, name: draft.name.trim() };
     // a nota digitada e ainda não adicionada entra na ficha, com as regras do botão
     const note = noteText.trim();
+    // uma data pela metade chega vazia, igual a "sem data": só o campo sabe que há algo digitado
+    const halfTyped = birthDateRef.current?.validity.badInput ? "Informe uma data de nascimento válida." : null;
     const problem =
-      validateStudent(candidate, plans, saved) ?? (note ? validateNote(note, draft.evolution.length) : null);
+      validateStudent(candidate, plans, saved) ??
+      halfTyped ??
+      (note ? validateNote(note, draft.evolution.length) : null);
     if (problem) {
       showError(problem);
       return;
     }
-    onSave(note ? { ...candidate, evolution: withNote(note) } : candidate);
+    const refusal = onSave(note ? { ...candidate, evolution: withNote(note) } : candidate);
+    if (refusal) showError(refusal);
   };
 
   /** Esc cancela a confirmação de exclusão. */
@@ -338,8 +347,18 @@ export const StudentForm = ({
         ) : null}
       </fieldset>
 
-      <fieldset className={SECTION}>
+      <fieldset
+        ref={slotsRef}
+        tabIndex={-1}
+        aria-describedby={errorField === "slots" ? `${id}-slots-error` : undefined}
+        className={`${SECTION} focus:outline-none`}
+      >
         <legend className={LEGEND}>Horários fixos</legend>
+        {errorField === "slots" ? (
+          <p id={`${id}-slots-error`} className="text-sm font-medium text-danger">
+            {error}
+          </p>
+        ) : null}
         <p className="text-sm">
           Créditos de reposição: <strong>{credits}</strong>
         </p>

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { exceedsCapacity, isEmptyTouch, touchedBy, type CapacityData } from "@/lib/capacity";
+import { exceedsCapacity, fullFixedSlot, isEmptyTouch, touchedBy, type CapacityData } from "@/lib/capacity";
+import { creditTotal } from "@/lib/credits";
 import { createEmptyStudent } from "@/lib/students";
 import type { Booking, Student } from "@/types/pilates";
 
@@ -31,6 +32,7 @@ const data = (overrides: Partial<CapacityData> = {}): CapacityData => ({
   blockedPeriods: [],
   slots: [SLOT],
   capacity: 2,
+  today: "2026-10-26",
   ...overrides,
 });
 
@@ -96,6 +98,57 @@ describe("exceedsCapacity", () => {
         touchedBy([second], []),
       ),
     ).toBe(true);
+  });
+});
+
+describe("aluno fixo novo num horário com reposição marcada", () => {
+  // capacidade 2: "a" é fixa e "c" repõe em 02/11 com o crédito de 26/10
+  const fixed = [student("a", ["s1"]), student("c")];
+  const cancelled = booking({ kind: "regular", slotId: "s2", studentId: "c", guestName: null, status: "cancelled", date: "2026-10-26" });
+  const makeup = booking({ kind: "makeup", studentId: "c", guestName: null });
+  const novo = student("n", ["s1"]);
+  const enroll = (students: Student[], added: Student, overrides: Partial<CapacityData> = {}) => {
+    const before = data({ students, bookings: [cancelled, makeup], ...overrides });
+    const after = { ...before, students: [...students.filter((s) => s.id !== added.id), added] };
+    return { before, after, touch: touchedBy([], [added]) };
+  };
+
+  it("recusa quando a aula ficaria acima das vagas, e a reposição mantém o crédito usado", () => {
+    const { before, after, touch } = enroll(fixed, novo);
+    expect(creditTotal("c", before.bookings)).toBe(0);
+    expect(exceedsCapacity(before, after, touch)).toBe(true);
+    expect(fullFixedSlot(before, after, ["s1"])).toEqual({ slotId: "s1", date: DATE });
+    expect(creditTotal("c", after.bookings)).toBe(0);
+  });
+
+  it("aponta a última aula lotada, para a pessoa começar depois dela", () => {
+    const later = booking({ date: "2026-11-16" });
+    const { before, after } = enroll(fixed, novo, { bookings: [later, makeup] });
+    expect(fullFixedSlot(before, after, ["s1"])).toEqual({ slotId: "s1", date: "2026-11-16" });
+  });
+
+  it("recusa também quem volta de inativo", () => {
+    const inactive = { ...novo, active: false };
+    const { before, after, touch } = enroll([...fixed, inactive], novo);
+    expect(exceedsCapacity(before, after, touch)).toBe(true);
+  });
+
+  it("aceita quem começa depois da aula lotada", () => {
+    const { before, after, touch } = enroll(fixed, { ...novo, startedAt: "2026-11-03" });
+    expect(exceedsCapacity(before, after, touch)).toBe(false);
+  });
+
+  it("aceita quando a aula já passou, foi bloqueada ou ainda tem vaga", () => {
+    const holiday = { id: "p1", startDate: DATE, endDate: DATE, reason: "" };
+    for (const overrides of [{ today: "2026-11-03" }, { blockedPeriods: [holiday] }, { capacity: 3 }]) {
+      const { before, after, touch } = enroll(fixed, novo, overrides);
+      expect(exceedsCapacity(before, after, touch)).toBe(false);
+    }
+  });
+
+  it("editar quem já era fixo numa aula acima das vagas não trava", () => {
+    const { before, after, touch } = enroll([...fixed, novo], { ...novo, goals: "Postura" });
+    expect(exceedsCapacity(before, after, touch)).toBe(false);
   });
 });
 

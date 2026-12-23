@@ -1,3 +1,5 @@
+import type { SQL } from "drizzle-orm";
+import { PgDialect } from "drizzle-orm/pg-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createEmptyStudent } from "@/lib/students";
 import { emptyChanges } from "@/lib/studio-changes";
@@ -10,10 +12,13 @@ vi.mock("@/lib/account-rate-limit", () => ({ consumeRateLimit }));
 
 import { saveChanges } from "./actions";
 import { DEFAULT_SETTINGS } from "@/lib/constants";
-import { bookings, payments, plans, slots, students, studioSettings } from "@/lib/db/schema";
+import { creditTotal } from "@/lib/credits";
+import { blockedPeriods, bookings, payments, plans, slots, students, studioSettings } from "@/lib/db/schema";
 import { ACCOUNT_LIMITS, SAVE_RATE } from "@/lib/limits";
-import type { Booking, Plan } from "@/types/pilates";
-import { bookingToRow, planToRow, settingsToRow, slotToRow, studentToRow } from "./rows";
+import { removeUpcomingBookingsOfSlot } from "@/lib/schedule";
+import { diffStudio, type StudioState } from "@/lib/studio-changes";
+import type { Booking, ClassSlot, Plan, Student } from "@/types/pilates";
+import { bookingFromRow, bookingToRow, planToRow, settingsToRow, slotToRow, studentToRow } from "./rows";
 
 const base = { ...createEmptyStudent("a", "2026-01-01"), name: "Ana" };
 
@@ -106,11 +111,17 @@ describe("saveChanges", () => {
     expect(await saveChanges("u1", changes)).toBe("saved");
   });
   /**
-   * A transaction over tables kept in memory (one account, so the filters are
-   * ignored): enough for the capacity and account-cap checks.
+   * A transaction over tables kept in memory, with one account. Of the filters it
+   * only knows the row ids: a read by id brings those rows (any other read, the
+   * whole table) and a delete takes out the rows whose id is in the filter.
+   * Enough for the capacity, credit and account-cap checks.
    */
   const memoryTx = (tables: Map<unknown, Record<string, unknown>[]>) => {
     const rowsOf = (table: unknown) => tables.get(table) ?? [];
+    const byId = (table: unknown, filter: SQL) => {
+      const { params } = new PgDialect().sqlToQuery(filter);
+      return rowsOf(table).filter((row) => row.id !== undefined && params.includes(row.id));
+    };
     const result = (rows: unknown[]) => ({
       then: (resolve: (r: unknown) => unknown) => resolve(rows),
       for: async () => rows,
@@ -118,7 +129,10 @@ describe("saveChanges", () => {
     });
     const select = vi.fn((fields?: Record<string, unknown>) => ({
       from: (table: unknown) => ({
-        where: () => result(fields?.n ? [{ n: rowsOf(table).length }] : [...rowsOf(table)]),
+        where: (filter: SQL) => {
+          const found = byId(table, filter);
+          return result(fields?.n ? [{ n: rowsOf(table).length }] : found.length ? found : [...rowsOf(table)]);
+        },
       }),
     }));
     const insert = vi.fn((table: unknown) => ({
@@ -129,7 +143,12 @@ describe("saveChanges", () => {
         },
       }),
     }));
-    const remove = vi.fn((table: unknown) => ({ where: async () => void table }));
+    const remove = vi.fn((table: unknown) => ({
+      where: async (filter: SQL) => {
+        const gone = byId(table, filter);
+        tables.set(table, rowsOf(table).filter((row) => !gone.includes(row)));
+      },
+    }));
     const set = vi.fn((values: unknown) => ({ where: async () => void values }));
     const update = vi.fn(() => ({ set }));
     transaction.mockImplementation(async (run: (tx: unknown) => unknown) =>
@@ -215,6 +234,96 @@ describe("saveChanges", () => {
       changes.remove.slots.push("s1");
       expect(await saveChanges("u1", changes)).toBe("saved");
       expect(set).toHaveBeenCalledWith({ slotIds: [] });
+    });
+  });
+
+  describe("saldo de reposições", () => {
+    const grid: ClassSlot[] = [
+      { id: "s1", weekday: 1, startTime: "08:00" },
+      { id: "s2", weekday: 1, startTime: "09:00" },
+    ];
+    const ana: Student = { ...base, slotIds: ["s1"] };
+    // segundas-feiras bem depois de hoje, em qualquer dia em que o teste rodar
+    const cancelled: Booking = {
+      id: "ca", slotId: "s1", date: "2999-01-07", kind: "regular", status: "cancelled", studentId: "a", guestName: null,
+    };
+    const makeup: Booking = { ...cancelled, id: "mk", slotId: "s2", date: "2999-01-14", kind: "makeup", status: "scheduled" };
+
+    /** O que a tela mostra, e o banco com isso mais o que o outro aparelho gravou depois. */
+    const studio = (screen: Booking[], otherDevice: Booking[] = [], others: Student[] = []) => {
+      const state: StudioState = {
+        settings: DEFAULT_SETTINGS, plans: [], slots: grid, students: [ana, ...others], bookings: screen, blockedPeriods: [], payments: [],
+      };
+      const tables = new Map<unknown, Record<string, unknown>[]>([
+        [studioSettings, [settingsRow(3)]],
+        [slots, grid.map((slot) => slotToRow("u1", slot))],
+        [students, [ana, ...others].map((s) => studentToRow("u1", s))],
+        [bookings, [...screen, ...otherDevice].map((b) => bookingToRow("u1", b))],
+        [blockedPeriods, []],
+      ]);
+      memoryTx(tables);
+      const savedBookings = () => (tables.get(bookings) ?? []).map((row) => bookingFromRow(row as never));
+      return { state, savedBookings, balance: () => creditTotal("a", savedBookings()) };
+    };
+
+    /** O que a tela de Horários envia ao excluir o horário. */
+    const withoutSlot = (state: StudioState, slotId: string): StudioState => ({
+      ...state,
+      slots: state.slots.filter((s) => s.id !== slotId),
+      students: state.students.map((s) => ({ ...s, slotIds: s.slotIds.filter((id) => id !== slotId) })),
+      bookings: removeUpcomingBookingsOfSlot(state.bookings, slotId, "2026-12-22"),
+    });
+
+    it("exclui o horário cuja aula desmarcada já pagou uma reposição, sem mudar o saldo", async () => {
+      const { state, balance, savedBookings } = studio([cancelled, makeup]);
+      expect(balance()).toBe(0);
+      expect(await saveChanges("u1", diffStudio(state, withoutSlot(state, "s1")))).toBe("saved");
+      expect(balance()).toBe(0);
+      expect(savedBookings().map((b) => b.id)).toEqual(["ca", "mk"]);
+    });
+
+    it("excluir o horário devolve o crédito da reposição que só o outro aparelho conhecia", async () => {
+      const { state, balance, savedBookings } = studio([cancelled], [makeup]);
+      expect(balance()).toBe(0);
+      expect(await saveChanges("u1", diffStudio(state, withoutSlot(state, "s2")))).toBe("saved");
+      expect(balance()).toBe(1);
+      expect(savedBookings().map((b) => b.id)).toEqual(["ca"]);
+    });
+
+    it("excluir o horário mantém a reposição já feita e o crédito que ela usou", async () => {
+      const done: Booking = { ...makeup, date: "2026-01-12", status: "present" };
+      const { state, balance, savedBookings } = studio([cancelled], [done]);
+      expect(await saveChanges("u1", diffStudio(state, withoutSlot(state, "s2")))).toBe("saved");
+      expect(balance()).toBe(0);
+      expect(savedBookings().map((b) => b.id)).toEqual(["ca", "mk"]);
+    });
+
+    it("excluir o horário mantém a aula desmarcada cujo crédito o outro aparelho usou", async () => {
+      const other: Booking = { ...cancelled, id: "ca2", slotId: "s2" };
+      const { state, balance, savedBookings } = studio([], [other, { ...makeup, slotId: "s1" }]);
+      expect(balance()).toBe(0);
+      expect(await saveChanges("u1", diffStudio(state, withoutSlot(state, "s2")))).toBe("saved");
+      expect(balance()).toBe(0);
+      expect(savedBookings().map((b) => b.id)).toEqual(["ca2", "mk"]);
+    });
+
+    it("recusa o aluno fixo novo que lotaria a aula da reposição que o outro aparelho marcou", async () => {
+      // a turma de 3 do s2 tem Bia e Caio; a Ana repõe na terceira vaga
+      const others = ["b", "c"].map((id): Student => ({ ...base, id, name: id, slotIds: ["s2"] }));
+      const { state, balance } = studio([cancelled], [makeup], others);
+      expect(balance()).toBe(0);
+      const novo: Student = { ...base, id: "n", name: "Nina", slotIds: ["s2"] };
+      expect(await saveChanges("u1", diffStudio(state, { ...state, students: [...state.students, novo] }))).toBe("full");
+      expect(balance()).toBe(0);
+    });
+
+    it("bloquear a data devolve o crédito da reposição que só o outro aparelho conhecia", async () => {
+      const { state, balance, savedBookings } = studio([cancelled], [makeup]);
+      expect(balance()).toBe(0);
+      const holiday = { id: "p1", startDate: makeup.date, endDate: makeup.date, reason: "Feriado" };
+      expect(await saveChanges("u1", diffStudio(state, { ...state, blockedPeriods: [holiday] }))).toBe("saved");
+      expect(balance()).toBe(1);
+      expect(savedBookings().map((b) => b.id)).toEqual(["ca"]);
     });
   });
 
