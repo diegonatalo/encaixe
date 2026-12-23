@@ -5,7 +5,7 @@ import { PrintButton } from "@/components/print-button";
 import { PRIVACY_EMAIL, SITE_NAME, SOURCE_URL } from "@/lib/site";
 
 /** Data da última mudança nos textos (`AAAA-MM-DD`). */
-const UPDATED_AT = "2026-12-10";
+const UPDATED_AT = "2026-12-23";
 
 const linkClass = "font-semibold text-primary underline underline-offset-2";
 const listClass = "flex list-disc flex-col gap-2 pl-6";
@@ -203,7 +203,7 @@ export const PrivacyPage = () => (
                 </li>
                 <li>
                   O <strong>Resend</strong> (Estados Unidos), que entrega os e-mails da conta: o link para confirmar o
-                  e-mail e o link para trocar a senha. Ele recebe só o seu <strong>nome e e-mail</strong> e o conteúdo
+                  e-mail e o link para trocar a senha. Ele recebe só o seu <strong>e-mail</strong> e o conteúdo
                   dessas mensagens, sem nenhum dado de cliente (transferência internacional, art. 33). O {SITE_NAME}{" "}
                   não manda propaganda nem newsletter.
                 </li>
