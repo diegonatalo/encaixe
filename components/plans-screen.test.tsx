@@ -84,6 +84,20 @@ describe("PlansScreen", () => {
     expect(savedPlans()).toEqual([]);
   });
 
+  it("recusa valor acima do teto, com o erro no campo", async () => {
+    const user = userEvent.setup();
+    renderStudio(<PlansScreen />);
+    await fillPlan(user, "Anual", "2", "1000001");
+    await user.click(screen.getByRole("button", { name: "Adicionar plano" }));
+
+    expect(screen.getByLabelText("Mensalidade (R$)")).toBeInvalid();
+    expect(screen.getByLabelText("Mensalidade (R$)")).toHaveAccessibleDescription(
+      "O valor da mensalidade passou de R$ 1.000.000.",
+    );
+    expect(screen.getByLabelText("Mensalidade (R$)")).toHaveFocus();
+    expect(savedPlans()).toEqual([]);
+  });
+
   it("edita o valor de um plano", async () => {
     seed("plans", [{ id: "p1", name: "1x por semana", weeklyClasses: 1, amount: 180 }]);
     const user = userEvent.setup();

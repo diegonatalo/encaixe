@@ -60,9 +60,11 @@ const ERROR_FIELDS = {
   name: ["Informe o nome.", "O nome passou"],
   consent: ["Marque que o cliente autorizou"],
   phone: ["O telefone passou"],
+  birthDate: ["Informe uma data de nascimento"],
+  startedAt: ["Informe uma data de início"],
   emergencyContact: ["O contato de emergência passou"],
   plan: ["O plano escolhido não existe"],
-  amount: ["Escolha um plano ou informe o valor", "Informe um valor de mensalidade"],
+  amount: ["Escolha um plano ou informe o valor", "Informe um valor de mensalidade", "O valor da mensalidade passou"],
   dueDay: ["O dia de vencimento"],
   note: ["A nota passou", "A ficha chegou ao limite"],
 } as const;
@@ -100,6 +102,8 @@ export const StudentForm = ({
   const nameRef = useRef<HTMLInputElement>(null);
   const consentRef = useRef<HTMLInputElement>(null);
   const phoneRef = useRef<HTMLInputElement>(null);
+  const birthDateRef = useRef<HTMLInputElement>(null);
+  const startedAtRef = useRef<HTMLInputElement>(null);
   const emergencyContactRef = useRef<HTMLInputElement>(null);
   const planRef = useRef<HTMLSelectElement>(null);
   const amountRef = useRef<HTMLInputElement>(null);
@@ -111,6 +115,8 @@ export const StudentForm = ({
       name: nameRef,
       consent: consentRef,
       phone: phoneRef,
+      birthDate: birthDateRef,
+      startedAt: startedAtRef,
       emergencyContact: emergencyContactRef,
       plan: planRef,
       amount: amountRef,
@@ -198,6 +204,12 @@ export const StudentForm = ({
         : [...draft.slotIds, slotId],
     );
 
+  /** A evolução com a nota nova, datada de hoje. */
+  const withNote = (text: string): Student["evolution"] => [
+    ...draft.evolution,
+    { id: newId(), date: todayKey(settings.timeZone), text },
+  ];
+
   const addNote = () => {
     const text = noteText.trim();
     if (!text) return;
@@ -207,10 +219,7 @@ export const StudentForm = ({
       return;
     }
     setError(null);
-    setField("evolution", [
-      ...draft.evolution,
-      { id: newId(), date: todayKey(settings.timeZone), text },
-    ]);
+    setField("evolution", withNote(text));
     setNoteText("");
   };
 
@@ -223,12 +232,15 @@ export const StudentForm = ({
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
     const candidate = { ...draft, name: draft.name.trim() };
-    const problem = validateStudent(candidate, plans, saved);
+    // a nota digitada e ainda não adicionada entra na ficha, com as regras do botão
+    const note = noteText.trim();
+    const problem =
+      validateStudent(candidate, plans, saved) ?? (note ? validateNote(note, draft.evolution.length) : null);
     if (problem) {
       showError(problem);
       return;
     }
-    onSave(candidate);
+    onSave(note ? { ...candidate, evolution: withNote(note) } : candidate);
   };
 
   /** Esc cancela a confirmação de exclusão. */
@@ -285,16 +297,18 @@ export const StudentForm = ({
           </a>
         ) : null}
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Data de nascimento">
+          <Field label="Data de nascimento" error={errorOf("birthDate")}>
             <input
+              ref={birthDateRef}
               type="date"
               className={INPUT_CLASS}
               value={draft.birthDate ?? ""}
               onChange={(e) => setField("birthDate", e.target.value || null)}
             />
           </Field>
-          <Field label={`${client.One} desde`}>
+          <Field label={`${client.One} desde`} error={errorOf("startedAt")}>
             <input
+              ref={startedAtRef}
               type="date"
               className={INPUT_CLASS}
               value={draft.startedAt}

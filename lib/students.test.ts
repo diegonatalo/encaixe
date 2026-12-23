@@ -72,6 +72,35 @@ describe("validateStudent", () => {
     expect(validateStudent(student("a", { name: "  " }), plans)).toMatch(/nome/);
   });
 
+  it("recusa data vazia ou fora do calendário e aceita nascimento em branco", () => {
+    expect(validateStudent(student("a", { startedAt: "" }), plans)).toMatch(/data de início/);
+    expect(validateStudent(student("a", { startedAt: "2026-02-31" }), plans)).toMatch(/data de início/);
+    expect(validateStudent(student("a", { birthDate: "0085-03-10" }), plans)).toMatch(/data de nascimento/);
+    expect(validateStudent(student("a", { birthDate: null }), plans)).toBeNull();
+    expect(validateStudent(student("a", { birthDate: "1985-03-10" }), plans)).toBeNull();
+  });
+
+  it("recusa valor combinado acima do teto", () => {
+    const withAmount = (customAmount: number) =>
+      student("a", { monthlyFee: { planId: null, customAmount, dueDay: 5 } });
+    expect(validateStudent(withAmount(LIMITS.amount), plans)).toBeNull();
+    expect(validateStudent(withAmount(LIMITS.amount + 0.01), plans)).toMatch(/passou de R\$ 1\.000\.000/);
+  });
+
+  it("data ou valor já salvo fora da regra só é cobrado quando muda", () => {
+    const saved = student("a", {
+      startedAt: "",
+      birthDate: "0085-03-10",
+      monthlyFee: { planId: null, customAmount: LIMITS.amount + 1, dueDay: 5 },
+    });
+    expect(validateStudent({ ...saved, phone: "11 99999-0000" }, plans, saved)).toBeNull();
+    expect(validateStudent({ ...saved, startedAt: "0026-01-01" }, plans, saved)).toMatch(/data de início/);
+    expect(validateStudent({ ...saved, birthDate: "0086-03-10" }, plans, saved)).toMatch(/data de nascimento/);
+    expect(
+      validateStudent({ ...saved, monthlyFee: { ...saved.monthlyFee!, customAmount: LIMITS.amount + 2 } }, plans, saved),
+    ).toMatch(/valor da mensalidade/);
+  });
+
   it("aceita aluno sem mensalidade", () => {
     expect(validateStudent(student("a"), plans)).toBeNull();
   });

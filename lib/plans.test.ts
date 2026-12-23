@@ -8,6 +8,7 @@ import {
   studentsOnPlan,
   validatePlan,
 } from "@/lib/plans";
+import { LIMITS } from "@/lib/limits";
 import { createEmptyStudent } from "@/lib/students";
 import type { MonthlyFee, Plan, Student } from "@/types/pilates";
 
@@ -54,6 +55,14 @@ describe("validatePlan", () => {
     expect(validatePlan({ ...draft, weeklyClasses: 1.5 }, plans)).toMatch(/frequência/);
     expect(validatePlan({ ...draft, amount: 0 }, plans)).toMatch(/valor/);
     expect(validatePlan({ ...draft, amount: Number.NaN }, plans)).toMatch(/valor/);
+  });
+
+  it("recusa valor acima do teto; um já salvo assim só é cobrado quando muda", () => {
+    expect(validatePlan({ ...draft, amount: LIMITS.amount }, plans)).toBeNull();
+    expect(validatePlan({ ...draft, amount: LIMITS.amount + 1 }, plans)).toMatch(/passou de R\$ 1\.000\.000/);
+    const old = [{ ...plan("p9", 5, LIMITS.amount + 1), name: "Antigo" }];
+    expect(validatePlan({ ...old[0], name: "Novo nome" }, old, "p9")).toBeNull();
+    expect(validatePlan({ ...old[0], amount: LIMITS.amount + 2 }, old, "p9")).toMatch(/passou de/);
   });
 });
 
