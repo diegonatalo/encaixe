@@ -24,3 +24,13 @@ test("não salva aluno sem nome", async ({ page }) => {
   await page.getByRole("button", { name: "Salvar aluno" }).click();
   await expect(page.getByText("Informe o nome.", { exact: true })).toBeVisible();
 });
+
+test("nascimento digitado pela metade avisa em vez de salvar sem data", async ({ page }) => {
+  await page.goto("/app/alunos");
+  await page.getByRole("button", { name: "Novo aluno" }).click();
+  await page.getByRole("textbox", { name: "Nome", exact: true }).fill("Ana Teste");
+  await page.getByRole("textbox", { name: "Data de nascimento" }).pressSequentially("10");
+  await page.getByRole("button", { name: "Salvar aluno" }).click();
+  await expect(page.getByText("Informe uma data de nascimento válida.")).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Nome", exact: true })).toHaveValue("Ana Teste");
+});

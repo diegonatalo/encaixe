@@ -14,6 +14,8 @@ Eles usam o banco do `.env.local` (no CI, um Postgres descartável). Nenhum e-ma
 
 O `e2e/privacy.spec.ts` cobre o que a política de privacidade promete: a ficha de saúde só grava com o consentimento marcado, baixar a ficha e os dados da conta, mudar o nome, o aviso de clientes inativos e o nome dos experimentais antigos virando "Anônimo".
 
+O `e2e/makeup-credits.spec.ts` confere o saldo de reposições no banco antes e depois de excluir um horário, bloquear uma data e matricular um aluno fixo, também com dois aparelhos.
+
 ```bash
 pnpm exec playwright install chromium   # só na primeira vez
 pnpm test:e2e                           # gera o build e testa contra ele
