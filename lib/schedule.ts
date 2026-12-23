@@ -318,6 +318,19 @@ export const removeUpcomingBookingsOfSlot = (
   return bookings.filter((b) => !removed.has(b));
 };
 
+/**
+ * As reposições do período que ainda não aconteceram: bloquear as datas as apaga,
+ * e apagar uma reposição devolve o crédito.
+ */
+export const upcomingMakeupsIn = (
+  period: Pick<BlockedPeriod, "startDate" | "endDate">,
+  bookings: Booking[],
+  today: DateKey,
+): Booking[] =>
+  bookings.filter(
+    (b) => b.kind === "makeup" && period.startDate <= b.date && b.date <= period.endDate && isUpcoming(b, today),
+  );
+
 /** Devolve a mensagem de erro, ou `null` se o período pode ser bloqueado. */
 export const validateBlockedPeriod = (
   startDate: string,

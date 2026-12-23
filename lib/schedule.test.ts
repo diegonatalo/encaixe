@@ -14,6 +14,7 @@ import {
   setAttendance,
   setBookingStatus,
   sortBlockedPeriods,
+  upcomingMakeupsIn,
   validateBlockedPeriod,
   validateGuestName,
 } from "@/lib/schedule";
@@ -285,6 +286,26 @@ describe("removeUpcomingBookingsOfSlot", () => {
     const after = removeUpcomingBookingsOfSlot(bookings, "s1", today);
     expect(after).toEqual([]);
     expect(creditTotal("a", after)).toBe(0);
+  });
+});
+
+describe("upcomingMakeupsIn", () => {
+  const today = "2026-11-09";
+  const period = { startDate: "2026-11-02", endDate: "2026-11-20" };
+  const makeup = (id: string, date: string, overrides: Partial<Booking> = {}) =>
+    booking({ id, date, kind: "makeup", status: "scheduled", ...overrides });
+
+  it("acha as reposições que ainda não aconteceram, do primeiro ao último dia", () => {
+    const bookings = [
+      makeup("past", "2026-11-02"),
+      makeup("today-done", today, { status: "present" }),
+      makeup("today-open", today),
+      makeup("last-day", "2026-11-20"),
+      makeup("after", "2026-11-23"),
+      booking({ id: "fixed", date: "2026-11-16", status: "cancelled" }),
+      booking({ id: "trial", date: "2026-11-16", kind: "trial", status: "scheduled", studentId: null, guestName: "Visita" }),
+    ];
+    expect(upcomingMakeupsIn(period, bookings, today).map((b) => b.id)).toEqual(["today-open", "last-day"]);
   });
 });
 

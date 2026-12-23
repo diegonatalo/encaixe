@@ -1,10 +1,11 @@
 "use server";
 
-import { and, between, count, eq, inArray, like, sql } from "drizzle-orm";
+import { and, between, count, eq, inArray, like, or, sql } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
 import { consumeRateLimit } from "@/lib/account-rate-limit";
 import { exceedsCapacity, isEmptyTouch, touchedBy, type CapacityData, type CapacityTouch } from "@/lib/capacity";
 import { DEFAULT_SETTINGS } from "@/lib/constants";
+import { todayKey } from "@/lib/dates";
 import { db } from "@/lib/db";
 import {
   blockedPeriods,
@@ -18,6 +19,7 @@ import {
 import { ACCOUNT_LIMITS, exceedsAccountLimits, SAVE_RATE, saveLimitKey, yearsOf, type AccountCounts } from "@/lib/limits";
 import { getCurrentUser } from "@/lib/session";
 import { newReferences } from "@/lib/references";
+import { upcomingMakeupsIn } from "@/lib/schedule";
 import { overlappingPairs } from "@/lib/settings";
 import { mergeStudent } from "@/lib/student-merge";
 import { same } from "@/lib/three-way";
@@ -25,7 +27,7 @@ import { parseChanges } from "@/lib/schema";
 import { paymentKey, type StudioChanges } from "@/lib/studio-changes";
 import { breaksPlans, mergeBookings, mergePayment, mergeRows, mergeSettings } from "@/lib/studio-merge";
 import type { SaveResult } from "@/lib/studio-store";
-import type { Student } from "@/types/pilates";
+import type { BlockedPeriod, DateKey, Student } from "@/types/pilates";
 import {
   blockedFromRow,
   blockedToRow,
@@ -301,6 +303,26 @@ async function removeDependents(tx: Tx, userId: string, remove: StudioChanges["r
   }
 }
 
+/**
+ * Blocking dates cancels the makeups booked on them, which gives the credits
+ * back. The screen removes the ones it knows; these are the ones another device
+ * booked since it loaded, which would hold their credit on a day without classes.
+ */
+async function removeBlockedMakeups(tx: Tx, userId: string, periods: BlockedPeriod[], today: DateKey) {
+  for (const part of chunks(periods)) {
+    const rows = await tx
+      .select()
+      .from(bookings)
+      .where(
+        and(eq(bookings.userId, userId), or(...part.map((p) => between(bookings.date, p.startDate, p.endDate)))),
+      );
+    const saved = rows.map(bookingFromRow);
+    const ids = new Set(part.flatMap((period) => upcomingMakeupsIn(period, saved, today).map((b) => b.id)));
+    for (const some of chunks([...ids]))
+      await tx.delete(bookings).where(and(eq(bookings.userId, userId), inArray(bookings.id, some)));
+  }
+}
+
 /** `true` when the batch points to a student or slot another device deleted. */
 async function missingReferences(tx: Tx, userId: string, refs: ReturnType<typeof newReferences>) {
   const missing = async (table: typeof students | typeof slots, ids: string[]) => {
@@ -434,6 +456,8 @@ export async function saveChanges(owner: unknown, input: unknown): Promise<SaveR
         });
 
     await removeDependents(tx, userId, remove);
+    const today = todayKey(account ? settingsFromRow(account).timeZone : undefined);
+    await removeBlockedMakeups(tx, userId, upsert.blockedPeriods, today);
     if (await missingReferences(tx, userId, newReferences(changes))) throw new ConflictError();
 
     if (exceedsAccountLimits(countsBefore, await countRecords(tx, userId, upsert))) throw new LimitError();

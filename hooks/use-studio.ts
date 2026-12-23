@@ -22,6 +22,7 @@ import {
   setAttendance,
   setBookingStatus,
   sortBlockedPeriods,
+  upcomingMakeupsIn,
   validateBlockedPeriod,
   type ReactivationBlock,
 } from "@/lib/schedule";
@@ -201,7 +202,10 @@ export const useStudio = () => {
 
   const cancelBooking = (bookingId: string) => setBookings((b) => removeBooking(b, bookingId));
 
-  /** Devolve a mensagem de erro, ou `null` quando bloqueou. */
+  /**
+   * Bloqueia as datas e cancela as reposições marcadas nelas, que devolvem o crédito.
+   * Devolve a mensagem de erro, ou `null` quando bloqueou.
+   */
   const addBlockedPeriod = (startDate: DateKey, endDate: DateKey, reason: string) => {
     const error = validateBlockedPeriod(startDate, endDate);
     if (error) return error;
@@ -209,7 +213,14 @@ export const useStudio = () => {
       return accountLimitText(ACCOUNT_LIMITS.blockedPeriods, "períodos bloqueados");
     // Sem motivo fica vazio: a tela mostra com o nome do ramo, que pode mudar depois.
     const period: BlockedPeriod = { id: newId(), startDate, endDate, reason: reason.trim() };
-    update((s) => ({ ...s, blockedPeriods: [...s.blockedPeriods, period] }));
+    update((s) => {
+      const cancelled = new Set(upcomingMakeupsIn(period, s.bookings, todayKey(s.settings.timeZone)));
+      return {
+        ...s,
+        blockedPeriods: [...s.blockedPeriods, period],
+        bookings: s.bookings.filter((b) => !cancelled.has(b)),
+      };
+    });
     return null;
   };
 

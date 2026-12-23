@@ -10,9 +10,10 @@ import {
   INPUT_CLASS,
 } from "@/components/form-styles";
 import { useBusiness, useStudio } from "@/hooks/use-studio";
-import { formatDateBr } from "@/lib/dates";
+import { formatDateBr, todayKey } from "@/lib/dates";
 import { fieldOfError } from "@/lib/field-error";
 import { LIMITS } from "@/lib/limits";
+import { upcomingMakeupsIn } from "@/lib/schedule";
 
 /** Campo de cada erro, para o erro aparecer junto dele e o foco ir até ele. */
 const ERROR_FIELDS = {
@@ -22,7 +23,7 @@ const ERROR_FIELDS = {
 
 export const BlockedPeriodsSection = () => {
   const id = useId();
-  const { ready, blockedPeriods, addBlockedPeriod, removeBlockedPeriod } =
+  const { ready, blockedPeriods, bookings, students, settings, addBlockedPeriod, removeBlockedPeriod } =
     useStudio();
   const business = useBusiness();
   const [startDate, setStartDate] = useState("");
@@ -31,6 +32,8 @@ export const BlockedPeriodsSection = () => {
   const [error, setError] = useState<string | null>(null);
   /** Aviso do que acabou de acontecer, lido pelo leitor de tela. */
   const [notice, setNotice] = useState("");
+  /** De quem eram as reposições que o último bloqueio cancelou, para avisar a pessoa. */
+  const [cancelled, setCancelled] = useState("");
   const errorField = fieldOfError(error, ERROR_FIELDS);
   const startRef = useRef<HTMLInputElement>(null);
   const endRef = useRef<HTMLInputElement>(null);
@@ -39,7 +42,9 @@ export const BlockedPeriodsSection = () => {
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
-    const problem = addBlockedPeriod(startDate, endDate || startDate, reason);
+    const period = { startDate, endDate: endDate || startDate };
+    const makeups = upcomingMakeupsIn(period, bookings, todayKey(settings.timeZone));
+    const problem = addBlockedPeriod(period.startDate, period.endDate, reason);
     flushSync(() => setError(problem));
     const field = fieldOfError(problem, ERROR_FIELDS);
     if (field) (field === "startDate" ? startRef : endRef).current?.focus();
@@ -48,6 +53,11 @@ export const BlockedPeriodsSection = () => {
       setEndDate("");
       setReason("");
       setNotice("Datas bloqueadas.");
+      setCancelled(
+        makeups
+          .map((b) => `${students.find((s) => s.id === b.studentId)?.name ?? business.client.One} em ${formatDateBr(b.date)}`)
+          .join(", "),
+      );
     }
   };
 
@@ -57,6 +67,7 @@ export const BlockedPeriodsSection = () => {
     flushSync(() => {
       removeBlockedPeriod(periodId);
       setNotice("Bloqueio removido.");
+      setCancelled("");
     });
     const buttons = listRef.current?.querySelectorAll<HTMLElement>("button") ?? [];
     (buttons[Math.min(index, buttons.length - 1)] ?? titleRef.current)?.focus();
@@ -69,7 +80,8 @@ export const BlockedPeriodsSection = () => {
           Datas bloqueadas
         </h2>
         <p className="text-muted">
-          Feriados e férias. Nesses dias não há {business.session.many}, e ninguém ganha crédito de reposição.
+          Feriados e férias. Nesses dias não há {business.session.many}, e ninguém ganha crédito de reposição. Uma
+          reposição já marcada é cancelada, e o crédito volta.
         </p>
       </div>
 
@@ -118,8 +130,12 @@ export const BlockedPeriodsSection = () => {
           {error}
         </p>
       ) : null}
-      <p role="status" className="sr-only">
+      <p
+        role="status"
+        className={cancelled ? "rounded-xl bg-warn-soft px-3.5 py-2.5 text-sm text-warn-soft-fg" : "sr-only"}
+      >
         {notice}
+        {cancelled ? ` Reposição cancelada, com o crédito de volta: ${cancelled}.` : ""}
       </p>
 
       {!ready ? null : blockedPeriods.length === 0 ? (

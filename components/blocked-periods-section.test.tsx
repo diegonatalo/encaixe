@@ -4,6 +4,8 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
 import { BlockedPeriodsSection } from "@/components/blocked-periods-section";
 import { DEFAULT_SETTINGS } from "@/lib/constants";
+import { creditBalance } from "@/lib/credits";
+import { createEmptyStudent } from "@/lib/students";
 import type { BlockedPeriod } from "@/types/pilates";
 
 const saved = (): BlockedPeriod[] =>
@@ -63,6 +65,26 @@ describe("BlockedPeriodsSection", () => {
     expect(saved()).toEqual([]);
   });
 
+  it("cancela a reposição marcada no período, devolve o crédito e diz de quem era", async () => {
+    const entry = { slotId: "s1", studentId: "a", guestName: null };
+    const cancelled = { ...entry, id: "ca", date: "2999-01-07", kind: "regular", status: "cancelled" };
+    const makeup = { ...entry, id: "mk", date: "2999-01-14", kind: "makeup", status: "scheduled" };
+    seed("students", [{ ...createEmptyStudent("a", "2026-01-01"), name: "Ana" }]);
+    seed("bookings", [cancelled, makeup]);
+    const user = userEvent.setup();
+    renderStudio(<BlockedPeriodsSection />);
+    expect(creditBalance("a", stored("bookings"))).toBe(0);
+
+    await user.type(screen.getByLabelText("De"), "2999-01-14");
+    await user.click(screen.getByRole("button", { name: "Bloquear datas" }));
+
+    expect(creditBalance("a", stored("bookings"))).toBe(1);
+    expect(stored("bookings")).toEqual([cancelled]);
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Datas bloqueadas. Reposição cancelada, com o crédito de volta: Ana em 14/01/2999.",
+    );
+  });
+
   it("remove um bloqueio", async () => {
     seed("blockedPeriods", [
         { id: "p1", startDate: "2026-11-20", endDate: "2026-11-20", reason: "Feriado" },
@@ -86,7 +108,9 @@ describe("BlockedPeriodsSection", () => {
     seed("settings", { ...DEFAULT_SETTINGS, businessType });
     renderStudio(<BlockedPeriodsSection />);
     expect(
-      screen.getByText(`Feriados e férias. Nesses dias não há ${sessions}, e ninguém ganha crédito de reposição.`),
+      screen.getByText(
+        `Feriados e férias. Nesses dias não há ${sessions}, e ninguém ganha crédito de reposição. Uma reposição já marcada é cancelada, e o crédito volta.`,
+      ),
     ).toBeInTheDocument();
   });
 });

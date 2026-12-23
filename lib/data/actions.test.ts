@@ -281,6 +281,15 @@ describe("saveChanges", () => {
       expect(balance()).toBe(0);
       expect(savedBookings().map((b) => b.id)).toEqual(["ca", "mk"]);
     });
+
+    it("bloquear a data devolve o crédito da reposição que só o outro aparelho conhecia", async () => {
+      const { state, balance, savedBookings } = studio([cancelled], [makeup]);
+      expect(balance()).toBe(0);
+      const holiday = { id: "p1", startDate: makeup.date, endDate: makeup.date, reason: "Feriado" };
+      expect(await saveChanges("u1", diffStudio(state, { ...state, blockedPeriods: [holiday] }))).toBe("saved");
+      expect(balance()).toBe(1);
+      expect(savedBookings().map((b) => b.id)).toEqual(["ca"]);
+    });
   });
 
   describe("teto de registros por conta", () => {
