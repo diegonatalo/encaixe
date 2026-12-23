@@ -136,8 +136,9 @@ export const StudentsScreen = () => {
           students={students}
           credits={creditBalance(current.id, bookings)}
           onSave={(student) => {
-            saveStudent(student);
-            close(`Ficha de ${student.name} salva.`);
+            const problem = saveStudent(student);
+            if (!problem) close(`Ficha de ${student.name} salva.`);
+            return problem;
           }}
           onCancel={() => close()}
           onDelete={(studentId) => {

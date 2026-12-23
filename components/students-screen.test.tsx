@@ -3,6 +3,7 @@ import { renderStudio, resetStudio, savedChanges, seed, stored } from "@/compone
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StudentsScreen } from "@/components/students-screen";
+import { creditBalance } from "@/lib/credits";
 import { createEmptyStudent } from "@/lib/students";
 import type { ClassSlot, MonthlyPayment, Student } from "@/types/pilates";
 
@@ -101,6 +102,50 @@ describe("StudentsScreen", () => {
 
     expect(screen.getByRole("checkbox", { name: /Segunda, 08:00/ })).toBeDisabled();
     expect(screen.getByText(/lotado/)).toBeInTheDocument();
+  });
+
+  it("reativar um aluno num horário que lotou explica na ficha em vez de parecer salvo", async () => {
+    seedStudio(
+      [slot("s1")],
+      [
+        person("a", "Ana", ["s1"]),
+        person("b", "Bia", ["s1"]),
+        person("c", "Carla", ["s1"]),
+        { ...person("d", "Dani", ["s1"]), active: false },
+      ],
+    );
+    seed("bookings", [
+      { id: "b1", slotId: "s1", date: "2026-11-02", kind: "regular", status: "cancelled", studentId: "d", guestName: null },
+    ]);
+    const user = userEvent.setup();
+    renderStudio(<StudentsScreen />);
+    expect(creditBalance("d", stored("bookings"))).toBe(1);
+    await user.click(screen.getByRole("button", { name: /Dani/ }));
+    await user.click(screen.getByRole("checkbox", { name: "Aluno ativo" }));
+    await user.click(screen.getByRole("button", { name: "Salvar aluno" }));
+
+    // a ficha continua aberta, com o erro nos horários fixos e o foco neles
+    const group = screen.getByRole("group", { name: "Horários fixos" });
+    expect(group).toHaveFocus();
+    expect(group).toHaveAccessibleDescription(/Segunda, 08:00 às 09:00 já está com todas as vagas ocupadas/);
+    expect(savedChanges()).toEqual([]);
+
+    // sem o horário lotado, a reativação é salva e o crédito continua lá
+    await user.click(screen.getByRole("checkbox", { name: /Segunda, 08:00/ }));
+    await user.click(screen.getByRole("button", { name: "Salvar aluno" }));
+    expect(screen.getByRole("status")).toHaveTextContent("Ficha de Dani salva.");
+    expect(stored("students").find((s: Student) => s.id === "d")).toMatchObject({ active: true, slotIds: [] });
+    expect(creditBalance("d", stored("bookings"))).toBe(1);
+  });
+
+  it("aluno ativo num horário acima das vagas (a conta diminuiu as vagas) continua editável", async () => {
+    seedStudio([slot("s1")], ["Ana", "Bia", "Carla", "Dani"].map((name) => person(name, name, ["s1"])));
+    const user = userEvent.setup();
+    renderStudio(<StudentsScreen />);
+    await user.click(screen.getByRole("button", { name: /Dani/ }));
+    await user.type(screen.getByLabelText("Objetivos"), "Postura");
+    await user.click(screen.getByRole("button", { name: "Salvar aluno" }));
+    expect(stored("students").find((s: Student) => s.id === "Dani")).toMatchObject({ goals: "Postura" });
   });
 
   it("mostra o saldo de reposição na lista e na ficha", async () => {

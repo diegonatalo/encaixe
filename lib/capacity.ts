@@ -71,6 +71,17 @@ const occupied = (data: CapacityData, slotId: string, date: DateKey) => {
 };
 
 /**
+ * O primeiro dos horários fixos que ficou com mais alunos que a capacidade, ou
+ * `null`. Só conta o que piorou de `before` para `after`: um aluno novo no
+ * horário ou um inativo que voltou. A ficha confere o mesmo antes de salvar.
+ */
+export const fullFixedSlot = (before: CapacityData, after: CapacityData, slotIds: string[]): string | null =>
+  slotIds.find((slotId) => {
+    const now = studentsInSlot(slotId, after.students).length;
+    return now > after.capacity && now > studentsInSlot(slotId, before.students).length;
+  }) ?? null;
+
+/**
  * `true` quando o lote passou do limite: uma sessão acima da capacidade, um horário
  * fixo com mais alunos que a capacidade ou um aluno com mais reposições que créditos
  * (inclusive ao reativar a aula desmarcada que gerou o crédito já usado).
@@ -85,13 +96,9 @@ export const exceedsCapacity = (before: CapacityData, after: CapacityData, touch
     const now = occupied(after, slotId, date);
     return now > capacity && now > occupied(before, slotId, date);
   });
-  const fullSlot = touch.slotIds.some((slotId) => {
-    const now = studentsInSlot(slotId, after.students).length;
-    return now > capacity && now > studentsInSlot(slotId, before.students).length;
-  });
   const noCredit = touch.creditStudentIds.some((studentId) => {
     const now = creditTotal(studentId, after.bookings);
     return now < 0 && now < creditTotal(studentId, before.bookings);
   });
-  return fullSession || fullSlot || noCredit;
+  return fullSession || noCredit || fullFixedSlot(before, after, touch.slotIds) !== null;
 };

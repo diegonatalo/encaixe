@@ -1,5 +1,6 @@
 import { createContext, useContext, useSyncExternalStore } from "react";
 import { businessOf, countOf, pickBusiness } from "@/lib/business";
+import { fullFixedSlot, type CapacityData } from "@/lib/capacity";
 import { todayKey } from "@/lib/dates";
 import { newId } from "@/lib/ids";
 import { ACCOUNT_LIMITS, accountLimitText } from "@/lib/limits";
@@ -27,7 +28,7 @@ import {
   type ReactivationBlock,
 } from "@/lib/schedule";
 import { validateSettings } from "@/lib/settings";
-import { slotsOverlap, sortSlots, validateNewSlot } from "@/lib/slots";
+import { formatSlot, slotsOverlap, sortSlots, validateNewSlot } from "@/lib/slots";
 import type { StudioState } from "@/lib/studio-changes";
 import type { StudioStore } from "@/lib/studio-store";
 import { removeSlotFromStudents, sortStudents } from "@/lib/students";
@@ -145,13 +146,25 @@ export const useStudio = () => {
       bookings: removeUpcomingBookingsOfSlot(s.bookings, slotId, todayKey(current().settings.timeZone)),
     }));
 
-  const saveStudent = (student: Student) =>
-    update((s) => ({
-      ...s,
-      students: s.students.some((x) => x.id === student.id)
-        ? s.students.map((x) => (x.id === student.id ? student : x))
-        : [...s.students, student],
-    }));
+  /**
+   * Grava a ficha. Devolve a mensagem de erro se um horário fixo dela não tem vaga
+   * (o servidor recusaria a ficha inteira), ou `null` quando salvou.
+   */
+  const saveStudent = (student: Student) => {
+    const s = current();
+    const students = s.students.some((x) => x.id === student.id)
+      ? s.students.map((x) => (x.id === student.id ? student : x))
+      : [...s.students, student];
+    if (student.active) {
+      const before: CapacityData = { ...s, capacity: s.settings.capacity };
+      const full = fullFixedSlot(before, { ...before, students }, student.slotIds);
+      const slot = s.slots.find((x) => x.id === full);
+      if (slot)
+        return `O horário de ${formatSlot(slot, s.settings.sessionMinutes)} já está com todas as vagas ocupadas. Desmarque esse horário para salvar.`;
+    }
+    update((latest) => ({ ...latest, students }));
+    return null;
+  };
 
   const removeStudent = (studentId: string) =>
     update((s) => ({
