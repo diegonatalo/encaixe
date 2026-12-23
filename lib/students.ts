@@ -1,6 +1,7 @@
 import { DEFAULT_SETTINGS } from "@/lib/constants";
+import { isValidDateKey } from "@/lib/dates";
 import { LIMITS } from "@/lib/limits";
-import { findPlan } from "@/lib/plans";
+import { AMOUNT_TOO_HIGH, findPlan } from "@/lib/plans";
 import type { DateKey, Plan, Student } from "@/types/pilates";
 
 export const createEmptyStudent = (id: string, today: DateKey): Student => ({
@@ -92,6 +93,10 @@ export const validateStudentFields = (student: Student, saved?: Student): string
     return `O nome passou de ${formatCount(LIMITS.shortText)} caracteres.`;
   if (!fits((s) => s.phone.length, LIMITS.phone))
     return `O telefone passou de ${formatCount(LIMITS.phone)} caracteres.`;
+  if (!kept((s) => s.birthDate) && student.birthDate !== null && !isValidDateKey(student.birthDate))
+    return "Informe uma data de nascimento válida.";
+  if (!kept((s) => s.startedAt) && !isValidDateKey(student.startedAt))
+    return "Informe uma data de início válida.";
   if (!fits((s) => s.health.emergencyContact.length, LIMITS.shortText))
     return `O contato de emergência passou de ${formatCount(LIMITS.shortText)} caracteres.`;
   if (LONG_TEXTS.some((text) => !fits((s) => text(s).length, LIMITS.longText)))
@@ -114,6 +119,7 @@ export const validateStudentFields = (student: Student, saved?: Student): string
       (!Number.isFinite(fee.customAmount) || fee.customAmount < 0)
     )
       return "Informe um valor de mensalidade válido.";
+    if (fee.customAmount !== null && fee.customAmount > LIMITS.amount) return AMOUNT_TOO_HIGH;
     if (!Number.isInteger(fee.dueDay) || fee.dueDay < 1 || fee.dueDay > 31)
       return "O dia de vencimento deve estar entre 1 e 31.";
   }

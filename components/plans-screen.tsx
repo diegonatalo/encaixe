@@ -26,7 +26,7 @@ const EMPTY: Draft = { name: "", weeklyClasses: "2", amount: "" };
 /** Campo de cada erro de `savePlan`, para o erro aparecer junto dele. */
 const ERROR_FIELDS = {
   name: ["Informe o nome do plano", "Já existe um plano com esse nome"],
-  amount: ["Informe um valor de mensalidade"],
+  amount: ["Informe um valor de mensalidade", "O valor da mensalidade passou"],
 } as const;
 
 const toDraft = (plan: Plan): Draft => ({

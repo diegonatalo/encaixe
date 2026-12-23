@@ -74,6 +74,17 @@ describe("StudentForm: mensalidade", () => {
     expect(onSave).not.toHaveBeenCalled();
   });
 
+  it("recusa valor acima do teto, com o erro no campo", async () => {
+    const { onSave } = setup({ name: "Ana" }, { plans: [] });
+    await userEvent.click(screen.getByLabelText("Cobrar mensalidade"));
+    fireEvent.change(screen.getByLabelText("Valor (R$)"), { target: { value: String(LIMITS.amount + 1) } });
+    await save();
+    expect(onSave).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Valor (R$)")).toBeInvalid();
+    expect(screen.getByLabelText("Valor (R$)")).toHaveAccessibleDescription("O valor da mensalidade passou de R$ 1.000.000.");
+    expect(screen.getByLabelText("Valor (R$)")).toHaveFocus();
+  });
+
   it("sem planos cadastrados, avisa e pede o valor", async () => {
     setup({ name: "Ana" }, { plans: [] });
     await userEvent.click(screen.getByLabelText("Cobrar mensalidade"));
@@ -133,8 +144,49 @@ describe("StudentForm: evolução, validação e exclusão", () => {
     expect(screen.getByLabelText("Nova nota")).toBeInvalid();
     expect(screen.getByLabelText("Nova nota")).toHaveAccessibleDescription(/limite de 300 notas de evolução/);
     expect(screen.getByLabelText("Nova nota")).toHaveFocus();
+    // com a nota ainda digitada, salvar avisa em vez de perdê-la
+    await save();
+    expect(onSave).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Nova nota")).toHaveFocus();
+    await userEvent.clear(screen.getByLabelText("Nova nota"));
     await save();
     expect(saved(onSave).evolution).toHaveLength(LIMITS.evolutionNotes);
+  });
+
+  it("salvar inclui a nota digitada e não adicionada", async () => {
+    const { onSave } = setup({ name: "Ana" });
+    await userEvent.type(screen.getByLabelText("Nova nota"), "Primeira");
+    await userEvent.click(screen.getByRole("button", { name: "Adicionar nota" }));
+    await userEvent.type(screen.getByLabelText("Nova nota"), "  Dor no joelho  ");
+    await save();
+    expect(saved(onSave).evolution).toEqual([
+      expect.objectContaining({ text: "Primeira" }),
+      expect.objectContaining({ text: "Dor no joelho", date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) }),
+    ]);
+  });
+
+  it("nota digitada longa demais impede de salvar, com o erro no campo", async () => {
+    const { onSave } = setup({ name: "Ana" });
+    fireEvent.change(screen.getByLabelText("Nova nota"), { target: { value: "x".repeat(LIMITS.noteText + 1) } });
+    await save();
+    expect(onSave).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Nova nota")).toBeInvalid();
+    expect(screen.getByLabelText("Nova nota")).toHaveAccessibleDescription(/passou de 500 caracteres/);
+    expect(screen.getByLabelText("Nova nota")).toHaveFocus();
+  });
+
+  it.each([
+    ["Aluno desde", "", "Informe uma data de início válida."],
+    ["Aluno desde", "0026-03-01", "Informe uma data de início válida."],
+    ["Data de nascimento", "0085-03-10", "Informe uma data de nascimento válida."],
+  ])("recusa %s com \"%s\", com o erro no campo", async (label, value, message) => {
+    const { onSave } = setup({ name: "Ana" });
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    await save();
+    expect(onSave).not.toHaveBeenCalled();
+    expect(screen.getByLabelText(label)).toBeInvalid();
+    expect(screen.getByLabelText(label)).toHaveAccessibleDescription(message);
+    expect(screen.getByLabelText(label)).toHaveFocus();
   });
 
   it("ficha antiga com texto acima do limite abre sem cortar e salva ao editar outro campo", async () => {

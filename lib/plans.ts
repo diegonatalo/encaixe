@@ -1,6 +1,10 @@
+import { LIMITS } from "@/lib/limits";
 import type { MonthlyFee, Plan, Student } from "@/types/pilates";
 
 export type PlanDraft = Pick<Plan, "name" | "weeklyClasses" | "amount">;
+
+/** Erro de um valor acima do teto, no plano e no valor combinado da ficha. */
+export const AMOUNT_TOO_HIGH = `O valor da mensalidade passou de R$ ${LIMITS.amount.toLocaleString("pt-BR")}.`;
 
 /**
  * Confere os campos do plano, sem comparar com os outros planos. Um valor que
@@ -18,6 +22,7 @@ export const validatePlanFields = (draft: PlanDraft, saved?: PlanDraft): string 
     return "A frequência deve ficar entre 1 e 7 vezes por semana.";
   if (!kept("amount") && (!Number.isFinite(draft.amount) || draft.amount <= 0))
     return "Informe um valor de mensalidade maior que zero.";
+  if (!kept("amount") && draft.amount > LIMITS.amount) return AMOUNT_TOO_HIGH;
   return null;
 };
 

@@ -153,6 +153,13 @@ describe("StudentsScreen", () => {
       expect(screen.getAllByRole("button", { name: /marcar mensalidade|desfazer/ })).toHaveLength(2);
     });
 
+    it("o recebido continua no resumo quando quem pagou ficou inativo", () => {
+      seedStudio([], [{ ...withFee("a", "Ana"), active: false }]);
+      seed("payments", [{ studentId: "a", month: "2026-11", paid: true, paidAt: "2026-11-02", amount: 200 }]);
+      renderStudio(<StudentsScreen />);
+      expect(screen.getByText(/1 de 1 pagas/)).toHaveTextContent(/R\$\s200,00 de R\$\s200,00/);
+    });
+
     it("marca como pago, persiste e desfaz", async () => {
       seedStudio([], [withFee("a", "Ana")]);
       const user = userEvent.setup();
