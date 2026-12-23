@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import { renderStudio, resetStudio, savedChanges, seed, stored } from "@/components/studio-test-utils";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -146,6 +146,35 @@ describe("StudentsScreen", () => {
     await user.type(screen.getByLabelText("Objetivos"), "Postura");
     await user.click(screen.getByRole("button", { name: "Salvar aluno" }));
     expect(stored("students").find((s: Student) => s.id === "Dani")).toMatchObject({ goals: "Postura" });
+  });
+
+  it("aluno novo não lota uma aula que já tem reposição; começar depois dela resolve", async () => {
+    seedStudio([slot("s1")], [person("a", "Ana", ["s1"]), person("b", "Bia", ["s1"]), person("c", "Caio")]);
+    const entry = { studentId: "c", guestName: null };
+    // 2999-01-14 é segunda-feira
+    seed("bookings", [
+      { ...entry, id: "ca", slotId: "s2", date: "2026-01-05", kind: "regular", status: "cancelled" },
+      { ...entry, id: "mk", slotId: "s1", date: "2999-01-14", kind: "makeup", status: "scheduled" },
+    ]);
+    const user = userEvent.setup();
+    renderStudio(<StudentsScreen />);
+    expect(creditBalance("c", stored("bookings"))).toBe(0);
+    await user.click(screen.getByRole("button", { name: "Novo aluno" }));
+    await user.type(screen.getByLabelText("Nome"), "Dani");
+    await user.click(screen.getByRole("checkbox", { name: /Segunda, 08:00/ }));
+    await user.click(screen.getByRole("button", { name: "Salvar aluno" }));
+
+    const group = screen.getByRole("group", { name: "Horários fixos" });
+    expect(group).toHaveFocus();
+    expect(group).toHaveAccessibleDescription(/já está com todas as vagas ocupadas em 14\/01\/2999/);
+    expect(savedChanges()).toEqual([]);
+
+    fireEvent.change(screen.getByLabelText("Aluno desde"), { target: { value: "2999-01-15" } });
+    await user.click(screen.getByRole("button", { name: "Salvar aluno" }));
+    expect(screen.getByRole("status")).toHaveTextContent("Ficha de Dani salva.");
+    // a reposição do Caio continua marcada, com o crédito usado
+    expect(stored("bookings")).toHaveLength(2);
+    expect(creditBalance("c", stored("bookings"))).toBe(0);
   });
 
   it("mostra o saldo de reposição na lista e na ficha", async () => {

@@ -1,7 +1,7 @@
 import { createContext, useContext, useSyncExternalStore } from "react";
 import { businessOf, countOf, pickBusiness } from "@/lib/business";
 import { fullFixedSlot, type CapacityData } from "@/lib/capacity";
-import { todayKey } from "@/lib/dates";
+import { formatDateBr, todayKey } from "@/lib/dates";
 import { newId } from "@/lib/ids";
 import { ACCOUNT_LIMITS, accountLimitText } from "@/lib/limits";
 import { removePaymentsOfStudent, setPayment } from "@/lib/payments";
@@ -156,11 +156,16 @@ export const useStudio = () => {
       ? s.students.map((x) => (x.id === student.id ? student : x))
       : [...s.students, student];
     if (student.active) {
-      const before: CapacityData = { ...s, capacity: s.settings.capacity };
+      const before: CapacityData = { ...s, capacity: s.settings.capacity, today: todayKey(s.settings.timeZone) };
       const full = fullFixedSlot(before, { ...before, students }, student.slotIds);
-      const slot = s.slots.find((x) => x.id === full);
-      if (slot)
-        return `O horário de ${formatSlot(slot, s.settings.sessionMinutes)} já está com todas as vagas ocupadas. Desmarque esse horário para salvar.`;
+      const slot = s.slots.find((x) => x.id === full?.slotId);
+      if (full && slot) {
+        const { client, oneOff } = businessOf(s.settings);
+        const taken = `O horário de ${formatSlot(slot, s.settings.sessionMinutes)} já está com todas as vagas ocupadas`;
+        return full.date
+          ? `${taken} em ${formatDateBr(full.date)}, com uma reposição ou ${oneOff.label.toLowerCase()}. Libere a vaga na agenda, desmarque esse horário ou mude "${client.One} desde" para depois dessa data.`
+          : `${taken}. Desmarque esse horário para salvar.`;
+      }
     }
     update((latest) => ({ ...latest, students }));
     return null;

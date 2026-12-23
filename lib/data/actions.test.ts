@@ -250,14 +250,14 @@ describe("saveChanges", () => {
     const makeup: Booking = { ...cancelled, id: "mk", slotId: "s2", date: "2999-01-14", kind: "makeup", status: "scheduled" };
 
     /** O que a tela mostra, e o banco com isso mais o que o outro aparelho gravou depois. */
-    const studio = (screen: Booking[], otherDevice: Booking[] = []) => {
+    const studio = (screen: Booking[], otherDevice: Booking[] = [], others: Student[] = []) => {
       const state: StudioState = {
-        settings: DEFAULT_SETTINGS, plans: [], slots: grid, students: [ana], bookings: screen, blockedPeriods: [], payments: [],
+        settings: DEFAULT_SETTINGS, plans: [], slots: grid, students: [ana, ...others], bookings: screen, blockedPeriods: [], payments: [],
       };
       const tables = new Map<unknown, Record<string, unknown>[]>([
         [studioSettings, [settingsRow(3)]],
         [slots, grid.map((slot) => slotToRow("u1", slot))],
-        [students, [studentToRow("u1", ana)]],
+        [students, [ana, ...others].map((s) => studentToRow("u1", s))],
         [bookings, [...screen, ...otherDevice].map((b) => bookingToRow("u1", b))],
         [blockedPeriods, []],
       ]);
@@ -280,6 +280,16 @@ describe("saveChanges", () => {
       expect(await saveChanges("u1", diffStudio(state, withoutSlot(state, "s1")))).toBe("saved");
       expect(balance()).toBe(0);
       expect(savedBookings().map((b) => b.id)).toEqual(["ca", "mk"]);
+    });
+
+    it("recusa o aluno fixo novo que lotaria a aula da reposição que o outro aparelho marcou", async () => {
+      // a turma de 3 do s2 tem Bia e Caio; a Ana repõe na terceira vaga
+      const others = ["b", "c"].map((id): Student => ({ ...base, id, name: id, slotIds: ["s2"] }));
+      const { state, balance } = studio([cancelled], [makeup], others);
+      expect(balance()).toBe(0);
+      const novo: Student = { ...base, id: "n", name: "Nina", slotIds: ["s2"] };
+      expect(await saveChanges("u1", diffStudio(state, { ...state, students: [...state.students, novo] }))).toBe("full");
+      expect(balance()).toBe(0);
     });
 
     it("bloquear a data devolve o crédito da reposição que só o outro aparelho conhecia", async () => {

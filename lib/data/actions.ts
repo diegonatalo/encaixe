@@ -1,6 +1,6 @@
 "use server";
 
-import { and, between, count, eq, inArray, like, or, sql } from "drizzle-orm";
+import { and, between, count, eq, gte, inArray, like, or, sql } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
 import { consumeRateLimit } from "@/lib/account-rate-limit";
 import { exceedsCapacity, isEmptyTouch, touchedBy, type CapacityData, type CapacityTouch } from "@/lib/capacity";
@@ -155,15 +155,23 @@ async function mergeStudents(tx: Tx, userId: string, edited: Student[], bases: S
 /**
  * What the capacity check needs, as saved right now inside the transaction: who
  * holds a fixed seat (only the columns that say it, never the health texts or the
- * evolution notes), the bookings of the touched dates and of the students who got
- * a makeup (their credits), the blocked periods, the grid and the capacity. The
- * records are read only when the batch touches a session or a fixed slot.
+ * evolution notes), the bookings of the touched dates, the ones to come in the
+ * touched fixed slots and those of the students who got a makeup (their credits),
+ * the blocked periods, the grid and the capacity. The records are read only when
+ * the batch touches a session or a fixed slot.
  */
-async function loadCapacityData(tx: Tx, userId: string, touch: CapacityTouch): Promise<CapacityData> {
+async function loadCapacityData(tx: Tx, userId: string, touch: CapacityTouch, today: DateKey): Promise<CapacityData> {
   const dates = [...new Set(touch.sessions.map((s) => s.date))];
   const bookingRows = [];
   for (const part of chunks(dates))
     bookingRows.push(...(await tx.select().from(bookings).where(and(eq(bookings.userId, userId), inArray(bookings.date, part)))));
+  for (const part of chunks(touch.slotIds))
+    bookingRows.push(
+      ...(await tx
+        .select()
+        .from(bookings)
+        .where(and(eq(bookings.userId, userId), inArray(bookings.slotId, part), gte(bookings.date, today)))),
+    );
   for (const part of chunks(touch.creditStudentIds))
     bookingRows.push(
       ...(await tx.select().from(bookings).where(and(eq(bookings.userId, userId), inArray(bookings.studentId, part)))),
@@ -191,6 +199,7 @@ async function loadCapacityData(tx: Tx, userId: string, touch: CapacityTouch): P
     blockedPeriods: periodRows.map(blockedFromRow),
     slots: slotRows.map(slotFromRow),
     capacity: settingsRow ? settingsFromRow(settingsRow).capacity : DEFAULT_SETTINGS.capacity,
+    today,
   };
 }
 
@@ -349,6 +358,7 @@ export async function saveChanges(owner: unknown, input: unknown): Promise<SaveR
 
   const write = async (tx: Tx) => {
     const account = await lockAccount(tx, userId);
+    const today = todayKey(account ? settingsFromRow(account).timeZone : undefined);
     if (await removalsAreStale(tx, userId, changes)) throw new ConflictError();
     const editedStudents = await mergeStudents(tx, userId, changes.upsert.students, before.students);
     const upsert = await mergeOthers(tx, userId, changes);
@@ -358,7 +368,7 @@ export async function saveChanges(owner: unknown, input: unknown): Promise<SaveR
     // takes the seat back and spends the credit that class had earned.
     const removedBookings = before.bookings.filter((b) => remove.bookings.includes(b.id));
     const touch = touchedBy(upsert.bookings, editedStudents, removedBookings, before.bookings);
-    const capacityBefore = isEmptyTouch(touch) ? null : await loadCapacityData(tx, userId, touch);
+    const capacityBefore = isEmptyTouch(touch) ? null : await loadCapacityData(tx, userId, touch, today);
     // One batch never brings more slots than the cap, so the grid checks below
     // stay bounded even before the caps are counted again after the writes.
     if (upsert.slots.length > ACCOUNT_LIMITS.slots) throw new LimitError();
@@ -456,7 +466,6 @@ export async function saveChanges(owner: unknown, input: unknown): Promise<SaveR
         });
 
     await removeDependents(tx, userId, remove);
-    const today = todayKey(account ? settingsFromRow(account).timeZone : undefined);
     await removeBlockedMakeups(tx, userId, upsert.blockedPeriods, today);
     if (await missingReferences(tx, userId, newReferences(changes))) throw new ConflictError();
 
@@ -483,7 +492,7 @@ export async function saveChanges(owner: unknown, input: unknown): Promise<SaveR
         throw new ConflictError();
     }
 
-    if (capacityBefore && exceedsCapacity(capacityBefore, await loadCapacityData(tx, userId, touch), touch))
+    if (capacityBefore && exceedsCapacity(capacityBefore, await loadCapacityData(tx, userId, touch, today), touch))
       throw new FullError();
   };
 

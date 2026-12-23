@@ -1,5 +1,5 @@
 import { creditTotal } from "@/lib/credits";
-import { buildSession, type SeatStudent } from "@/lib/schedule";
+import { buildSession, isUpcoming, type SeatStudent } from "@/lib/schedule";
 import { studentsInSlot } from "@/lib/students";
 import type { BlockedPeriod, Booking, ClassSlot, DateKey, Student } from "@/types/pilates";
 
@@ -13,6 +13,8 @@ export type CapacityData = {
   blockedPeriods: BlockedPeriod[];
   slots: ClassSlot[];
   capacity: number;
+  /** Hoje no fuso do estúdio: as sessões que já passaram não contam para as vagas de um aluno fixo. */
+  today: DateKey;
 };
 
 /** O que um lote de mudanças pode ter lotado. */
@@ -70,21 +72,38 @@ const occupied = (data: CapacityData, slotId: string, date: DateKey) => {
   return buildSession(slot, date, data.students, data.bookings, data.blockedPeriods, data.capacity).occupied;
 };
 
+/** Horário fixo sem vaga: com alunos fixos demais (`date` nulo) ou só numa data, por um encaixe. */
+export type FullFixedSlot = { slotId: string; date: DateKey | null };
+
 /**
- * O primeiro dos horários fixos que ficou com mais alunos que a capacidade, ou
- * `null`. Só conta o que piorou de `before` para `after`: um aluno novo no
- * horário ou um inativo que voltou. A ficha confere o mesmo antes de salvar.
+ * O primeiro dos horários fixos que passou da capacidade, ou `null`: com mais
+ * alunos fixos que vagas, ou lotado numa data que já tem uma reposição ou um
+ * experimental marcado (a última delas, para a pessoa poder começar depois). Só
+ * olha as sessões que ainda não aconteceram e só conta o que piorou de `before`
+ * para `after`: um aluno novo no horário ou um inativo que voltou. A ficha
+ * confere o mesmo antes de salvar.
  */
-export const fullFixedSlot = (before: CapacityData, after: CapacityData, slotIds: string[]): string | null =>
-  slotIds.find((slotId) => {
-    const now = studentsInSlot(slotId, after.students).length;
-    return now > after.capacity && now > studentsInSlot(slotId, before.students).length;
-  }) ?? null;
+export const fullFixedSlot = (before: CapacityData, after: CapacityData, slotIds: string[]): FullFixedSlot | null => {
+  const { capacity, today } = after;
+  for (const slotId of slotIds) {
+    const enrolled = studentsInSlot(slotId, after.students).length;
+    if (enrolled > capacity && enrolled > studentsInSlot(slotId, before.students).length) return { slotId, date: null };
+    const dates = after.bookings
+      .filter((b) => b.slotId === slotId && b.kind !== "regular" && b.status !== "cancelled" && isUpcoming(b, today))
+      .map((b) => b.date);
+    const full = [...new Set(dates)].filter((date) => {
+      const now = occupied(after, slotId, date);
+      return now > capacity && now > occupied(before, slotId, date);
+    });
+    if (full.length > 0) return { slotId, date: full.sort()[full.length - 1] };
+  }
+  return null;
+};
 
 /**
  * `true` quando o lote passou do limite: uma sessão acima da capacidade, um horário
- * fixo com mais alunos que a capacidade ou um aluno com mais reposições que créditos
- * (inclusive ao reativar a aula desmarcada que gerou o crédito já usado).
+ * fixo sem vaga para quem entrou nele (veja `fullFixedSlot`) ou um aluno com mais
+ * reposições que créditos (inclusive ao reativar a aula desmarcada que gerou o crédito já usado).
  * Só conta o que o lote piorou: o que já estava acima antes (a capacidade diminuiu
  * depois, por exemplo) não trava as outras gravações. São as mesmas regras da tela
  * (`canAddToSession`, `eligibleForMakeup` e a ficha), conferidas de novo no servidor
