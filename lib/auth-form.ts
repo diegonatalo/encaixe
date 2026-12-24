@@ -72,7 +72,7 @@ type AuthError = { code?: string; status?: number } | null | undefined;
 /** Mensagem em português para um erro devolvido pelo Better Auth. */
 export function authErrorMessage(error: AuthError): string {
   if (error?.status === 429)
-    return "Muitas tentativas seguidas. Espere um minuto e tente de novo.";
+    return "Muitas tentativas seguidas. Espere alguns minutos e tente de novo.";
   switch (error?.code) {
     case "INVALID_EMAIL_OR_PASSWORD":
       return "E-mail ou senha incorretos.";

@@ -68,7 +68,7 @@ describe("authErrorMessage", () => {
   });
 
   it("muitas tentativas vira um pedido para esperar", () => {
-    expect(authErrorMessage({ status: 429 })).toMatch(/Espere um minuto/);
+    expect(authErrorMessage({ status: 429 })).toMatch(/Espere alguns minutos/);
   });
 
   it("erro desconhecido ou sem resposta tem uma mensagem genérica", () => {
