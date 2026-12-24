@@ -5,7 +5,7 @@ import { PrintButton } from "@/components/print-button";
 import { PRIVACY_EMAIL, SITE_NAME, SOURCE_URL } from "@/lib/site";
 
 /** Data da última mudança nos textos (`AAAA-MM-DD`). */
-const UPDATED_AT = "2026-12-23";
+const UPDATED_AT = "2026-12-24";
 
 const linkClass = "font-semibold text-primary underline underline-offset-2";
 const listClass = "flex list-disc flex-col gap-2 pl-6";
@@ -199,7 +199,7 @@ export const PrivacyPage = () => (
                   O <strong>Neon</strong> (Neon Inc., Estados Unidos), onde fica o banco de dados com a conta e os dados do app, inclusive os de
                   saúde. O banco fica na região de <strong>São Paulo</strong>, mas a empresa fica nos Estados Unidos e
                   pode tratar dados fora do Brasil, por exemplo em suporte e manutenção (transferência internacional,
-                  art. 33). O Neon guarda um histórico de recuperação do banco por até 7 dias.
+                  art. 33). O Neon guarda um histórico de recuperação do banco por até 6 horas.
                 </li>
                 <li>
                   O <strong>Resend</strong> (Estados Unidos), que entrega os e-mails da conta: o link para confirmar o
@@ -232,8 +232,8 @@ export const PrivacyPage = () => (
                 </li>
                 <li>
                   <strong>Excluir conta</strong> apaga na hora a conta, as sessões, os links de e-mail e todos os dados
-                  do app, sem como recuperar. As cópias do histórico de recuperação do Neon somem sozinhas em até 7
-                  dias, e o registro de envio dos e-mails no Resend some no prazo dele.
+                  do app, sem como recuperar. As cópias do histórico de recuperação do Neon somem sozinhas em até 6
+                  horas, e o registro de envio dos e-mails no Resend some no prazo dele.
                 </li>
               </ul>
               <p>
@@ -310,7 +310,7 @@ export const TermsPage = () => (
           content: (
             <p>
               Os dados ficam na sua conta. Excluir a conta apaga todos eles do app na hora, sem como recuperar; as
-              cópias do histórico de recuperação do banco (Neon) somem sozinhas em até 7 dias. Detalhes em{" "}
+              cópias do histórico de recuperação do banco (Neon) somem sozinhas em até 6 horas. Detalhes em{" "}
               <Link href="/privacidade" className={linkClass}>
                 Privacidade
               </Link>
