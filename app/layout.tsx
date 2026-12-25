@@ -16,8 +16,6 @@ export const metadata: Metadata = {
   title: { default: SITE_NAME, template: `%s | ${SITE_NAME}` },
   description: SITE_DESCRIPTION,
   icons: { icon: "/icon.svg" },
-  // Uso pessoal da instrutora: não deve aparecer em buscadores.
-  robots: { index: false, follow: false },
   openGraph: {
     title: SITE_NAME,
     description: SITE_DESCRIPTION,

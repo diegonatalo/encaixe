@@ -7,4 +7,4 @@ Na Vercel, com o banco Postgres do Neon ligado pela integração da Vercel (ela 
 - O script `vercel-build` aplica as migrações pendentes (`drizzle-kit migrate`) antes do build. A Vercel só publica a `main` (`vercel.json`).
 - As funções rodam em São Paulo (`gru1`), junto do banco: é escolhido em Settings > Functions > Function Regions, na Vercel, e vale a partir do deploy seguinte. Se mudar, atualize a política de privacidade.
 - `NEXT_PUBLIC_SITE_URL` é opcional e define o endereço usado em metadados e no sitemap; sem ela vale `https://dn-encaixe.vercel.app`.
-- O app logado (`/app`) e a API pedem `noindex` e ficam fora do `robots.txt`.
+- A página inicial, as páginas legais e o termo de consentimento podem aparecer na busca e estão no `sitemap.xml`. O app logado (`/app`) e as telas da conta (entrar, criar conta, senha e confirmação) pedem `noindex`; o `robots.txt` também bloqueia `/app` e a API.

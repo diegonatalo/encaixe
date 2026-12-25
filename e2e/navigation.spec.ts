@@ -1,4 +1,5 @@
 import { expect, test as publicTest, type Page } from "@playwright/test";
+import { ROUTES } from "@/lib/site";
 import { test } from "./fixtures";
 
 const collectErrors = (page: Page) => {
@@ -26,6 +27,29 @@ for (const { path, heading } of PAGES) {
     expect(errors).toEqual([]);
   });
 }
+
+const robotsMeta = (page: Page) => page.locator('meta[name="robots"]');
+
+publicTest("as páginas do sitemap podem aparecer na busca", async ({ page }) => {
+  for (const route of ROUTES) {
+    expect((await page.goto(route))?.status(), route).toBe(200);
+    await expect(robotsMeta(page), route).toHaveCount(0);
+  }
+});
+
+publicTest("as telas da conta ficam fora da busca", async ({ page }) => {
+  for (const route of ["/entrar", "/cadastro", "/recuperar-senha", "/redefinir-senha", "/confirmar-email"]) {
+    await page.goto(route);
+    await expect(robotsMeta(page), route).toHaveAttribute("content", /noindex/);
+  }
+});
+
+test("o app logado fica fora da busca", async ({ page }) => {
+  for (const { path } of PAGES) {
+    await page.goto(path);
+    await expect(robotsMeta(page), path).toHaveAttribute("content", /noindex/);
+  }
+});
 
 test("endereço desconhecido mostra a página 404", async ({ page }) => {
   const response = await page.goto("/nao-existe");

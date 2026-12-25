@@ -190,6 +190,19 @@ describe("AgendaScreen", () => {
     expect(within(strip).getAllByRole("button")).toHaveLength(7);
   });
 
+  it("numa semana passada, diz que só a presença marcada fica no histórico", async () => {
+    seedStudio({ slots: [slot], students: [person("a", "Ana")] });
+    const user = userEvent.setup();
+    renderStudio(<AgendaScreen />);
+
+    const note = /Só a presença marcada fica no histórico/;
+    expect(screen.queryByText(note)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Semana anterior" }));
+    expect(screen.getByText(note)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Ir para hoje" }));
+    expect(screen.queryByText(note)).not.toBeInTheDocument();
+  });
+
   it("desmarcar libera a vaga da sessão", async () => {
     seedStudio({
       slots: [slot],
