@@ -6,11 +6,14 @@ import { emptyChanges } from "@/lib/studio-changes";
 
 const transaction = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/db", () => ({ db: { transaction } }));
-vi.mock("@/lib/session", () => ({ getCurrentUser: async () => ({ id: "u1" }) }));
+const user = vi.hoisted(() => ({ current: { id: "u1" } as { id: string } | null }));
+vi.mock("@/lib/session", () => ({ getCurrentUser: async () => user.current }));
+const loadStudio = vi.hoisted(() => vi.fn(async (userId: string) => ({ owner: userId })));
+vi.mock("./queries", () => ({ loadStudio }));
 const consumeRateLimit = vi.hoisted(() => vi.fn<(key: string, limit: unknown) => Promise<boolean>>(async () => true));
 vi.mock("@/lib/account-rate-limit", () => ({ consumeRateLimit }));
 
-import { saveChanges } from "./actions";
+import { reloadStudio, saveChanges } from "./actions";
 import { DEFAULT_SETTINGS } from "@/lib/constants";
 import { creditTotal } from "@/lib/credits";
 import { blockedPeriods, bookings, payments, plans, slots, students, studioSettings } from "@/lib/db/schema";
@@ -24,12 +27,41 @@ const base = { ...createEmptyStudent("a", "2026-01-01"), name: "Ana" };
 
 beforeEach(() => {
   transaction.mockReset();
+  loadStudio.mockClear();
+  user.current = { id: "u1" };
 });
 afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe("reloadStudio", () => {
+  it("lê os dados da conta da tela", async () => {
+    expect(await reloadStudio("u1")).toEqual({ owner: "u1" });
+  });
+
+  it("não lê nada sem sessão, com outra conta ou acima do limite", async () => {
+    consumeRateLimit.mockResolvedValueOnce(false);
+    expect(await reloadStudio("u1")).toBeNull();
+    user.current = { id: "u2" };
+    expect(await reloadStudio("u1")).toBeNull();
+    user.current = null;
+    expect(await reloadStudio("u1")).toBeNull();
+    expect(loadStudio).not.toHaveBeenCalled();
+  });
+});
+
 describe("saveChanges", () => {
+  it.each([null, { id: "u2" }])("sem a conta da tela, não grava e diz por quê (%j)", async (other) => {
+    user.current = other;
+    expect(await saveChanges("u1", emptyChanges())).toBe("signed-out");
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
+  it("recusa dados fora do formato", async () => {
+    expect(await saveChanges("u1", { upsert: "x" })).toBe("invalid");
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
   it("recusa sem abrir transação quando a conta passou do limite de gravações", async () => {
     consumeRateLimit.mockResolvedValueOnce(false);
     expect(await saveChanges("u1", emptyChanges())).toBe("busy");
@@ -324,6 +356,47 @@ describe("saveChanges", () => {
       expect(await saveChanges("u1", diffStudio(state, { ...state, blockedPeriods: [holiday] }))).toBe("saved");
       expect(balance()).toBe(1);
       expect(savedBookings().map((b) => b.id)).toEqual(["ca"]);
+    });
+
+    it("bloquear a data tira o crédito da aula que o outro aparelho desmarcou nela", async () => {
+      const { state, balance } = studio([], [cancelled]);
+      expect(balance()).toBe(1);
+      const holiday = { id: "p1", startDate: cancelled.date, endDate: cancelled.date, reason: "Feriado" };
+      expect(await saveChanges("u1", diffStudio(state, { ...state, blockedPeriods: [holiday] }))).toBe("saved");
+      expect(balance()).toBe(0);
+    });
+
+    it("bloquear a data mantém a aula desmarcada cujo crédito já foi usado em outro dia", async () => {
+      const { state, balance, savedBookings } = studio([], [cancelled, makeup]);
+      const holiday = { id: "p1", startDate: cancelled.date, endDate: cancelled.date, reason: "Feriado" };
+      expect(await saveChanges("u1", diffStudio(state, { ...state, blockedPeriods: [holiday] }))).toBe("saved");
+      expect(balance()).toBe(0);
+      expect(savedBookings().map((b) => b.id)).toEqual(["ca", "mk"]);
+    });
+
+    it("trocar o horário fixo tira o crédito da aula que o outro aparelho desmarcou no antigo", async () => {
+      const { state, balance } = studio([], [cancelled]);
+      const moved = { ...state, students: [{ ...ana, slotIds: ["s2"] }] };
+      expect(await saveChanges("u1", diffStudio(state, moved))).toBe("saved");
+      expect(balance()).toBe(0);
+    });
+
+    it("o mesmo lote enviado de novo (a resposta se perdeu na rede) não grava em dobro", async () => {
+      const { state, savedBookings, balance } = studio([cancelled]);
+      const changes = diffStudio(state, { ...state, bookings: [cancelled, makeup] });
+      expect(await saveChanges("u1", changes)).toBe("saved");
+      expect(await saveChanges("u1", changes)).toBe("saved");
+      expect(savedBookings().map((b) => b.id)).toEqual(["ca", "mk"]);
+      expect(balance()).toBe(0);
+    });
+
+    it("o lote reenviado não passa por cima do que outro aparelho mudou no meio", async () => {
+      const { state, savedBookings } = studio([makeup, cancelled]);
+      const marked = (status: Booking["status"]) =>
+        diffStudio(state, { ...state, bookings: [{ ...makeup, status }, cancelled] });
+      expect(await saveChanges("u1", marked("absent"))).toBe("saved");
+      expect(await saveChanges("u1", marked("present"))).toBe("conflict");
+      expect(savedBookings().find((b) => b.id === "mk")?.status).toBe("absent");
     });
   });
 

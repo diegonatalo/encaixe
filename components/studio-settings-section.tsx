@@ -10,12 +10,13 @@ import {
   SESSION_MINUTES_RANGE,
   TIME_ZONE_OPTIONS,
 } from "@/lib/settings";
+import { useHoldReload } from "@/hooks/use-studio";
 import { businessOf } from "@/lib/business";
 import { fieldOfError } from "@/lib/field-error";
 import type { StudioSettings } from "@/types/pilates";
 
 type Props = {
-  /** Configurações atuais; o formulário parte delas ao montar. */
+  /** Configurações atuais; o formulário parte delas e as segue enquanto ninguém digita. */
   settings: StudioSettings;
   /** Devolve a mensagem de erro, ou `null` quando salvou. */
   onSave: (settings: StudioSettings) => string | null;
@@ -46,6 +47,13 @@ const toNumber = (value: string) => (value.trim() === "" ? Number.NaN : Number(v
 export const StudioSettingsSection = ({ settings, onSave }: Props) => {
   const id = useId();
   const [draft, setDraft] = useState<Draft>(() => toDraft(settings));
+  const [shown, setShown] = useState(settings);
+  // outro aparelho mudou as configurações: sem isso, salvar aqui voltaria as antigas
+  if (shown !== settings) {
+    setShown(settings);
+    setDraft(toDraft(settings));
+  }
+  useHoldReload("settings", JSON.stringify(draft) !== JSON.stringify(toDraft(settings)));
   const business = businessOf(settings);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);

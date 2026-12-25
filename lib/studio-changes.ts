@@ -65,16 +65,32 @@ export const emptyChanges = (): StudioChanges => ({
   remove: { plans: [], slots: [], students: [], bookings: [], blockedPeriods: [], payments: [] },
 });
 
+/**
+ * The records as the server leaves them when these slots are deleted: it takes each
+ * one out of every record by itself (`removeDependents`), so that is not an edit to send.
+ * Sending the whole records, twice each, could pass the body limit of a Server Action.
+ */
+const withoutDeletedSlots = (students: Student[], prev: ClassSlot[], next: ClassSlot[]): Student[] => {
+  const kept = new Set(next.map((slot) => slot.id));
+  const deleted = new Set(prev.filter((slot) => !kept.has(slot.id)).map((slot) => slot.id));
+  if (deleted.size === 0) return students;
+  return students.map((s) =>
+    s.slotIds.some((id) => deleted.has(id)) ? { ...s, slotIds: s.slotIds.filter((id) => !deleted.has(id)) } : s,
+  );
+};
+
 /** What changed from `prev` to `next`: new and edited rows, and rows that are gone. */
 export const diffStudio = (prev: StudioState, next: StudioState): StudioChanges => {
   const changes = emptyChanges();
+  const students = withoutDeletedSlots(prev.students, prev.slots, next.slots);
   if (!same(prev.settings, next.settings)) {
     changes.settings = next.settings;
     changes.before.settings = prev.settings;
   }
   for (const list of LIST_KEYS) {
     if (prev[list] === next[list]) continue;
-    const before = new Map<string, unknown>(prev[list].map((item) => [keyOf(list, item), item]));
+    const rows = list === "students" ? students : prev[list];
+    const before = new Map<string, unknown>(rows.map((item) => [keyOf(list, item), item]));
     const seen = new Set<string>();
     for (const item of next[list]) {
       const key = keyOf(list, item);

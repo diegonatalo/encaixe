@@ -24,10 +24,11 @@ import { overlappingPairs } from "@/lib/settings";
 import { mergeStudent } from "@/lib/student-merge";
 import { same } from "@/lib/three-way";
 import { parseChanges } from "@/lib/schema";
-import { paymentKey, type StudioChanges } from "@/lib/studio-changes";
+import { paymentKey, type StudioChanges, type StudioState } from "@/lib/studio-changes";
 import { breaksPlans, mergeBookings, mergePayment, mergeRows, mergeSettings } from "@/lib/studio-merge";
 import type { SaveResult } from "@/lib/studio-store";
 import type { BlockedPeriod, Booking, DateKey, Student } from "@/types/pilates";
+import { loadStudio } from "./queries";
 import {
   blockedFromRow,
   blockedToRow,
@@ -55,11 +56,10 @@ import {
  * instead of writing one person's data into the other's account.
  */
 
-async function requireUserId(owner: unknown) {
+/** The signed-in account, or `null` when it is not (or no longer) the one of the screen. */
+async function ownerId(owner: unknown) {
   const user = await getCurrentUser();
-  if (!user) throw new Error("Sessão expirada. Entre de novo.");
-  if (user.id !== owner) throw new Error("Outra conta entrou neste navegador.");
-  return user.id;
+  return user && user.id === owner ? user.id : null;
 }
 
 /** Postgres accepts up to 65535 parameters per query; big restores go in chunks. */
@@ -406,11 +406,12 @@ async function missingReferences(tx: Tx, userId: string, refs: ReturnType<typeof
 
 /** Applies one batch of changes from the app, all or nothing. */
 export async function saveChanges(owner: unknown, input: unknown): Promise<SaveResult> {
-  const userId = await requireUserId(owner);
+  const userId = await ownerId(owner);
+  if (!userId) return "signed-out";
   // before any parsing or locking: a flood of saves costs one small statement each
   if (!(await consumeRateLimit(saveLimitKey(userId), SAVE_RATE))) return "busy";
   const changes = parseChanges(input);
-  if (!changes) throw new Error("Dados inválidos.");
+  if (!changes) return "invalid";
   const { before, remove } = changes;
 
   const write = async (tx: Tx) => {
@@ -566,4 +567,15 @@ export async function saveChanges(owner: unknown, input: unknown): Promise<SaveR
     console.error("saveChanges failed", typeof code === "string" ? code : "no code");
     throw new Error("Não foi possível salvar.");
   }
+}
+
+/**
+ * What is saved now, for a screen that was left open while another device worked.
+ * `null` when it cannot be shown there: another account signed in, or the account
+ * passed the limit it shares with the saves.
+ */
+export async function reloadStudio(owner: unknown): Promise<StudioState | null> {
+  const userId = await ownerId(owner);
+  if (!userId || !(await consumeRateLimit(saveLimitKey(userId), SAVE_RATE))) return null;
+  return loadStudio(userId);
 }

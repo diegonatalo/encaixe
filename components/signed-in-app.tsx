@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { AppShell } from "@/components/app-shell";
 import { BusinessGate } from "@/components/business-gate";
 import { StudioProvider } from "@/components/studio-provider";
-import { saveChanges } from "@/lib/data/actions";
+import { reloadStudio, saveChanges } from "@/lib/data/actions";
 import { loadStudio } from "@/lib/data/queries";
 import { paths } from "@/lib/paths";
 import { getCurrentUser } from "@/lib/session";
@@ -23,6 +23,7 @@ export const SignedInApp = async ({ children }: { children: ReactNode }) => {
       account={{ id: user.id, name: user.name, email: user.email }}
       // presa ao dono destes dados: com outra conta logada, o servidor recusa
       save={saveChanges.bind(null, user.id)}
+      load={reloadStudio.bind(null, user.id)}
     >
       <AppShell>
         <BusinessGate>{children}</BusinessGate>

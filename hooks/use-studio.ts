@@ -1,4 +1,4 @@
-import { createContext, useContext, useSyncExternalStore } from "react";
+import { createContext, useContext, useEffect, useSyncExternalStore } from "react";
 import { businessOf, countOf, pickBusiness } from "@/lib/business";
 import { fullFixedSlot, type CapacityData } from "@/lib/capacity";
 import { formatDateBr, todayKey } from "@/lib/dates";
@@ -57,6 +57,17 @@ const useStudioStore = () => {
 export const useSyncStatus = () => {
   const store = useStudioStore();
   return useSyncExternalStore(store.subscribe, store.getStatus, store.getStatus);
+};
+
+/**
+ * Enquanto o formulário `name` estiver aberto com um rascunho, os dados embaixo dele
+ * não mudam sozinhos (`store.reload`): salvar depois passaria por cima do que o outro
+ * aparelho gravou. Sem limpeza no efeito de propósito: a tela escondida pelo Next roda
+ * a limpeza, mas o rascunho continua lá.
+ */
+export const useHoldReload = (name: string, open: boolean) => {
+  const store = useStudioStore();
+  useEffect(() => store.hold(name, open), [store, name, open]);
 };
 
 /** Vocabulário e ficha do ramo da conta, para componentes que só exibem dados. */
