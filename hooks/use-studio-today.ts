@@ -10,8 +10,7 @@ const subscribe = (onChange: () => void) => {
 /**
  * Data de hoje no fuso do estúdio (das configurações), no formato "AAAA-MM-DD",
  * e não no fuso do aparelho. Vazia no servidor e na hidratação: a data só é
- * calculada no navegador (sem `new Date()` no render). O `useToday` do modelo
- * segue o fuso do aparelho.
+ * calculada no navegador (sem `new Date()` no render).
  */
 export const useStudioToday = (timeZone: string): string => {
   const snapshot = useCallback(() => todayKey(timeZone), [timeZone]);

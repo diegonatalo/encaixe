@@ -10,7 +10,6 @@ export const SITE_NAME = "Encaixe";
 export const SITE_DESCRIPTION =
   "Agenda, fichas e mensalidades para quem atende com hora marcada: estúdios, personal, professores, psicólogos e barbearias.";
 
-/** Rotas públicas, usadas pelo sitemap. */
 /** Rotas públicas, usadas pelo sitemap. As telas do app têm dados dos alunos e ficam fora. */
 export const ROUTES = ["/", "/privacidade", "/termos", "/termos/consentimento"];
 
