@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BUSINESSES } from "@/lib/business";
+import { BUSINESS_ORDER, BUSINESSES } from "@/lib/business";
 import { DEFAULT_SETTINGS } from "@/lib/constants";
 import type { StudioState } from "@/lib/studio-changes";
 import { createEmptyStudent } from "@/lib/students";
@@ -87,8 +87,19 @@ describe("studentRecordText", () => {
     expect(text).not.toMatch(/Bia|Caio|17\/03\/2025|Natal/);
   });
 
-  it("no ramo sem ficha de saúde, não mostra a seção", () => {
-    const barber = studentRecordText(ana, { business: BUSINESSES.barber, state, exportedAt: "2026-12-10", siteName: "Encaixe" });
-    expect(barber).not.toMatch(/Hérnia|Consentimento/);
+  it("no ramo sem ficha de saúde, não mostra a seção de quem não tem o que mostrar", () => {
+    const barber = studentRecordText(bia, { business: BUSINESSES.barber, state, exportedAt: "2026-12-10", siteName: "Encaixe" });
+    expect(barber).not.toMatch(/saúde|Consentimento|emergência|Objetivos/i);
+  });
+
+  it.each(BUSINESS_ORDER)("traz todo campo preenchido, mesmo de outro ramo (%s)", (type) => {
+    const full: Student = {
+      ...ana,
+      goals: "Correr 5 km",
+      health: { ...ana.health, surgeries: "Joelho 2020", restrictions: "Não pular" },
+    };
+    const text = studentRecordText(full, { business: BUSINESSES[type], state, exportedAt: "2026-12-10", siteName: "Encaixe" });
+    for (const value of ["Hérnia L4", "Joelho 2020", "Não pular", "Tem liberação médica: sim", "Rui 1199", "Correr 5 km", "registrado em 01/02/2025"])
+      expect(text).toContain(value);
   });
 });

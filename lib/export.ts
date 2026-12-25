@@ -1,14 +1,15 @@
-import type { BusinessConfig } from "@/lib/business";
+import { recordFieldsOf, type BusinessConfig } from "@/lib/business";
 import { formatDateBr } from "@/lib/dates";
 import { formatCurrency, formatMonth } from "@/lib/payments";
 import { feeAmount, findPlan } from "@/lib/plans";
 import { formatSlot } from "@/lib/slots";
 import type { StudioState } from "@/lib/studio-changes";
+import { foldText } from "@/lib/text";
 import type { Booking, BookingStatus, DateKey, Student } from "@/types/pilates";
 
 /*
- * Direitos do titular (LGPD, art. 18): o dono da conta baixa tudo o que o app guarda
- * dele (portabilidade), e o profissional entrega ao cliente uma cópia da ficha (acesso).
+ * Direitos do titular (LGPD, art. 18): o dono da conta baixa os dados da conta e do
+ * app (portabilidade), e o profissional entrega ao cliente uma cópia da ficha (acesso).
  * Tudo é montado no navegador, com os dados que a tela já tem: nada passa por URL nem log.
  */
 
@@ -22,7 +23,7 @@ export type AccountExport = {
   account: { name: string; email: string };
 } & StudioState;
 
-/** Tudo o que a conta guarda: os dados da conta e todas as tabelas do estúdio. */
+/** O nome, o e-mail e todas as tabelas do estúdio (as sessões e os limites de uso não vão no arquivo). */
 export const accountExport = (
   account: { name: string; email: string },
   state: StudioState,
@@ -43,11 +44,7 @@ export const accountExport = (
 
 /** Nome de arquivo sem acento nem espaço: "ficha-ana-souza-2026-12-10.txt". */
 export const exportFileName = (parts: string[], date: DateKey, extension: string): string => {
-  const slug = parts
-    .join(" ")
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase()
+  const slug = foldText(parts.join(" "))
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
   return `${slug || "ficha"}-${date}.${extension}`;
@@ -72,11 +69,13 @@ export type StudentRecordContext = {
 /**
  * A ficha de um cliente em texto simples, para entregar a ele quando pedir (acesso aos
  * próprios dados). Leva só o que é dele: a ficha, os horários, as presenças e os pagamentos.
+ * Os campos preenchidos quando a conta usava outro ramo vão também (`recordFieldsOf`).
  */
 export const studentRecordText = (student: Student, { business, state, exportedAt, siteName }: StudentRecordContext): string => {
   const lines: string[] = [];
   const section = (title: string) => lines.push("", title.toUpperCase());
   const field = (label: string, value: string) => lines.push(`${label}: ${value.trim() || "—"}`);
+  const { record, emergencyContact, goals } = recordFieldsOf(business, student);
 
   lines.push(`Ficha de ${student.name}`, `Exportada do ${siteName} em ${formatDateBr(exportedAt)}`);
 
@@ -86,14 +85,13 @@ export const studentRecordText = (student: Student, { business, state, exportedA
   field("Data de nascimento", student.birthDate ? formatDateBr(student.birthDate) : "");
   field(`${business.client.One} desde`, formatDateBr(student.startedAt));
   field("Situação", student.active ? "ativo" : "inativo");
-  if (business.emergencyContact) field(business.emergencyContact.label, student.health.emergencyContact);
+  if (emergencyContact) field(emergencyContact.label, student.health.emergencyContact);
 
   section("Horários fixos");
   const slots = state.slots.filter((slot) => student.slotIds.includes(slot.id));
   if (slots.length === 0) lines.push("Nenhum");
   for (const slot of slots) lines.push(`- ${formatSlot(slot, state.settings.sessionMinutes)}`);
 
-  const record = business.record;
   if (record) {
     section(record.legend);
     for (const key of ["injuries", "surgeries", "restrictions"] as const) {
@@ -109,7 +107,7 @@ export const studentRecordText = (student: Student, { business, state, exportedA
 
   section(business.attention.legend);
   field(business.attention.label, student.attention);
-  if (business.goals) field(business.goals.label, student.goals);
+  if (goals) field(goals.label, student.goals);
 
   section(business.evolution.legend);
   if (student.evolution.length === 0) lines.push("Nenhuma");

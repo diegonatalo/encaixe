@@ -1,4 +1,5 @@
-import type { BusinessType, StudioSettings } from "@/types/pilates";
+import { hasHealthData } from "@/lib/students";
+import type { BusinessType, Student, StudioSettings } from "@/types/pilates";
 
 /**
  * Each business uses the same flow (weekly grid, fixed clients, plans, one-off
@@ -152,6 +153,43 @@ export const BUSINESS_ORDER: BusinessType[] = ["pilates", "personal", "tutor", "
 /** Accounts from before the choice existed were all pilates studios. */
 export const businessOf = (settings: Pick<StudioSettings, "businessType">): BusinessConfig =>
   BUSINESSES[settings.businessType ?? "pilates"];
+
+type RecordFields = Pick<BusinessConfig, "record" | "emergencyContact" | "goals">;
+
+/** Rótulos neutros: a ficha não diz em qual ramo o campo foi preenchido. */
+const FROM_ANOTHER_BUSINESS = {
+  record: {
+    legend: "Dados de saúde",
+    injuries: { label: "Lesões, condições ou demanda inicial" },
+    surgeries: { label: "Cirurgias ou medicação em uso" },
+    restrictions: { label: "Restrições ou acompanhamento médico" },
+    clearance: "Tem liberação médica",
+  },
+  emergencyContact: { label: "Contato de emergência" },
+  goals: { label: "Objetivos" },
+} satisfies RecordFields;
+
+/**
+ * Os campos que a ficha deste cliente mostra: os do ramo da conta e os que ele não usa,
+ * mas que ficaram preenchidos antes de a conta trocar de ramo. Sem isso, o dado continuaria
+ * guardado sem ninguém ver, entregar ao cliente nem apagar.
+ */
+export const recordFieldsOf = (
+  business: BusinessConfig,
+  student: Pick<Student, "health" | "goals">,
+): RecordFields => {
+  const other = FROM_ANOTHER_BUSINESS;
+  const record = business.record ?? (hasHealthData(student) ? other.record : null);
+  return {
+    record: record && {
+      ...record,
+      clearance: record.clearance ?? (student.health.medicalClearance ? other.record.clearance : null),
+    },
+    emergencyContact:
+      business.emergencyContact ?? (student.health.emergencyContact.trim() ? other.emergencyContact : null),
+    goals: business.goals ?? (student.goals.trim() ? other.goals : null),
+  };
+};
 
 /** "1 aula", "3 sessões". */
 export const countOf = (count: number, word: Noun) => `${count} ${count === 1 ? word.one : word.many}`;
