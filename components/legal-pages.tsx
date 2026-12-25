@@ -5,7 +5,8 @@ import { PrintButton } from "@/components/print-button";
 import { PRIVACY_EMAIL, SITE_NAME, SOURCE_URL } from "@/lib/site";
 
 /** Data da última mudança nos textos (`AAAA-MM-DD`). */
-const UPDATED_AT = "2026-12-24";
+const PRIVACY_UPDATED_AT = "2026-12-25";
+const TERMS_UPDATED_AT = "2026-12-24";
 
 const linkClass = "font-semibold text-primary underline underline-offset-2";
 const listClass = "flex list-disc flex-col gap-2 pl-6";
@@ -21,7 +22,7 @@ export const PrivacyPage = () => (
     <LegalPage
       title="Privacidade"
       summary={`O ${SITE_NAME} guarda os dados de quem usa o app e dos clientes dele num banco de dados ligado à conta. Esta página diz o que é guardado, para quê, por quanto tempo, quem consegue ler e como apagar.`}
-      updatedAt={UPDATED_AT}
+      updatedAt={PRIVACY_UPDATED_AT}
       sections={[
         {
           id: "responsavel",
@@ -42,40 +43,47 @@ export const PrivacyPage = () => (
           id: "dados-da-conta",
           title: "Dados da conta",
           content: (
-            <ul className={listClass}>
-              <li>
-                <strong>Nome, e-mail e senha</strong> (a senha fica só como hash, não dá para ler de volta): para entrar
-                na conta e mandar os e-mails dela. Base legal: execução do contrato. Ficam até você excluir a conta.
-              </li>
-              <li>
-                <strong>Endereço IP e navegador de cada login</strong>: para manter você conectado e proteger a conta.
-                Base legal: legítimo interesse (segurança). Ficam até você sair ou até a sessão vencer (30 dias sem
-                uso); a sessão vencida é apagada automaticamente.
-              </li>
-              <li>
-                <strong>Contagem de tentativas, com o IP</strong> (entrar, criar conta, pedir e-mail): para limitar
-                tentativas e evitar abusos. Base legal: legítimo interesse (segurança). Não fica ligada à conta e é
-                apagada automaticamente 1 dia depois da última tentativa.
-              </li>
-              <li>
-                <strong>Contagem de e-mails enviados a cada endereço</strong>: para ninguém encher a caixa de outra
-                pessoa. No lugar do e-mail fica um código gerado a partir dele (hash SHA-256). Base legal: legítimo
-                interesse (segurança). É apagada automaticamente junto com a contagem de tentativas.
-              </li>
-              <li>
-                <strong>Contagem de gravações da conta no último minuto</strong>: para evitar abusos. Base legal:
-                legítimo interesse. Sai junto com a conta.
-              </li>
-              <li>
-                <strong>Links de confirmar o e-mail e de trocar a senha</strong>: para confirmar que o e-mail é seu.
-                Base legal: execução do contrato. Vencem em 24 horas (confirmação) ou 1 hora (senha) e são apagados
-                automaticamente depois disso.
-              </li>
-              <li>
-                <strong>Cadastro que nunca confirmou o e-mail</strong>: fica para a pessoa poder confirmar depois.
-                Base legal: execução do contrato. É apagado automaticamente depois de 7 dias.
-              </li>
-            </ul>
+            <>
+              <ul className={listClass}>
+                <li>
+                  <strong>Nome, e-mail e senha</strong> (a senha fica só como hash, não dá para ler de volta): para entrar
+                  na conta e mandar os e-mails dela. Base legal: execução do contrato. Ficam até você excluir a conta.
+                </li>
+                <li>
+                  <strong>Endereço IP e navegador de cada login</strong>: para manter você conectado e proteger a conta.
+                  Base legal: legítimo interesse (segurança). Ficam até você sair ou até a sessão vencer (30 dias sem
+                  uso); a sessão vencida sai na limpeza automática, explicada abaixo.
+                </li>
+                <li>
+                  <strong>Contagem de tentativas, com o IP</strong> (entrar, criar conta, pedir e-mail): para limitar
+                  tentativas e evitar abusos. Base legal: legítimo interesse (segurança). Não fica ligada à conta. Fica
+                  até 1 dia depois da última tentativa, e então sai na limpeza automática.
+                </li>
+                <li>
+                  <strong>Contagem de e-mails enviados a cada endereço</strong>: para ninguém encher a caixa de outra
+                  pessoa. No lugar do e-mail fica um código gerado a partir dele (hash SHA-256). Base legal: legítimo
+                  interesse (segurança). Sai na limpeza automática, junto com a contagem de tentativas.
+                </li>
+                <li>
+                  <strong>Contagem de gravações da conta no último minuto</strong>: para evitar abusos. Base legal:
+                  legítimo interesse. Sai junto com a conta.
+                </li>
+                <li>
+                  <strong>Links de confirmar o e-mail e de trocar a senha</strong>: para confirmar que o e-mail é seu.
+                  Base legal: execução do contrato. Vencem em 24 horas (confirmação) ou 1 hora (senha) e saem na
+                  limpeza automática depois disso.
+                </li>
+                <li>
+                  <strong>Cadastro que nunca confirmou o e-mail</strong>: fica para a pessoa poder confirmar depois.
+                  Base legal: execução do contrato. Fica por 7 dias, e então sai na limpeza automática.
+                </li>
+              </ul>
+              <p>
+                <strong>Limpeza automática:</strong> roda quando alguém entra no {SITE_NAME}, seja quem for, no máximo uma
+                vez por hora. O que passou do prazo é apagado nela: em geral, no primeiro login de qualquer pessoa depois
+                do prazo, e não no minuto em que ele termina.
+              </p>
+            </>
           ),
         },
         {
@@ -107,7 +115,8 @@ export const PrivacyPage = () => (
                 apagar a ficha ou excluir a conta. O app não apaga uma ficha sozinho, porque guardar ou não é decisão
                 do profissional; mas, na aba dos clientes, ele avisa quem está marcado como inativo e não tem
                 presença nem pagamento há mais de 12 meses, com um botão para apagar. O nome de quem veio uma vez (experimental ou avulso) é
-                trocado por &quot;Anônimo&quot; automaticamente 90 dias depois do horário.
+                trocado por &quot;Anônimo&quot; 90 dias depois do horário, na próxima vez que o profissional abrir o app ou
+                que alguém entrar no Encaixe.
               </p>
             </>
           ),
@@ -272,7 +281,7 @@ export const TermsPage = () => (
     <LegalPage
       title="Termos de uso"
       summary={`As regras para usar o ${SITE_NAME}. Ao usar o app, você concorda com elas.`}
-      updatedAt={UPDATED_AT}
+      updatedAt={TERMS_UPDATED_AT}
       sections={[
         {
           id: "o-que-e",
