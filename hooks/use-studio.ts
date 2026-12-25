@@ -18,12 +18,13 @@ import {
   buildSession,
   reactivationBlock,
   removeBooking,
+  removeBookingsOfBlockedPeriod,
+  removeBookingsOfSlotsLeft,
   removeUpcomingBookingsOfSlot,
   removeBookingsOfStudent,
   setAttendance,
   setBookingStatus,
   sortBlockedPeriods,
-  upcomingMakeupsIn,
   validateBlockedPeriod,
   type ReactivationBlock,
 } from "@/lib/schedule";
@@ -167,7 +168,15 @@ export const useStudio = () => {
           : `${taken}. Desmarque esse horário para salvar.`;
       }
     }
-    update((latest) => ({ ...latest, students }));
+    const before = s.students.find((x) => x.id === student.id);
+    const left = (before?.slotIds ?? []).filter((id) => !student.slotIds.includes(id));
+    update((latest) => ({
+      ...latest,
+      students,
+      bookings: left.length
+        ? removeBookingsOfSlotsLeft(latest.bookings, student.id, left, todayKey(latest.settings.timeZone))
+        : latest.bookings,
+    }));
     return null;
   };
 
@@ -221,7 +230,8 @@ export const useStudio = () => {
   const cancelBooking = (bookingId: string) => setBookings((b) => removeBooking(b, bookingId));
 
   /**
-   * Bloqueia as datas e cancela as reposições marcadas nelas, que devolvem o crédito.
+   * Bloqueia as datas, cancela as reposições marcadas nelas (o crédito volta) e tira o
+   * crédito de quem já tinha desmarcado uma aula nelas.
    * Devolve a mensagem de erro, ou `null` quando bloqueou.
    */
   const addBlockedPeriod = (startDate: DateKey, endDate: DateKey, reason: string) => {
@@ -231,14 +241,11 @@ export const useStudio = () => {
       return accountLimitText(ACCOUNT_LIMITS.blockedPeriods, "períodos bloqueados");
     // Sem motivo fica vazio: a tela mostra com o nome do ramo, que pode mudar depois.
     const period: BlockedPeriod = { id: newId(), startDate, endDate, reason: reason.trim() };
-    update((s) => {
-      const cancelled = new Set(upcomingMakeupsIn(period, s.bookings, todayKey(s.settings.timeZone)));
-      return {
-        ...s,
-        blockedPeriods: [...s.blockedPeriods, period],
-        bookings: s.bookings.filter((b) => !cancelled.has(b)),
-      };
-    });
+    update((s) => ({
+      ...s,
+      blockedPeriods: [...s.blockedPeriods, period],
+      bookings: removeBookingsOfBlockedPeriod(s.bookings, period, todayKey(s.settings.timeZone)),
+    }));
     return null;
   };
 

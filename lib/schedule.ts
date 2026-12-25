@@ -292,23 +292,18 @@ export const removeBookingsOfStudent = (
 export const isUpcoming = (booking: Pick<Booking, "date" | "status">, today: DateKey): boolean =>
   booking.date > today || (booking.date === today && booking.status === "scheduled");
 
+/** Aula fixa desmarcada: vale um crédito de reposição. */
+const isCancelledRegular = (b: Booking): boolean => b.kind === "regular" && b.status === "cancelled";
+
 /**
- * Ao excluir um horário, apaga só as sessões que ainda não aconteceram. O que
- * já passou fica como histórico e continua valendo no saldo de reposições:
- * aula desmarcada segue gerando crédito e reposição feita segue consumindo.
- * Uma reposição futura apagada devolve o crédito. Uma aula futura desmarcada
- * fica se o crédito dela já foi usado numa reposição de outro horário: sem ela,
- * o aluno teria mais reposições que créditos.
+ * Apaga os registros de `isGone`, menos a aula desmarcada cujo crédito já foi
+ * usado numa reposição que fica: sem ela, o aluno teria mais reposições que créditos.
  */
-export const removeUpcomingBookingsOfSlot = (
-  bookings: Booking[],
-  slotId: string,
-  today: DateKey,
-): Booking[] => {
-  const removed = new Set(bookings.filter((b) => b.slotId === slotId && isUpcoming(b, today)));
+const removeUnlessCreditUsed = (bookings: Booking[], isGone: (b: Booking) => boolean): Booking[] => {
+  const removed = new Set(bookings.filter(isGone));
   const kept = bookings.filter((b) => !removed.has(b));
   const cancelled = [...removed]
-    .filter((b) => b.kind === "regular" && b.status === "cancelled")
+    .filter(isCancelledRegular)
     .sort((a, b) => a.date.localeCompare(b.date));
   for (const booking of cancelled) {
     if (!booking.studentId || creditTotal(booking.studentId, kept) >= 0) continue;
@@ -319,17 +314,59 @@ export const removeUpcomingBookingsOfSlot = (
 };
 
 /**
+ * Ao excluir um horário, apaga só as sessões que ainda não aconteceram. O que
+ * já passou fica como histórico e continua valendo no saldo de reposições:
+ * aula desmarcada segue gerando crédito e reposição feita segue consumindo.
+ * Uma reposição futura apagada devolve o crédito.
+ */
+export const removeUpcomingBookingsOfSlot = (bookings: Booking[], slotId: string, today: DateKey): Booking[] =>
+  removeUnlessCreditUsed(bookings, (b) => b.slotId === slotId && isUpcoming(b, today));
+
+/**
+ * O aluno deixou estes horários fixos: a aula futura que ele tinha desmarcado
+ * neles não existe mais, e o crédito dela sai junto.
+ */
+export const removeBookingsOfSlotsLeft = (
+  bookings: Booking[],
+  studentId: string,
+  slotIds: string[],
+  today: DateKey,
+): Booking[] =>
+  removeUnlessCreditUsed(
+    bookings,
+    (b) => b.studentId === studentId && isCancelledRegular(b) && slotIds.includes(b.slotId) && isUpcoming(b, today),
+  );
+
+type Period = Pick<BlockedPeriod, "startDate" | "endDate">;
+
+const upcomingIn = (period: Period, bookings: Booking[], today: DateKey): Booking[] =>
+  bookings.filter((b) => period.startDate <= b.date && b.date <= period.endDate && isUpcoming(b, today));
+
+/**
  * As reposições do período que ainda não aconteceram: bloquear as datas as apaga,
  * e apagar uma reposição devolve o crédito.
  */
-export const upcomingMakeupsIn = (
-  period: Pick<BlockedPeriod, "startDate" | "endDate">,
-  bookings: Booking[],
-  today: DateKey,
-): Booking[] =>
-  bookings.filter(
-    (b) => b.kind === "makeup" && period.startDate <= b.date && b.date <= period.endDate && isUpcoming(b, today),
+export const upcomingMakeupsIn = (period: Period, bookings: Booking[], today: DateKey): Booking[] =>
+  upcomingIn(period, bookings, today).filter((b) => b.kind === "makeup");
+
+/**
+ * As visitas de quem não tem ficha (experimental, avulso) ainda marcadas no período.
+ * O bloqueio só as esconde: é preciso avisar a pessoa.
+ */
+export const upcomingTrialsIn = (period: Period, bookings: Booking[], today: DateKey): Booking[] =>
+  upcomingIn(period, bookings, today).filter((b) => b.kind === "trial" && b.status !== "cancelled");
+
+/**
+ * Ao bloquear datas, apaga as reposições marcadas nelas (o crédito volta) e as aulas
+ * que alguém já tinha desmarcado (o crédito sai): em dia bloqueado ninguém fica com
+ * crédito, seja qual for a ordem.
+ */
+export const removeBookingsOfBlockedPeriod = (bookings: Booking[], period: Period, today: DateKey): Booking[] => {
+  const gone = new Set(
+    upcomingIn(period, bookings, today).filter((b) => b.kind === "makeup" || isCancelledRegular(b)),
   );
+  return removeUnlessCreditUsed(bookings, (b) => gone.has(b));
+};
 
 /** Devolve a mensagem de erro, ou `null` se o período pode ser bloqueado. */
 export const validateBlockedPeriod = (
