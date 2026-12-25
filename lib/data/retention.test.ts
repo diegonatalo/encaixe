@@ -3,13 +3,15 @@ import type { SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 
 vi.mock("server-only", () => ({}));
+const background = vi.hoisted(() => [] as Promise<unknown>[]);
+vi.mock("@vercel/functions", () => ({ waitUntil: (task: Promise<unknown>) => void background.push(task) }));
 const calls = vi.hoisted(() => ({ set: [] as unknown[], where: [] as unknown[] }));
 const db = vi.hoisted(() => ({ update: vi.fn() }));
 vi.mock("@/lib/db", () => ({ db }));
 
 import { bookings } from "@/lib/db/schema";
 import { ANONYMOUS_GUEST } from "@/lib/retention";
-import { anonymizeOldGuests } from "./retention";
+import { anonymizeOldGuests, scheduleGuestCleanup } from "./retention";
 
 beforeEach(() => {
   calls.set.length = 0;
@@ -36,5 +38,31 @@ describe("anonymizeOldGuests", () => {
     );
     // 90 dias antes de 10/12/2026
     expect(params).toEqual(["u1", "trial", "2026-09-11", ANONYMOUS_GUEST]);
+  });
+});
+
+describe("scheduleGuestCleanup", () => {
+  const HOUR = 60 * 60 * 1000;
+  const start = Date.parse("2026-12-10T12:00:00Z");
+
+  it("alcança as contas que ninguém abre, no máximo uma vez por hora", async () => {
+    scheduleGuestCleanup(start);
+    scheduleGuestCleanup(start + HOUR - 1);
+    await Promise.all(background);
+    expect(calls.where).toHaveLength(1);
+    const { sql, params } = new PgDialect().sqlToQuery(calls.where[0] as SQL);
+    expect(sql).toBe('("bookings"."kind" = $1 and "bookings"."date" < $2 and "bookings"."guest_name" <> $3)');
+    expect(params).toEqual(["trial", "2026-09-11", ANONYMOUS_GUEST]);
+  });
+
+  it("uma falha não atrapalha o login nem leva dado para o log", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    db.update.mockImplementation(() => {
+      throw new Error("params: Rita");
+    });
+    scheduleGuestCleanup(start + 2 * HOUR);
+    await Promise.all(background);
+    expect(log.mock.calls.flat().join(" ")).toBe("scheduleGuestCleanup failed no code");
+    log.mockRestore();
   });
 });

@@ -58,6 +58,11 @@ export const PrivacyPage = () => (
                 apagada automaticamente 1 dia depois da última tentativa.
               </li>
               <li>
+                <strong>Contagem de e-mails enviados a cada endereço</strong>: para ninguém encher a caixa de outra
+                pessoa. No lugar do e-mail fica um código gerado a partir dele (hash SHA-256). Base legal: legítimo
+                interesse (segurança). É apagada automaticamente junto com a contagem de tentativas.
+              </li>
+              <li>
                 <strong>Contagem de gravações da conta no último minuto</strong>: para evitar abusos. Base legal:
                 legítimo interesse. Sai junto com a conta.
               </li>
@@ -100,8 +105,8 @@ export const PrivacyPage = () => (
               <p>
                 <strong>Por quanto tempo:</strong> a ficha, as presenças e os pagamentos ficam até o profissional
                 apagar a ficha ou excluir a conta. O app não apaga uma ficha sozinho, porque guardar ou não é decisão
-                do profissional; mas, na aba dos clientes, ele avisa quem está marcado como inativo e não vem há
-                mais de 12 meses, com um botão para apagar. O nome de quem veio uma vez (experimental ou avulso) é
+                do profissional; mas, na aba dos clientes, ele avisa quem está marcado como inativo e não tem
+                presença nem pagamento há mais de 12 meses, com um botão para apagar. O nome de quem veio uma vez (experimental ou avulso) é
                 trocado por &quot;Anônimo&quot; automaticamente 90 dias depois do horário.
               </p>
             </>
@@ -203,7 +208,8 @@ export const PrivacyPage = () => (
                 </li>
                 <li>
                   O <strong>Resend</strong> (Estados Unidos), que entrega os e-mails da conta: o link para confirmar o
-                  e-mail e o link para trocar a senha. Ele recebe só o seu <strong>e-mail</strong> e o conteúdo
+                  e-mail, o link para trocar a senha e o aviso de que o endereço já tem conta, quando alguém tenta
+                  criar outra com ele. Ele recebe só o seu <strong>e-mail</strong> e o conteúdo
                   dessas mensagens, sem nenhum dado de cliente (transferência internacional, art. 33). O {SITE_NAME}{" "}
                   não manda propaganda nem newsletter.
                 </li>
@@ -228,7 +234,9 @@ export const PrivacyPage = () => (
                   <strong>Mudar o nome</strong> corrige o nome da conta.
                 </li>
                 <li>
-                  <strong>Baixar meus dados</strong> baixa um arquivo com tudo o que a conta guarda.
+                  <strong>Baixar meus dados</strong> baixa um arquivo com os dados do app e da conta: nome,
+                  e-mail, configurações, horários, planos, fichas, agenda, datas bloqueadas e pagamentos. Os dados de
+                  acesso (IP e navegador de cada login) não vão nele: peça pelo e-mail abaixo.
                 </li>
                 <li>
                   <strong>Excluir conta</strong> apaga na hora a conta, as sessões, os links de e-mail e todos os dados
