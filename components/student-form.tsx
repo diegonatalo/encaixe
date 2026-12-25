@@ -14,7 +14,8 @@ import {
   INPUT_CLASS,
   LINK_BUTTON,
 } from "@/components/form-styles";
-import { businessOf } from "@/lib/business";
+import { businessOf, recordFieldsOf } from "@/lib/business";
+import { useLeaveWarning } from "@/hooks/use-leave-warning";
 import { fieldOfError } from "@/lib/field-error";
 import { todayKey } from "@/lib/dates";
 import { newId } from "@/lib/ids";
@@ -94,11 +95,17 @@ export const StudentForm = ({
   const [draft, setDraft] = useState<Student>(initial);
   const [error, setError] = useState<string | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [confirmingLeave, setConfirmingLeave] = useState(false);
   const [noteText, setNoteText] = useState("");
+  /** Há algo digitado que "Voltar" (ou recarregar a página) perderia. */
+  const dirty = noteText.trim() !== "" || JSON.stringify(draft) !== JSON.stringify(initial);
+  useLeaveWarning(dirty);
   const errorField = fieldOfError(error, ERROR_FIELDS);
   /** O erro do campo `field`, para o `Field` dele. */
   const errorOf = (field: ErrorField) => (errorField === field ? error : null);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const backRef = useRef<HTMLButtonElement>(null);
+  const confirmLeaveRef = useRef<HTMLButtonElement>(null);
   const deleteRef = useRef<HTMLButtonElement>(null);
   const confirmDeleteRef = useRef<HTMLButtonElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
@@ -140,6 +147,19 @@ export const StudentForm = ({
     if (field) fieldElement(field)?.focus();
   };
 
+  /** "Voltar" fecha direto quando nada mudou; senão, pergunta antes. */
+  const askLeave = () => {
+    // uma data pela metade ainda não está no rascunho: só o campo sabe
+    if (!dirty && !birthDateRef.current?.validity.badInput) return onCancel();
+    flushSync(() => setConfirmingLeave(true));
+    confirmLeaveRef.current?.focus();
+  };
+
+  const stay = () => {
+    flushSync(() => setConfirmingLeave(false));
+    backRef.current?.focus();
+  };
+
   const askDelete = () => {
     flushSync(() => setConfirmingDelete(true));
     confirmDeleteRef.current?.focus();
@@ -158,7 +178,9 @@ export const StudentForm = ({
   const lengthLimit = (limit: number, pick: (s: Student) => string) =>
     Math.max(limit, saved ? pick(saved).length : 0);
   const business = businessOf(settings);
-  const { client, record } = business;
+  const { client } = business;
+  // pela ficha salva: um campo de outro ramo não some enquanto a pessoa o esvazia
+  const { record, emergencyContact, goals } = recordFieldsOf(business, initial);
 
   const setField = <K extends keyof Student>(key: K, value: Student[K]) =>
     setDraft((current) => ({ ...current, [key]: value }));
@@ -252,11 +274,11 @@ export const StudentForm = ({
     if (refusal) showError(refusal);
   };
 
-  /** Esc cancela a confirmação de exclusão. */
-  const onConfirmKeyDown = (event: KeyboardEvent) => {
+  /** Esc cancela a confirmação aberta (excluir ou sair sem salvar). */
+  const onEscape = (event: KeyboardEvent, cancel: () => void) => {
     if (event.key !== "Escape") return;
     event.preventDefault();
-    cancelDelete();
+    cancel();
   };
 
   const chatLink = whatsappLink(draft.phone);
@@ -268,10 +290,30 @@ export const StudentForm = ({
         <h1 ref={headingRef} tabIndex={-1} className="text-2xl font-semibold focus:outline-none">
           {isNew ? `Novo ${client.one}` : draft.name || client.One}
         </h1>
-        <button type="button" className={BUTTON_SECONDARY} onClick={onCancel}>
-          Voltar
-        </button>
+        {confirmingLeave ? null : (
+          <button ref={backRef} type="button" className={BUTTON_SECONDARY} onClick={askLeave}>
+            Voltar
+          </button>
+        )}
       </div>
+      {confirmingLeave ? (
+        <div
+          role="group"
+          aria-labelledby={`${id}-leave-title`}
+          className="flex flex-col gap-3 rounded-xl bg-warn-soft p-4 text-sm text-warn-soft-fg"
+          onKeyDown={(event) => onEscape(event, stay)}
+        >
+          <p id={`${id}-leave-title`}>Sair sem salvar? O que você mudou nesta ficha será perdido.</p>
+          <div className="flex flex-wrap gap-2">
+            <button ref={confirmLeaveRef} type="button" className={BUTTON_DANGER} onClick={onCancel}>
+              Sair sem salvar
+            </button>
+            <button type="button" className={BUTTON_SECONDARY} onClick={stay}>
+              Continuar editando
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       <fieldset className={SECTION}>
         <legend className={LEGEND}>Dados básicos</legend>
@@ -334,8 +376,8 @@ export const StudentForm = ({
           />
           {client.One} ativo
         </label>
-        {business.emergencyContact ? (
-          <Field label={business.emergencyContact.label} error={errorOf("emergencyContact")}>
+        {emergencyContact ? (
+          <Field label={emergencyContact.label} error={errorOf("emergencyContact")}>
             <input
               ref={emergencyContactRef}
               className={INPUT_CLASS}
@@ -399,6 +441,11 @@ export const StudentForm = ({
       {record ? (
         <fieldset className={SECTION}>
           <legend className={LEGEND}>{record.legend}</legend>
+          {business.record ? null : (
+            <p className="text-sm text-muted">
+              Preenchidos quando a conta usava outro tipo de negócio. Continuam guardados até você apagar.
+            </p>
+          )}
           <div className="flex flex-col gap-1.5">
             <label className="flex items-start gap-3 text-sm font-medium">
               <input
@@ -480,8 +527,8 @@ export const StudentForm = ({
             onChange={(e) => setField("attention", e.target.value)}
           />
         </Field>
-        {business.goals ? (
-          <Field label={business.goals.label}>
+        {goals ? (
+          <Field label={goals.label}>
             <textarea
               className={TEXTAREA}
               value={draft.goals}
@@ -683,7 +730,7 @@ export const StudentForm = ({
         </button>
         {!isNew ? (
           confirmingDelete ? (
-            <div className="flex flex-wrap items-center gap-3" onKeyDown={onConfirmKeyDown}>
+            <div className="flex flex-wrap items-center gap-3" onKeyDown={(event) => onEscape(event, cancelDelete)}>
               <button
                 ref={confirmDeleteRef}
                 type="button"

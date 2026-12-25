@@ -268,8 +268,45 @@ describe("StudentsScreen", () => {
       expect(screen.getByText(/1 de 1 pagas/)).toBeInTheDocument();
 
       await user.click(screen.getByRole("button", { name: /desfazer pagamento de Ana/ }));
+      await user.click(screen.getByRole("button", { name: "Desfazer pagamento" }));
       expect(savedPayments()).toEqual([]);
-      expect(screen.getByRole("button", { name: /^Atrasado/ })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /^Atrasado/ })).toHaveFocus();
+      expect(screen.getByRole("status")).toHaveTextContent("Pagamento de Ana desfeito.");
+    });
+
+    it("tocar em Pago não apaga nada antes de confirmar: cancelar mantém a data e o valor", async () => {
+      const payment = { studentId: "a", month: "2026-11", paid: true, paidAt: "2026-11-03", amount: 250 };
+      seedStudio([], [withFee("a", "Ana")]);
+      seed("payments", [payment]);
+      const user = userEvent.setup();
+      renderStudio(<StudentsScreen />);
+      const badge = screen.getByRole("button", { name: /desfazer pagamento de Ana/ });
+
+      await user.click(badge);
+      expect(savedPayments()).toEqual([payment]);
+      const question = screen.getByRole("group", { name: "Desfazer pagamento de Ana" });
+      expect(question).toHaveTextContent(/R\$\s250,00, recebido em 03\/11\/2026/);
+      expect(within(question).getByRole("button", { name: "Desfazer pagamento" })).toHaveFocus();
+
+      await user.keyboard("{Escape}");
+      expect(badge).toHaveFocus();
+      await user.click(badge);
+      await user.click(screen.getByRole("button", { name: "Cancelar" }));
+      expect(screen.queryByRole("group", { name: "Desfazer pagamento de Ana" })).toBeNull();
+      expect(savedPayments()).toEqual([payment]);
+      expect(savedChanges()).toEqual([]);
+    });
+
+    it("trocar de mês fecha a pergunta de desfazer", async () => {
+      seedStudio([], [withFee("a", "Ana")]);
+      seed("payments", ["2026-10", "2026-11"].map((month) => ({
+        studentId: "a", month, paid: true, paidAt: `${month}-03`, amount: 200,
+      })));
+      const user = userEvent.setup();
+      renderStudio(<StudentsScreen />);
+      await user.click(screen.getByRole("button", { name: /desfazer pagamento de Ana/ }));
+      await user.click(screen.getByRole("button", { name: "Mês anterior" }));
+      expect(screen.queryByRole("group", { name: "Desfazer pagamento de Ana" })).toBeNull();
     });
 
     it("cada mês tem seu próprio status", async () => {
@@ -413,6 +450,38 @@ describe("StudentsScreen", () => {
   });
 });
 
+describe("StudentsScreen: busca", () => {
+  beforeEach(() => resetStudio());
+
+  it.each(["jose", "JOSÉ", " josé "])("%j encontra José", async (query) => {
+    seedStudio([], [person("a", "José"), person("b", "Bia")]);
+    const user = userEvent.setup();
+    renderStudio(<StudentsScreen />);
+    await user.type(screen.getByLabelText("Buscar por nome"), query);
+    expect(screen.getByText("José")).toBeInTheDocument();
+    expect(screen.queryByText("Bia")).toBeNull();
+  });
+});
+
+describe("StudentsScreen: trocar o horário fixo", () => {
+  beforeEach(() => resetStudio());
+
+  it("tira o crédito da aula futura desmarcada no horário antigo", async () => {
+    seedStudio([slot("s1"), { ...slot("s2"), startTime: "09:00" }], [person("a", "Ana", ["s1"])]);
+    seed("bookings", [
+      { id: "ca", slotId: "s1", date: "2999-01-07", kind: "regular", status: "cancelled", studentId: "a", guestName: null },
+    ]);
+    const user = userEvent.setup();
+    renderStudio(<StudentsScreen />);
+    expect(creditBalance("a", stored("bookings"))).toBe(1);
+    await user.click(screen.getByRole("button", { name: /^Ana/ }));
+    await user.click(screen.getByRole("checkbox", { name: /, 08:00/ }));
+    await user.click(screen.getByRole("checkbox", { name: /, 09:00/ }));
+    await user.click(screen.getByRole("button", { name: "Salvar aluno" }));
+    expect(creditBalance("a", stored("bookings"))).toBe(0);
+  });
+});
+
 describe("StudentsScreen: clientes inativos", () => {
   beforeEach(() => resetStudio());
 
@@ -421,7 +490,7 @@ describe("StudentsScreen: clientes inativos", () => {
   it("sem inativo antigo, não mostra o aviso", () => {
     seedStudio([], [person("a", "Ana"), { ...person("b", "Bia"), active: false, startedAt: "2999-01-01" }]);
     renderStudio(<StudentsScreen />);
-    expect(screen.queryByRole("heading", { name: /inativos? há mais de 12 meses/ })).toBeNull();
+    expect(screen.queryByRole("heading", { name: /inativos? sem registro há mais de 12 meses/ })).toBeNull();
   });
 
   it("avisa quem saiu há mais de 12 meses e apaga a ficha só depois de confirmar", async () => {
@@ -429,8 +498,10 @@ describe("StudentsScreen: clientes inativos", () => {
     const user = userEvent.setup();
     renderStudio(<StudentsScreen />);
 
-    expect(screen.getByRole("heading", { name: "2 alunos inativos há mais de 12 meses" })).toBeInTheDocument();
-    expect(screen.getAllByText(/última vez em 01\/01\/2020/)).toHaveLength(2);
+    expect(screen.getByRole("heading", { name: "2 alunos inativos sem registro há mais de 12 meses" })).toBeInTheDocument();
+    // sem presença marcada, o app não sabe quando foi a última vez
+    expect(screen.getAllByText(/sem presença marcada, aluno desde 01\/01\/2020/)).toHaveLength(2);
+    expect(screen.queryByText(/última presença/)).toBeNull();
 
     await user.click(screen.getByRole("button", { name: "Excluir ficha de Bia" }));
     expect(screen.getByRole("button", { name: "Confirmar exclusão da ficha de Bia" })).toHaveFocus();
@@ -446,7 +517,7 @@ describe("StudentsScreen: clientes inativos", () => {
 
     await user.click(screen.getByRole("button", { name: "Excluir ficha de Caio" }));
     await user.click(screen.getByRole("button", { name: "Confirmar exclusão da ficha de Caio" }));
-    expect(screen.getByRole("heading", { name: "Nenhum aluno inativo há mais de 12 meses" })).toHaveFocus();
+    expect(screen.getByRole("heading", { name: "Nenhum aluno inativo sem registro há mais de 12 meses" })).toHaveFocus();
   });
 
   it("abrir a ficha pelo aviso mostra a ficha inteira", async () => {
