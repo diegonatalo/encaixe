@@ -78,7 +78,7 @@ Encaixe é um sistema de agendamento para quem atende com hora marcada e tem cli
 | **Ramo** | Cada conta escolhe um. Ele muda os nomes, a ficha e a sugestão de duração, intervalo e vagas. |
 | **Horário** | Dia da semana e hora de início; duração e vagas definidas pela conta; sem sobreposição. O servidor confere as vagas e os créditos de novo ao salvar: dois aparelhos não ocupam a mesma última vaga. Um aluno fixo novo (ou que volta de inativo) também não entra num horário lotado nem numa aula futura que uma reposição ou um avulso já completou; a ficha diz qual é a data, e começar depois dela resolve. Excluir um horário apaga só as aulas que ainda não aconteceram: as reposições marcadas nele devolvem o crédito, e a aula desmarcada fica se o crédito dela já foi usado. |
 | **Fuso** | O dia de hoje (agenda, mensalidade em atraso, data das anotações) segue o fuso do estúdio, escolhido nas configurações entre os quatro do Brasil, e não o do aparelho. O padrão é o horário de Brasília. |
-| **Atendimento** | Um horário em uma data, com a presença de cada pessoa. É a aula, o treino ou a sessão, conforme o ramo. |
+| **Atendimento** | Um horário em uma data, com a presença de cada pessoa. É a aula, o treino ou a sessão, conforme o ramo. Só a presença marcada (veio, faltou ou desmarcou) fica no histórico: numa semana passada, quem ficou sem marcar aparece conforme a ficha de hoje, e some se trocou de horário ou ficou inativo. A agenda avisa isso nas datas que já passaram. |
 | **Reposição** | Desmarcar gera 1 crédito, sem expiração; encaixar em uma vaga livre consome 1; cancelar a reposição devolve. Trocar o horário fixo na ficha tira o crédito das aulas futuras que a pessoa tinha desmarcado no horário antigo, se ainda não usou. Desfazer o "Desmarcou" só vale se a vaga e o crédito daquela aula ainda estiverem livres. |
 | **Avulso** | Vaga livre para quem ainda não tem ficha, só com o nome: aula ou treino experimental, primeira sessão ou cliente avulso. |
 | **Bloqueio** | Feriados e férias bloqueiam os horários e não geram crédito. As reposições já marcadas nesses dias são canceladas e devolvem o crédito, e quem já tinha desmarcado uma aula futura neles perde o crédito dela, se ainda não usou. Quem vem uma vez e estava marcado aparece no aviso, para remarcar. O motivo é opcional. |
@@ -190,7 +190,7 @@ Na Vercel, com o banco Postgres do Neon ligado pela integração da Vercel (ela 
 - O script `vercel-build` aplica as migrações pendentes (`drizzle-kit migrate`) antes do build. A Vercel só publica a `main` (`vercel.json`).
 - As funções rodam em São Paulo (`gru1`), junto do banco: é escolhido em Settings > Functions > Function Regions, na Vercel, e vale a partir do deploy seguinte. Se mudar, atualize a política de privacidade.
 - `NEXT_PUBLIC_SITE_URL` é opcional e define o endereço usado em metadados e no sitemap; sem ela vale `https://dn-encaixe.vercel.app`.
-- O app logado (`/app`) e a API pedem `noindex` e ficam fora do `robots.txt`.
+- A página inicial, as páginas legais e o termo de consentimento podem aparecer na busca e estão no `sitemap.xml`. O app logado (`/app`) e as telas da conta (entrar, criar conta, senha e confirmação) pedem `noindex`; o `robots.txt` também bloqueia `/app` e a API.
 
 ## Próximos passos
 
