@@ -98,7 +98,7 @@ export const SlotDayTabs = ({
               ) : null}
               <span aria-hidden="true">{WEEKDAY_LABELS[weekday].slice(0, 3)}</span>
               <span className="sr-only">{WEEKDAY_LABELS[weekday]}</span>
-              <span className="text-[0.7rem] tabular-nums opacity-80">
+              <span className="text-[0.7rem] tabular-nums">
                 {count}
                 <span className="sr-only"> {count === 1 ? "horário" : "horários"}</span>
               </span>
