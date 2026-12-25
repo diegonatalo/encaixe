@@ -47,6 +47,9 @@ export const findBlockedPeriod = (
  * Monta uma sessão: os alunos fixos do horário (ativos e já iniciados na data)
  * mais as presenças registradas para aquela data. Sem registro, o aluno fixo
  * está `scheduled`. Em dia bloqueado a sessão fica sem alunos.
+ *
+ * Vale também para as datas que já passaram: só a presença marcada fica no histórico. Quem não
+ * foi marcado aparece conforme a ficha de hoje, e some se trocou de horário ou ficou inativo.
  */
 export const buildSession = <S extends SeatStudent = Student>(
   slot: ClassSlot,

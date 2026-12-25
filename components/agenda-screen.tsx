@@ -98,6 +98,13 @@ export const AgendaScreen = () => {
         ) : null}
       </div>
 
+      {selected < today && slots.length > 0 ? (
+        <p className="text-sm text-muted">
+          Só a presença marcada fica no histórico. Quem ficou sem marcar aparece aqui conforme a ficha de hoje: se o
+          horário fixo mudou ou a pessoa ficou inativa, ela não aparece.
+        </p>
+      ) : null}
+
       {slots.length === 0 ? (
         <EmptyState title="Sua agenda está vazia">
           Cadastre os horários na aba{" "}

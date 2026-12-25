@@ -100,6 +100,19 @@ describe("buildSession", () => {
     expect(session.attendees[0].status).toBe("absent");
   });
 
+  it("numa data passada, trocar o horário ou inativar mantém só a presença marcada", () => {
+    const session = (overrides: Partial<Student>, status?: Booking["status"]) =>
+      buildSession(slot, MONDAY, [student("a", overrides)], status ? [booking({ status })] : [], []).attendees.map((a) => [
+        a.student?.id,
+        a.status,
+      ]);
+    expect(session({})).toEqual([["a", "scheduled"]]);
+    for (const change of [{ slotIds: ["s2"] }, { active: false }]) {
+      expect(session(change)).toEqual([]);
+      for (const status of ["present", "absent", "cancelled"] as const) expect(session(change, status)).toEqual([["a", status]]);
+    }
+  });
+
   it("não usa presença de outra data ou outro horário", () => {
     const session = buildSession(
       slot,
