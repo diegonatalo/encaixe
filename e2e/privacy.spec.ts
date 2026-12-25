@@ -143,8 +143,8 @@ test("avisa o cliente inativo há mais de 12 meses e apaga a ficha depois de con
   await page.getByRole("button", { name: "Salvar aluno" }).click();
   await saved(page);
 
-  const notice = page.getByRole("region", { name: "1 aluno inativo há mais de 12 meses" });
-  await expect(notice).toContainText("Dora Antiga, última vez em 01/01/2020");
+  const notice = page.getByRole("region", { name: "1 aluno inativo sem registro há mais de 12 meses" });
+  await expect(notice).toContainText("Dora Antiga, sem presença marcada, aluno desde 01/01/2020");
   await notice.getByRole("button", { name: "Excluir ficha de Dora Antiga" }).click();
   await notice.getByRole("button", { name: "Confirmar exclusão da ficha de Dora Antiga" }).click();
   await saved(page);
@@ -166,7 +166,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     await page.getByLabel("Aluno desde").fill("2020-01-01");
     await page.getByRole("button", { name: "Salvar aluno" }).click();
     await saved(page);
-    await expect(page.getByRole("region", { name: /inativo há mais de 12 meses/ })).toBeVisible();
+    await expect(page.getByRole("region", { name: /inativo sem registro há mais de 12 meses/ })).toBeVisible();
     await expectNoA11yViolations(page);
     await expectNoHorizontalScroll(page);
 
