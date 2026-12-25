@@ -7,7 +7,6 @@ export type MonthKey = string;
 /** 0 = domingo ... 6 = sábado, igual a `Date#getDay`. */
 export type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
-/** Como o estúdio funciona; vale para todos os horários. */
 /** Ramo de quem usa o app; muda o vocabulário e a ficha (veja `lib/business.ts`). */
 export type BusinessType = "pilates" | "personal" | "tutor" | "psychology" | "barber";
 

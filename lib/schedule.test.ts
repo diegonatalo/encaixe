@@ -9,6 +9,8 @@ import {
   reactivationBlock,
   removeBooking,
   removeUpcomingBookingsOfSlot,
+  removeBookingsOfBlockedPeriod,
+  removeBookingsOfSlotsLeft,
   removeBookingsOfStudent,
   sessionsForDate,
   setAttendance,
@@ -286,6 +288,42 @@ describe("removeUpcomingBookingsOfSlot", () => {
     const after = removeUpcomingBookingsOfSlot(bookings, "s1", today);
     expect(after).toEqual([]);
     expect(creditTotal("a", after)).toBe(0);
+  });
+});
+
+describe("crédito de uma aula que deixou de existir", () => {
+  const today = "2026-11-16";
+  const cancelled = booking({ id: "earned", date: "2026-11-23", status: "cancelled" });
+  const makeup = booking({ id: "used", slotId: "s2", date: "2026-12-01", kind: "makeup", status: "scheduled" });
+  const holiday = { startDate: "2026-11-23", endDate: "2026-11-23" };
+
+  it("bloquear a data de uma aula desmarcada zera o saldo", () => {
+    expect(removeBookingsOfBlockedPeriod([cancelled], holiday, today)).toEqual([]);
+  });
+
+  it("tirar o horário da ficha zera o saldo só daquele aluno, naquele horário e no futuro", () => {
+    const others = [
+      booking({ id: "past", date: "2026-11-09", status: "cancelled" }),
+      booking({ id: "other-slot", slotId: "s2", date: "2026-11-23", status: "cancelled" }),
+      booking({ id: "other-student", studentId: "b", date: "2026-11-23", status: "cancelled" }),
+    ];
+    expect(removeBookingsOfSlotsLeft([cancelled, ...others], "a", ["s1"], today)).toEqual(others);
+  });
+
+  it("com o crédito já usado, a reposição continua e o saldo não fica negativo", () => {
+    const bookings = [cancelled, makeup];
+    for (const after of [
+      removeBookingsOfBlockedPeriod(bookings, holiday, today),
+      removeBookingsOfSlotsLeft(bookings, "a", ["s1"], today),
+    ]) {
+      expect(after).toEqual(bookings);
+      expect(creditTotal("a", after)).toBe(0);
+    }
+  });
+
+  it("bloquear a aula desmarcada e a reposição dela juntas tira as duas", () => {
+    const period = { startDate: "2026-11-23", endDate: "2026-12-01" };
+    expect(removeBookingsOfBlockedPeriod([cancelled, makeup], period, today)).toEqual([]);
   });
 });
 

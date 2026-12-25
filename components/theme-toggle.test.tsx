@@ -20,6 +20,17 @@ describe("ThemeToggle", () => {
     expect(screen.getByRole("button", { name: "Tema escuro" })).toHaveAttribute("aria-pressed", "true");
   });
 
+  it("a cor da barra do navegador segue o tema escolhido", async () => {
+    document.head.innerHTML = '<meta name="theme-color" content="#fafafa">';
+    const user = userEvent.setup();
+    render(<ThemeToggle />);
+    const button = screen.getByRole("button", { name: "Tema escuro" });
+    await user.click(button);
+    expect(document.querySelector("meta")).toHaveAttribute("content", "#09090b");
+    await user.click(button);
+    expect(document.querySelector("meta")).toHaveAttribute("content", "#fafafa");
+  });
+
   it("volta para o claro no segundo clique", async () => {
     const user = userEvent.setup();
     render(<ThemeToggle />);

@@ -11,7 +11,7 @@ import {
   CARD,
   INPUT_CLASS,
 } from "@/components/form-styles";
-import { useStudio } from "@/hooks/use-studio";
+import { useHoldReload, useStudio } from "@/hooks/use-studio";
 import { formatCurrency } from "@/lib/payments";
 import { countOf } from "@/lib/business";
 import { LIMITS } from "@/lib/limits";
@@ -39,6 +39,7 @@ export const PlansScreen = () => {
   const { ready, plans, students, savePlan, removePlan, business } = useStudio();
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [editingId, setEditingId] = useState<string | null>(null);
+  useHoldReload("plan", editingId !== null);
   const [error, setError] = useState<string | null>(null);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
   /** Aviso do que acabou de acontecer, lido pelo leitor de tela. */

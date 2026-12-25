@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_SETTINGS } from "@/lib/constants";
 import { LIMITS } from "@/lib/limits";
 import { createEmptyStudent } from "@/lib/students";
-import type { ClassSlot, Plan, Student } from "@/types/pilates";
+import type { BusinessType, ClassSlot, Plan, Student } from "@/types/pilates";
 import { StudentForm } from "./student-form";
 
 const plans: Plan[] = [
@@ -16,7 +16,7 @@ const slots: ClassSlot[] = [
   { id: "s2", weekday: 3, startTime: "07:00" },
 ];
 
-const setup = (overrides: Partial<Student> = {}, props: { isNew?: boolean; plans?: Plan[] } = {}) => {
+const setup = (overrides: Partial<Student> = {}, props: { isNew?: boolean; plans?: Plan[]; businessType?: BusinessType } = {}) => {
   const handlers = {
     onSave: vi.fn(),
     onCancel: vi.fn(),
@@ -30,7 +30,7 @@ const setup = (overrides: Partial<Student> = {}, props: { isNew?: boolean; plans
       isNew={props.isNew ?? true}
       slots={slots}
       plans={props.plans ?? plans}
-      settings={DEFAULT_SETTINGS}
+      settings={{ ...DEFAULT_SETTINGS, businessType: props.businessType ?? null }}
       students={[]}
       credits={0}
       {...handlers}
@@ -246,6 +246,78 @@ describe("StudentForm: evolução, validação e exclusão", () => {
     expect(screen.queryByRole("button", { name: "Excluir aluno" })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Voltar" }));
     expect(onCancel).toHaveBeenCalled();
+  });
+});
+
+describe("StudentForm: sair sem salvar", () => {
+  const back = () => screen.getByRole("button", { name: "Voltar" });
+
+  it("sem mudança, fecha direto", async () => {
+    const { onCancel } = setup({ name: "Ana" }, { isNew: false });
+    await userEvent.click(back());
+    expect(onCancel).toHaveBeenCalledOnce();
+  });
+
+  it("com mudança, pergunta antes e deixa continuar editando", async () => {
+    const { onCancel } = setup({ name: "Ana" }, { isNew: false });
+    await userEvent.type(screen.getByRole("textbox", { name: "Objetivos" }), "Postura");
+    await userEvent.click(back());
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(screen.getByRole("group", { name: /^Sair sem salvar\?/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sair sem salvar" })).toHaveFocus();
+
+    await userEvent.click(screen.getByRole("button", { name: "Continuar editando" }));
+    expect(back()).toHaveFocus();
+    expect(screen.getByRole("textbox", { name: "Objetivos" })).toHaveValue("Postura");
+
+    await userEvent.click(back());
+    await userEvent.keyboard("{Escape}");
+    expect(back()).toHaveFocus();
+    await userEvent.click(back());
+    await userEvent.click(screen.getByRole("button", { name: "Sair sem salvar" }));
+    expect(onCancel).toHaveBeenCalledOnce();
+  });
+
+  it("a nota digitada e não adicionada também conta, e o navegador pergunta ao recarregar", async () => {
+    const reload = () => {
+      const event = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    const { onCancel } = setup({ name: "Ana" }, { isNew: false });
+    expect(reload()).toBe(false);
+    await userEvent.type(screen.getByRole("textbox", { name: "Nova nota" }), "Melhorou");
+    expect(reload()).toBe(true);
+    await userEvent.click(back());
+    expect(onCancel).not.toHaveBeenCalled();
+  });
+});
+
+describe("StudentForm: dados de outro ramo", () => {
+  const health = { injuries: "Hérnia", surgeries: "", restrictions: "", medicalClearance: true, emergencyContact: "Rui" };
+
+  it("barbearia: mostra a saúde guardada antes da troca, e desmarcar apaga ao salvar", async () => {
+    const { onSave } = setup(
+      { name: "Ana", health, healthConsentAt: "2026-01-02", goals: "Postura" },
+      { isNew: false, businessType: "barber" },
+    );
+    const section = screen.getByRole("group", { name: "Dados de saúde" });
+    expect(section).toHaveTextContent(/usava outro tipo de negócio/);
+    expect(screen.getByRole("textbox", { name: "Lesões, condições ou demanda inicial" })).toHaveValue("Hérnia");
+    expect(screen.getByRole("textbox", { name: "Contato de emergência" })).toHaveValue("Rui");
+    await userEvent.clear(screen.getByRole("textbox", { name: "Objetivos" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "O cliente autorizou guardar estes dados" }));
+    await userEvent.click(screen.getByRole("button", { name: "Salvar cliente" }));
+    expect(saved(onSave)).toMatchObject({
+      goals: "",
+      healthConsentAt: null,
+      health: { ...health, injuries: "", medicalClearance: false },
+    });
+  });
+
+  it("psicologia: a liberação médica marcada antes da troca aparece", () => {
+    setup({ name: "Ana", health, healthConsentAt: "2026-01-02" }, { isNew: false, businessType: "psychology" });
+    expect(screen.getByRole("checkbox", { name: "Tem liberação médica" })).toBeChecked();
   });
 });
 

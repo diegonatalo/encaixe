@@ -1,16 +1,26 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { StudioContext, useSyncStatus } from "@/hooks/use-studio";
 import { AccountContext, type Account } from "@/hooks/use-account";
+import { useLeaveWarning } from "@/hooks/use-leave-warning";
 import type { StudioState } from "@/lib/studio-changes";
-import { createStudioStore, type Refusal, type SaveChanges } from "@/lib/studio-store";
+import {
+  createStudioStore,
+  type LoadStudio,
+  type Refusal,
+  type SaveChanges,
+  type SaveFailure,
+  type StudioStore,
+} from "@/lib/studio-store";
 
 type Props = {
   initialData: StudioState;
   account: Account;
   /** Onde cada mudança é gravada. No app, a Server Action; nos testes, um dublê. */
   save: SaveChanges;
+  /** Lê de novo o que está salvo, ao voltar para a aba. Sem ela, a tela só muda ao recarregar. */
+  load?: LoadStudio;
   children: ReactNode;
 };
 
@@ -21,8 +31,8 @@ const noopSubscribe = () => () => {};
  * no navegador porque várias dependem da data de hoje: no servidor (e na
  * hidratação) sai vazio, e o HTML sempre coincide.
  */
-export const StudioProvider = ({ initialData, account: initialAccount, save, children }: Props) => {
-  const [store] = useState(() => createStudioStore(initialData, save));
+export const StudioProvider = ({ initialData, account: initialAccount, save, load, children }: Props) => {
+  const [store] = useState(() => createStudioStore(initialData, save, load));
   // congelada junto com o store: os dados e o dono deles andam juntos
   const [account] = useState(initialAccount);
   const isClient = useSyncExternalStore(
@@ -34,7 +44,7 @@ export const StudioProvider = ({ initialData, account: initialAccount, save, chi
   return (
     <AccountContext value={account}>
       <StudioContext value={store}>
-        <SyncNotice />
+        <SyncNotice store={store} />
         {children}
       </StudioContext>
     </AccountContext>
@@ -48,43 +58,86 @@ const REFUSALS: Record<Refusal, string> = {
     "Não havia vaga ou crédito de reposição para a sua última alteração, e ela não foi salva. A agenda pode ter mudado em outro aparelho.",
   limit:
     "A conta chegou ao limite de registros, e a sua última alteração não foi salva. Exclua o que não usa mais para liberar espaço.",
-  busy: "Foram muitas alterações seguidas em pouco tempo, e a sua última alteração não foi salva. Espere um minuto.",
+  invalid: "O servidor não aceitou a sua última alteração, e ela não foi salva. Copie o que você escreveu.",
 };
 
-/** Avisa quando algo não foi salvo e segura a aba enquanto há mudança a caminho. */
-const SyncNotice = () => {
-  const { saving, failed, refused } = useSyncStatus();
+/** O que dizer enquanto a mudança espera para ser enviada de novo (nada se perdeu). */
+const FAILURES: Record<SaveFailure, string> = {
+  network: "Não foi possível salvar: a conexão falhou. Suas alterações estão guardadas nesta aba e vão ser enviadas de novo.",
+  busy: "Foram muitas alterações seguidas em pouco tempo. As últimas ainda não foram salvas e vão ser enviadas de novo em até um minuto.",
+  "signed-out":
+    "Não foi possível salvar: a sua sessão terminou ou outra conta entrou neste navegador. Entre de novo na sua conta em outra aba e volte aqui.",
+};
+
+const NOTICE =
+  "fixed inset-x-3 top-3 z-40 mx-auto max-w-lg rounded-xl bg-danger px-4 py-3 text-sm font-medium text-danger-fg shadow-card";
+const NOTICE_BUTTON =
+  "rounded underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-danger-fg";
+
+/** O aviso com o botão de tentar de novo, que some quando tudo foi salvo. */
+const RetryNotice = ({ failed, stuck, onRetry }: { failed: SaveFailure; stuck: boolean; onRetry: () => void }) => {
+  const buttonRef = useRef<HTMLButtonElement>(null);
+
+  // salvou: o botão some, e o foco que estava nele vai para o conteúdo
+  useLayoutEffect(() => {
+    const button = buttonRef.current;
+    return () => {
+      if (button && document.activeElement === button) document.getElementById("conteudo")?.focus();
+    };
+  }, []);
+
+  return (
+    <div role="alert" className={NOTICE}>
+      {FAILURES[failed]}
+      {stuck ? " Se continuar assim, copie o que você escreveu e recarregue a página." : ""}{" "}
+      <button ref={buttonRef} type="button" onClick={onRetry} className={NOTICE_BUTTON}>
+        Tentar de novo
+      </button>
+    </div>
+  );
+};
+
+/**
+ * Avisa quando algo não foi salvo e segura a aba enquanto há mudança a caminho. Tenta
+ * salvar de novo quando a conexão volta e, ao voltar para a aba, traz o que os outros
+ * aparelhos gravaram.
+ */
+const SyncNotice = ({ store }: { store: StudioStore }) => {
+  const { saving, failed, stuck, refused } = useSyncStatus();
+  useLeaveWarning(saving);
 
   useEffect(() => {
-    if (!saving) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [saving]);
+    const onReturn = () => {
+      if (document.visibilityState !== "visible") return;
+      if (store.getStatus().failed) store.retryNow();
+      else void store.reload();
+    };
+    window.addEventListener("online", store.retryNow);
+    window.addEventListener("focus", onReturn);
+    document.addEventListener("visibilitychange", onReturn);
+    return () => {
+      window.removeEventListener("online", store.retryNow);
+      window.removeEventListener("focus", onReturn);
+      document.removeEventListener("visibilitychange", onReturn);
+    };
+  }, [store]);
 
   return (
     <>
       {/* Marca para os testes E2E esperarem o banco. */}
       {saving && <span data-saving hidden />}
-      {refused && (
-        <div role="alert" className="fixed inset-x-3 top-3 z-40 mx-auto max-w-lg rounded-xl bg-danger px-4 py-3 text-sm font-medium text-danger-fg shadow-card">
+      {/* o que ainda espera vem antes: recarregar agora perderia */}
+      {failed ? (
+        <RetryNotice failed={failed} stuck={stuck} onRetry={store.retryNow} />
+      ) : refused ? (
+        <div role="alert" className={NOTICE}>
           {REFUSALS[refused]}{" "}
-          <button type="button" onClick={() => window.location.reload()} className="underline underline-offset-2">
+          <button type="button" onClick={() => window.location.reload()} className={NOTICE_BUTTON}>
             Recarregue a página
           </button>
           .
         </div>
-      )}
-      {failed && !refused && (
-        <div role="alert" className="fixed inset-x-3 top-3 z-40 mx-auto max-w-lg rounded-xl bg-danger px-4 py-3 text-sm font-medium text-danger-fg shadow-card">
-          Não foi possível salvar a última mudança: a conexão falhou ou outra conta entrou neste
-          navegador. Verifique e{" "}
-          <button type="button" onClick={() => window.location.reload()} className="underline underline-offset-2">
-            recarregue a página
-          </button>
-          .
-        </div>
-      )}
+      ) : null}
     </>
   );
 };

@@ -85,6 +85,31 @@ describe("BlockedPeriodsSection", () => {
     );
   });
 
+  it("bloquear depois de desmarcar tira o crédito, como bloquear antes", async () => {
+    seed("students", [{ ...createEmptyStudent("a", "2026-01-01"), name: "Ana" }]);
+    seed("bookings", [
+      { id: "ca", slotId: "s1", studentId: "a", guestName: null, date: "2999-01-07", kind: "regular", status: "cancelled" },
+    ]);
+    const user = userEvent.setup();
+    renderStudio(<BlockedPeriodsSection />);
+    expect(creditBalance("a", stored("bookings"))).toBe(1);
+    await user.type(screen.getByLabelText("De"), "2999-01-07");
+    await user.click(screen.getByRole("button", { name: "Bloquear datas" }));
+    expect(creditBalance("a", stored("bookings"))).toBe(0);
+  });
+
+  it("avisa das visitas avulsas do período, que o bloqueio só esconde", async () => {
+    const trial = { id: "t1", slotId: "s1", studentId: null, guestName: "Rita", date: "2999-01-07", kind: "trial", status: "scheduled" };
+    const other = { ...trial, id: "t2", guestName: "Fora do período", date: "2999-01-14" };
+    seed("bookings", [trial, other]);
+    const user = userEvent.setup();
+    renderStudio(<BlockedPeriodsSection />);
+    await user.type(screen.getByLabelText("De"), "2999-01-07");
+    await user.click(screen.getByRole("button", { name: "Bloquear datas" }));
+    expect(screen.getByRole("status")).toHaveTextContent("Datas bloqueadas. Aula experimental a remarcar: Rita em 07/01/2999.");
+    expect(stored("bookings")).toEqual([trial, other]);
+  });
+
   it("remove um bloqueio", async () => {
     seed("blockedPeriods", [
         { id: "p1", startDate: "2026-11-20", endDate: "2026-11-20", reason: "Feriado" },
@@ -109,7 +134,7 @@ describe("BlockedPeriodsSection", () => {
     renderStudio(<BlockedPeriodsSection />);
     expect(
       screen.getByText(
-        `Feriados e férias. Nesses dias não há ${sessions}, e ninguém ganha crédito de reposição. Uma reposição já marcada é cancelada, e o crédito volta.`,
+        `Feriados e férias. Nesses dias não há ${sessions}, e ninguém ganha crédito de reposição. Uma reposição já marcada é cancelada, e o crédito volta. Quem já tinha desmarcado nesses dias perde o crédito, se ainda não usou.`,
       ),
     ).toBeInTheDocument();
   });

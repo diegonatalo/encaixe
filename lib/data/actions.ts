@@ -19,15 +19,16 @@ import {
 import { ACCOUNT_LIMITS, exceedsAccountLimits, SAVE_RATE, saveLimitKey, yearsOf, type AccountCounts } from "@/lib/limits";
 import { getCurrentUser } from "@/lib/session";
 import { newReferences } from "@/lib/references";
-import { removeUpcomingBookingsOfSlot, upcomingMakeupsIn } from "@/lib/schedule";
+import { removeBookingsOfBlockedPeriod, removeBookingsOfSlotsLeft, removeUpcomingBookingsOfSlot } from "@/lib/schedule";
 import { overlappingPairs } from "@/lib/settings";
 import { mergeStudent } from "@/lib/student-merge";
 import { same } from "@/lib/three-way";
 import { parseChanges } from "@/lib/schema";
-import { paymentKey, type StudioChanges } from "@/lib/studio-changes";
+import { paymentKey, type StudioChanges, type StudioState } from "@/lib/studio-changes";
 import { breaksPlans, mergeBookings, mergePayment, mergeRows, mergeSettings } from "@/lib/studio-merge";
 import type { SaveResult } from "@/lib/studio-store";
-import type { BlockedPeriod, DateKey, Student } from "@/types/pilates";
+import type { BlockedPeriod, Booking, DateKey, Student } from "@/types/pilates";
+import { loadStudio } from "./queries";
 import {
   blockedFromRow,
   blockedToRow,
@@ -55,11 +56,10 @@ import {
  * instead of writing one person's data into the other's account.
  */
 
-async function requireUserId(owner: unknown) {
+/** The signed-in account, or `null` when it is not (or no longer) the one of the screen. */
+async function ownerId(owner: unknown) {
   const user = await getCurrentUser();
-  if (!user) throw new Error("Sessão expirada. Entre de novo.");
-  if (user.id !== owner) throw new Error("Outra conta entrou neste navegador.");
-  return user.id;
+  return user && user.id === owner ? user.id : null;
 }
 
 /** Postgres accepts up to 65535 parameters per query; big restores go in chunks. */
@@ -285,9 +285,27 @@ async function removalsAreStale(tx: Tx, userId: string, { remove, before }: Stud
   return false;
 }
 
+type BookingRow = typeof bookings.$inferSelect;
+
+/** Deletes, from these bookings, the ones a rule of the screen (`lib/schedule.ts`) takes out. */
+async function removeByRule(tx: Tx, userId: string, found: BookingRow[], rule: (list: Booking[]) => Booking[]) {
+  const rows = [...found];
+  // the rules look at each student's credits, so they need all of their bookings
+  const studentIds = [...new Set(rows.flatMap((row) => (row.studentId ? [row.studentId] : [])))];
+  for (const part of chunks(studentIds))
+    rows.push(
+      ...(await tx.select().from(bookings).where(and(eq(bookings.userId, userId), inArray(bookings.studentId, part)))),
+    );
+  const saved = [...new Map(rows.map((row) => [row.id, bookingFromRow(row)])).values()];
+  const kept = new Set(rule(saved));
+  const gone = saved.filter((b) => !kept.has(b)).map((b) => b.id);
+  for (const part of chunks(gone))
+    await tx.delete(bookings).where(and(eq(bookings.userId, userId), inArray(bookings.id, part)));
+}
+
 /** The bookings to come of the deleted slots, with the same rule as on screen. */
 async function removeSlotBookings(tx: Tx, userId: string, slotIds: string[], today: DateKey) {
-  const rows = [];
+  const rows: BookingRow[] = [];
   for (const part of chunks(slotIds))
     rows.push(
       ...(await tx
@@ -295,17 +313,31 @@ async function removeSlotBookings(tx: Tx, userId: string, slotIds: string[], tod
         .from(bookings)
         .where(and(eq(bookings.userId, userId), inArray(bookings.slotId, part), gte(bookings.date, today)))),
     );
-  // the rule looks at each student's credits, so it needs all of their bookings
-  const studentIds = [...new Set(rows.flatMap((row) => (row.studentId ? [row.studentId] : [])))];
-  for (const part of chunks(studentIds))
+  await removeByRule(tx, userId, rows, (saved) =>
+    slotIds.reduce((list, slotId) => removeUpcomingBookingsOfSlot(list, slotId, today), saved),
+  );
+}
+
+/**
+ * A student who left a fixed slot does not keep the credit of a class to come of
+ * it. The screen removes the ones it knows; these are the ones another device
+ * marked since it loaded.
+ */
+async function removeBookingsOfLeftSlots(tx: Tx, userId: string, edited: Student[], bases: Student[], today: DateKey) {
+  const baseById = new Map(bases.map((s) => [s.id, s]));
+  const left = edited.flatMap((student) => {
+    const slotIds = (baseById.get(student.id)?.slotIds ?? []).filter((id) => !student.slotIds.includes(id));
+    return slotIds.length ? [{ studentId: student.id, slotIds }] : [];
+  });
+  const rows: BookingRow[] = [];
+  for (const part of chunks(left.map((l) => l.studentId)))
     rows.push(
       ...(await tx.select().from(bookings).where(and(eq(bookings.userId, userId), inArray(bookings.studentId, part)))),
     );
-  const saved = [...new Map(rows.map((row) => [row.id, bookingFromRow(row)])).values()];
-  const kept = new Set(slotIds.reduce((list, slotId) => removeUpcomingBookingsOfSlot(list, slotId, today), saved));
-  const gone = saved.filter((b) => !kept.has(b)).map((b) => b.id);
-  for (const part of chunks(gone))
-    await tx.delete(bookings).where(and(eq(bookings.userId, userId), inArray(bookings.id, part)));
+  if (rows.length)
+    await removeByRule(tx, userId, rows, (saved) =>
+      left.reduce((list, l) => removeBookingsOfSlotsLeft(list, l.studentId, l.slotIds, today), saved),
+    );
 }
 
 /**
@@ -339,10 +371,10 @@ async function removeDependents(tx: Tx, userId: string, remove: StudioChanges["r
 
 /**
  * Blocking dates cancels the makeups booked on them, which gives the credits
- * back. The screen removes the ones it knows; these are the ones another device
- * booked since it loaded, which would hold their credit on a day without classes.
+ * back, and takes the credit of who had cancelled a class on them. The screen
+ * removes the ones it knows; these are the ones another device saved since it loaded.
  */
-async function removeBlockedMakeups(tx: Tx, userId: string, periods: BlockedPeriod[], today: DateKey) {
+async function removeBlockedBookings(tx: Tx, userId: string, periods: BlockedPeriod[], today: DateKey) {
   for (const part of chunks(periods)) {
     const rows = await tx
       .select()
@@ -350,10 +382,10 @@ async function removeBlockedMakeups(tx: Tx, userId: string, periods: BlockedPeri
       .where(
         and(eq(bookings.userId, userId), or(...part.map((p) => between(bookings.date, p.startDate, p.endDate)))),
       );
-    const saved = rows.map(bookingFromRow);
-    const ids = new Set(part.flatMap((period) => upcomingMakeupsIn(period, saved, today).map((b) => b.id)));
-    for (const some of chunks([...ids]))
-      await tx.delete(bookings).where(and(eq(bookings.userId, userId), inArray(bookings.id, some)));
+    if (rows.length)
+      await removeByRule(tx, userId, rows, (saved) =>
+        part.reduce((list, period) => removeBookingsOfBlockedPeriod(list, period, today), saved),
+      );
   }
 }
 
@@ -374,11 +406,12 @@ async function missingReferences(tx: Tx, userId: string, refs: ReturnType<typeof
 
 /** Applies one batch of changes from the app, all or nothing. */
 export async function saveChanges(owner: unknown, input: unknown): Promise<SaveResult> {
-  const userId = await requireUserId(owner);
+  const userId = await ownerId(owner);
+  if (!userId) return "signed-out";
   // before any parsing or locking: a flood of saves costs one small statement each
   if (!(await consumeRateLimit(saveLimitKey(userId), SAVE_RATE))) return "busy";
   const changes = parseChanges(input);
-  if (!changes) throw new Error("Dados inválidos.");
+  if (!changes) return "invalid";
   const { before, remove } = changes;
 
   const write = async (tx: Tx) => {
@@ -491,7 +524,8 @@ export async function saveChanges(owner: unknown, input: unknown): Promise<SaveR
         });
 
     await removeDependents(tx, userId, remove, today);
-    await removeBlockedMakeups(tx, userId, upsert.blockedPeriods, today);
+    await removeBookingsOfLeftSlots(tx, userId, editedStudents, before.students, today);
+    await removeBlockedBookings(tx, userId, upsert.blockedPeriods, today);
     if (await missingReferences(tx, userId, newReferences(changes))) throw new ConflictError();
 
     if (exceedsAccountLimits(countsBefore, await countRecords(tx, userId, upsert))) throw new LimitError();
@@ -533,4 +567,15 @@ export async function saveChanges(owner: unknown, input: unknown): Promise<SaveR
     console.error("saveChanges failed", typeof code === "string" ? code : "no code");
     throw new Error("Não foi possível salvar.");
   }
+}
+
+/**
+ * What is saved now, for a screen that was left open while another device worked.
+ * `null` when it cannot be shown there: another account signed in, or the account
+ * passed the limit it shares with the saves.
+ */
+export async function reloadStudio(owner: unknown): Promise<StudioState | null> {
+  const userId = await ownerId(owner);
+  if (!userId || !(await consumeRateLimit(saveLimitKey(userId), SAVE_RATE))) return null;
+  return loadStudio(userId);
 }

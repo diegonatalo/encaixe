@@ -60,6 +60,33 @@ describe("diffStudio", () => {
     expect(changes.before.students).toEqual(base.students);
   });
 
+  it("remover um horário envia só a exclusão, mesmo com 30 fichas cheias nele", () => {
+    const students = Array.from({ length: 30 }, (_, i) => ({
+      ...base.students[0],
+      id: `a${i}`,
+      slotIds: ["s2", "s1"],
+      attention: "x".repeat(LIMITS.longText),
+      evolution: Array.from({ length: LIMITS.evolutionNotes }, (_, n) => ({
+        id: `n${n}`, date: "2026-01-01", text: "x".repeat(LIMITS.noteText),
+      })),
+    }));
+    const prev = { ...base, students };
+    const next = {
+      ...prev,
+      slots: prev.slots.filter((s) => s.id !== "s1"),
+      students: students.map((s) => ({ ...s, slotIds: ["s2"] })),
+    };
+    const changes = diffStudio(prev, next);
+    expect(changes.remove.slots).toEqual(["s1"]);
+    expect(countChanges(changes)).toBe(1);
+    expect(JSON.stringify(changes).length).toBeLessThan(1000);
+  });
+
+  it("tirar da ficha um horário que continua na grade é uma edição", () => {
+    const changes = diffStudio(base, { ...base, students: [{ ...base.students[0], slotIds: [] }] });
+    expect(changes.upsert.students).toHaveLength(1);
+  });
+
   it("inclui as configurações só quando mudam", () => {
     const changes = diffStudio(base, { ...base, settings: { ...DEFAULT_SETTINGS, capacity: 5 } });
     expect(changes.settings?.capacity).toBe(5);

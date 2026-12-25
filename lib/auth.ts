@@ -6,6 +6,7 @@ import { waitUntil } from "@vercel/functions";
 import { ACCOUNT_EMAIL_RATE_LIMITS, accountEmailAllowance, accountEmails } from "@/lib/account-emails";
 import { consumeRateLimit } from "@/lib/account-rate-limit";
 import { deleteAccountLeftovers, scheduleAuthCleanup } from "@/lib/auth-cleanup";
+import { scheduleGuestCleanup } from "@/lib/data/retention";
 import { db } from "@/lib/db";
 import * as schema from "@/lib/db/schema";
 import { ACCOUNT_HEADER, NAME_MAX, PASSWORD_MAX, PASSWORD_MIN } from "@/lib/auth-form";
@@ -59,7 +60,8 @@ export const auth = betterAuth({
   // excluir a conta pede a senha, e uma aba antiga não apaga a conta de quem entrou depois
   hooks: { before: guardAccountRoutes({ accountHeader: ACCOUNT_HEADER }) },
   // nome e e-mail com limite de tamanho, no cadastro e na edição (lib/auth-guard.ts);
-  // a limpeza do que venceu e o que o Better Auth deixa ao excluir a conta (lib/auth-cleanup.ts)
+  // a limpeza do que venceu (lib/auth-cleanup.ts), o nome dos visitantes antigos de todas as
+  // contas (lib/data/retention.ts) e o que o Better Auth deixa ao excluir a conta
   databaseHooks: {
     user: {
       create: { before: async (user) => ({ data: limitUser(user, NAME_MAX) }) },
@@ -76,7 +78,14 @@ export const auth = betterAuth({
         },
       },
     },
-    session: { create: { after: async (_session, ctx) => scheduleAuthCleanup(ctx) } },
+    session: {
+      create: {
+        after: async (_session, ctx) => {
+          scheduleAuthCleanup(ctx);
+          scheduleGuestCleanup();
+        },
+      },
+    },
   },
   // os e-mails saem depois da resposta: com conta ou sem, "esqueci minha senha" responde
   // no mesmo tempo, sem revelar quem tem conta, e uma falha do Resend vai só para o log

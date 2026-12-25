@@ -3,7 +3,8 @@ import type { Booking } from "@/types/pilates";
 /**
  * Saldo de reposições do aluno, sem expiração: cada aula fixa desmarcada gera
  * 1 crédito e cada reposição marcada consome 1. Reposição desmarcada devolve o
- * crédito. Dias bloqueados não geram registro, logo não geram crédito.
+ * crédito. A aula desmarcada que deixa de existir (data bloqueada, horário excluído ou
+ * tirado da ficha) sai da lista, e o crédito dela também (`lib/schedule.ts`).
  */
 export const creditBalance = (
   studentId: string,

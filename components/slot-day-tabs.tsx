@@ -89,11 +89,7 @@ export const SlotDayTabs = ({
               className={cn(
                 "relative flex min-h-12 flex-col items-center justify-center rounded-lg text-xs font-medium",
                 FOCUS_RING,
-                selected
-                  ? "bg-surface text-fg shadow-xs ring-1 ring-line"
-                  : count > 0
-                    ? "text-muted hover:text-fg"
-                    : "text-muted/60 hover:text-fg",
+                selected ? "bg-surface text-fg shadow-xs ring-1 ring-line" : "text-muted hover:text-fg",
               )}
             >
               {/* a aba aberta tem uma barra (3:1 ou mais), além do fundo e do texto mais forte */}
@@ -102,7 +98,7 @@ export const SlotDayTabs = ({
               ) : null}
               <span aria-hidden="true">{WEEKDAY_LABELS[weekday].slice(0, 3)}</span>
               <span className="sr-only">{WEEKDAY_LABELS[weekday]}</span>
-              <span className="text-[0.7rem] tabular-nums opacity-80">
+              <span className="text-[0.7rem] tabular-nums">
                 {count}
                 <span className="sr-only"> {count === 1 ? "horário" : "horários"}</span>
               </span>

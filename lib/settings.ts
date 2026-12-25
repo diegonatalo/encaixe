@@ -9,7 +9,7 @@ export const CAPACITY_RANGE = { min: 1, max: 30 } as const;
 export const TIME_ZONE_OPTIONS = [
   { value: "America/Noronha", label: "Fernando de Noronha (UTC−2)" },
   { value: "America/Sao_Paulo", label: "Horário de Brasília (UTC−3)" },
-  { value: "America/Manaus", label: "Amazonas e Centro-Oeste (UTC−4)" },
+  { value: "America/Manaus", label: "Amazonas, Mato Grosso e Mato Grosso do Sul (UTC−4)" },
   { value: "America/Rio_Branco", label: "Acre (UTC−5)" },
 ] as const;
 

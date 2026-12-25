@@ -2,13 +2,14 @@
 
 import { useTheme } from "@/hooks/use-theme";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
+import { THEME_COLORS } from "@/lib/theme-colors";
 
 /**
  * Alterna claro/escuro; sem escolha salva, acompanha o sistema. É um botão de alternância
  * ("Tema escuro", pressionado ou não), para o leitor de tela dizer qual tema está ativo.
  */
 export const ThemeToggle = () => {
-  const { theme, toggle } = useTheme(STORAGE_KEYS.theme);
+  const { theme, toggle } = useTheme(STORAGE_KEYS.theme, THEME_COLORS);
 
   return (
     <button

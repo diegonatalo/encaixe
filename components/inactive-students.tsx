@@ -16,7 +16,7 @@ type Props = {
 };
 
 /**
- * Aviso de quem saiu há mais de `INACTIVE_MONTHS` meses, com o botão para apagar a ficha.
+ * Aviso dos inativos sem registro há mais de `INACTIVE_MONTHS` meses, com o botão para apagar a ficha.
  * O app não apaga sozinho: guardar ou não é decisão do profissional.
  */
 export const InactiveStudents = ({ inactive, business, onOpen, onDelete }: Props) => {
@@ -65,8 +65,8 @@ export const InactiveStudents = ({ inactive, business, onOpen, onDelete }: Props
     >
       <h2 ref={headingRef} id={`${id}-title`} tabIndex={-1} className="font-display text-lg font-semibold focus:outline-none">
         {inactive.length === 0
-          ? `Nenhum ${client.one} inativo há mais de ${INACTIVE_MONTHS} meses`
-          : `${countOf(inactive.length, client)} inativo${inactive.length === 1 ? "" : "s"} há mais de ${INACTIVE_MONTHS} meses`}
+          ? `Nenhum ${client.one} inativo sem registro há mais de ${INACTIVE_MONTHS} meses`
+          : `${countOf(inactive.length, client)} inativo${inactive.length === 1 ? "" : "s"} sem registro há mais de ${INACTIVE_MONTHS} meses`}
       </h2>
       {inactive.length > 0 ? (
         <>
@@ -78,7 +78,10 @@ export const InactiveStudents = ({ inactive, business, onOpen, onDelete }: Props
             {inactive.map(({ student, lastVisit }) => (
               <li key={student.id} className="flex flex-col gap-2 border-t border-warn-soft-fg/20 pt-3 first:border-t-0 first:pt-0">
                 <p className="min-w-0 wrap-break-word">
-                  <span className="font-semibold">{student.name}</span>, última vez em {formatDateBr(lastVisit)}
+                  <span className="font-semibold">{student.name}</span>,{" "}
+                  {lastVisit
+                    ? `última presença em ${formatDateBr(lastVisit)}`
+                    : `sem presença marcada, ${client.one} desde ${formatDateBr(student.startedAt)}`}
                 </p>
                 {confirming === student.id ? (
                   <div className="flex flex-wrap gap-2" onKeyDown={onKeyDown}>

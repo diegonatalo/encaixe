@@ -40,6 +40,13 @@ const bookMakeup = async (page: Page) => {
 
 const mondaySlots = (page: Page) => page.getByRole("table").getByRole("button", { name: /^Segunda, / });
 
+/** A data do dia aberto na agenda. */
+const openDate = async (page: Page) => {
+  const title = await page.getByRole("heading", { level: 2, name: /\d{2}\/\d{2}\/\d{4}/ }).innerText();
+  const [day, month, year] = title.match(/\d{2}\/\d{2}\/\d{4}/)![0].split("/");
+  return { day, month, year };
+};
+
 const removeMondaySlot = async (page: Page, index: number) => {
   await expect(mondaySlots(page).first()).toBeVisible();
   const count = await mondaySlots(page).count();
@@ -102,9 +109,11 @@ test("bloquear a data devolve o crédito da reposição marcada nela", async ({ 
   await setUp(page);
   const { context, other } = await openDevice(page, browser, baseURL!, "/app/horarios");
   await expect(other.getByRole("button", { name: "Bloquear datas" })).toBeVisible();
+  // em outro dia: na segunda bloqueada, a aula desmarcada também perderia o crédito
+  await page.getByRole("button", { name: /Terça/ }).click();
+  await expect(page.getByRole("heading", { level: 2, name: /^Terça/ })).toBeVisible();
   await bookMakeup(page);
-  const title = await page.getByRole("heading", { level: 2, name: /^Segunda/ }).innerText();
-  const [day, month, year] = title.match(/\d{2}\/\d{2}\/\d{4}/)![0].split("/");
+  const { day, month, year } = await openDate(page);
   await expectCredits(page, 0);
 
   // o outro aparelho não sabia da reposição: quem devolve o crédito é o servidor
@@ -114,6 +123,34 @@ test("bloquear a data devolve o crédito da reposição marcada nela", async ({ 
   await saved(other);
   await expectCredits(page, 1);
   await context.close();
+});
+
+test("bloquear a data ou trocar o horário depois de desmarcar tira o crédito", async ({ page }) => {
+  await setUp(page);
+  const { day, month, year } = await openDate(page);
+  await expectCredits(page, 1);
+
+  await page.goto("/app/horarios");
+  await page.getByRole("textbox", { name: "De", exact: true }).fill(`${year}-${month}-${day}`);
+  await page.getByRole("button", { name: "Bloquear datas" }).click();
+  await saved(page);
+  await expectCredits(page, 0);
+
+  // desbloqueia, desmarca de novo e troca o horário fixo da ficha
+  await page.goto("/app/horarios");
+  await page.getByRole("button", { name: /^Remover bloqueio/ }).click();
+  await saved(page);
+  await openNextMonday(page);
+  await session(page, 0).getByRole("button", { name: "Desmarcou — Ana" }).click();
+  await saved(page);
+  await expectCredits(page, 1);
+  await page.getByRole("button", { name: /^Ana/ }).click();
+  const fixed = page.getByRole("group", { name: "Horários fixos" }).getByRole("checkbox");
+  await fixed.nth(0).uncheck();
+  await fixed.nth(1).check();
+  await page.getByRole("button", { name: "Salvar aluno" }).click();
+  await saved(page);
+  await expectCredits(page, 0);
 });
 
 test("aluno fixo novo não lota a aula que já tem uma reposição", async ({ page, browser, baseURL }) => {

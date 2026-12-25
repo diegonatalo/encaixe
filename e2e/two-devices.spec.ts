@@ -115,3 +115,38 @@ test("excluir a ficha que o outro aparelho acabou de editar avisa em vez de apag
   await expect(page.getByRole("textbox", { name: "Objetivos" })).toHaveValue("Anotado no primeiro aparelho");
   await context.close();
 });
+
+test("ao voltar para a aba, aparece o que o outro aparelho gravou", async ({ page, browser, baseURL }) => {
+  test.setTimeout(60_000);
+  await createSlots(page);
+  const context = await browser.newContext({ baseURL, storageState: await page.context().storageState() });
+  const other = await context.newPage();
+  await other.goto("/app/alunos");
+  await expect(other.getByRole("heading", { name: "Alunos", level: 1 })).toBeVisible();
+  await createStudent(page, NAME);
+
+  // a releitura tem um intervalo mínimo: volta para a aba até ele passar
+  await expect(async () => {
+    await other.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(other.getByText(NAME, { exact: true })).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 30_000 });
+  await context.close();
+});
+
+test("sem rede, a alteração espera e é salva quando a conexão volta", async ({ page }) => {
+  await createSlots(page);
+  await createStudent(page, NAME);
+  await openRecord(page);
+  await page.getByRole("textbox", { name: "Objetivos" }).fill("Escrito sem rede");
+  await page.context().setOffline(true);
+  await save(page);
+  const notice = page.getByRole("alert").filter({ hasText: "a conexão falhou" });
+  await expect(notice).toBeVisible();
+
+  await page.context().setOffline(false);
+  await saved(page);
+  await expect(notice).toHaveCount(0);
+  await page.reload();
+  await openRecord(page);
+  await expect(page.getByRole("textbox", { name: "Objetivos" })).toHaveValue("Escrito sem rede");
+});

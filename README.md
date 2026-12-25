@@ -79,15 +79,17 @@ Encaixe é um sistema de agendamento para quem atende com hora marcada e tem cli
 | **Horário** | Dia da semana e hora de início; duração e vagas definidas pela conta; sem sobreposição. O servidor confere as vagas e os créditos de novo ao salvar: dois aparelhos não ocupam a mesma última vaga. Um aluno fixo novo (ou que volta de inativo) também não entra num horário lotado nem numa aula futura que uma reposição ou um avulso já completou; a ficha diz qual é a data, e começar depois dela resolve. Excluir um horário apaga só as aulas que ainda não aconteceram: as reposições marcadas nele devolvem o crédito, e a aula desmarcada fica se o crédito dela já foi usado. |
 | **Fuso** | O dia de hoje (agenda, mensalidade em atraso, data das anotações) segue o fuso do estúdio, escolhido nas configurações entre os quatro do Brasil, e não o do aparelho. O padrão é o horário de Brasília. |
 | **Atendimento** | Um horário em uma data, com a presença de cada pessoa. É a aula, o treino ou a sessão, conforme o ramo. |
-| **Reposição** | Desmarcar gera 1 crédito, sem expiração; encaixar em uma vaga livre consome 1; cancelar a reposição devolve. Desfazer o "Desmarcou" só vale se a vaga e o crédito daquela aula ainda estiverem livres. |
+| **Reposição** | Desmarcar gera 1 crédito, sem expiração; encaixar em uma vaga livre consome 1; cancelar a reposição devolve. Trocar o horário fixo na ficha tira o crédito das aulas futuras que a pessoa tinha desmarcado no horário antigo, se ainda não usou. Desfazer o "Desmarcou" só vale se a vaga e o crédito daquela aula ainda estiverem livres. |
 | **Avulso** | Vaga livre para quem ainda não tem ficha, só com o nome: aula ou treino experimental, primeira sessão ou cliente avulso. |
-| **Bloqueio** | Feriados e férias bloqueiam os horários e não geram crédito. As reposições já marcadas nesses dias são canceladas e devolvem o crédito. O motivo é opcional. |
-| **Mensalidade** | Cobra-se quem está ativo e tem valor definido, a partir do mês em que começou. Cada mês fica pago, pendente ou atrasado (depois do vencimento); dia 31 em mês curto vence no último dia. O valor é o do plano ou um valor combinado na ficha; marcar como pago grava o valor recebido, então um reajuste não muda os meses passados. Todo pagamento gravado num mês conta como recebido nele, mesmo que a pessoa fique inativa ou perca a mensalidade depois. |
-| **Limites da conta** | Até 1.000 fichas, 700 horários, 100 planos, 500 bloqueios e 20.000 presenças e 12.000 mensalidades por ano. Editar e excluir sempre funcionam; só um registro novo além do limite é recusado, com aviso na tela. Também até 120 gravações por minuto por conta (cada clique que muda algo é uma), contadas no banco; acima disso a alteração é recusada com aviso. |
+| **Bloqueio** | Feriados e férias bloqueiam os horários e não geram crédito. As reposições já marcadas nesses dias são canceladas e devolvem o crédito, e quem já tinha desmarcado uma aula futura neles perde o crédito dela, se ainda não usou. Quem vem uma vez e estava marcado aparece no aviso, para remarcar. O motivo é opcional. |
+| **Mensalidade** | Cobra-se quem está ativo e tem valor definido, a partir do mês em que começou. Cada mês fica pago, pendente ou atrasado (depois do vencimento); dia 31 em mês curto vence no último dia. O valor é o do plano ou um valor combinado na ficha; marcar como pago grava o valor recebido, então um reajuste não muda os meses passados; desfazer um pagamento pede confirmação. Todo pagamento gravado num mês conta como recebido nele, mesmo que a pessoa fique inativa ou perca a mensalidade depois. |
+| **Limites da conta** | Até 1.000 fichas, 700 horários, 100 planos, 500 bloqueios e 20.000 presenças e 12.000 mensalidades por ano. Editar e excluir sempre funcionam; só um registro novo além do limite é recusado, com aviso na tela. Também até 120 gravações por minuto por conta (cada clique que muda algo é uma), contadas no banco; acima disso a alteração espera na fila e é enviada de novo, com aviso. |
+| **Salvamento** | Cada mudança aparece na hora e vai ao banco em segundo plano, uma por vez e na ordem. Se a conexão falhar, ela fica na fila (só na memória da aba) e é enviada de novo sozinha, quando a rede volta ou pelo botão "Tentar de novo"; fechar a aba antes disso pede confirmação. Uma mudança que conflita com a de outro aparelho é recusada com aviso. |
+| **Vários aparelhos** | Ao voltar para a aba, o app busca o que os outros aparelhos gravaram (no máximo a cada 10 segundos), menos com uma ficha aberta ou algo ainda por salvar. |
 
 ## Rodando localmente
 
-Requer [Node.js](https://nodejs.org) e [pnpm](https://pnpm.io).
+Requer [Node.js](https://nodejs.org) 24 ou mais novo e [pnpm](https://pnpm.io).
 
 ```bash
 git clone https://github.com/diegonatalo/encaixe.git
@@ -140,13 +142,13 @@ Cobrem a lógica em `lib/` (vagas por horário, conflito e geração de horário
 
 Para reexecutar ao salvar: `pnpm test:watch`.
 
-Os testes de ponta a ponta (Playwright, em `e2e/`) abrem o app no Chromium e percorrem os fluxos inteiros com uma conta nova por teste: criar a conta e confirmar pelo link do e-mail, entrar sem confirmar, esqueci minha senha, entrar e sair (também de todos os aparelhos), senha errada, e-mail repetido, isolamento entre contas e excluir a conta; montar a grade, cadastrar um aluno e recarregar; abrir todas as páginas sem erros; e passar o [axe](https://github.com/dequelabs/axe-core) (WCAG 2.1, níveis A e AA) nas telas principais, nos temas claro e escuro.
+Os testes de ponta a ponta (Playwright, em `e2e/`) abrem o app no Chromium e percorrem os fluxos inteiros com uma conta nova por teste: criar a conta e confirmar pelo link do e-mail, entrar sem confirmar, esqueci minha senha, entrar e sair (também de todos os aparelhos), senha errada, e-mail repetido, isolamento entre contas e excluir a conta; montar a grade, cadastrar um aluno e recarregar; abrir todas as páginas sem erros; e passar o [axe](https://github.com/dequelabs/axe-core) (WCAG 2.1, níveis A e AA) nas telas principais, nos temas claro e escuro, no computador e no celular.
 
 Eles usam o banco do `.env.local` (no CI, um Postgres descartável). Nenhum e-mail de verdade sai dos testes: o servidor grava cada um num arquivo em `.e2e-outbox/`, de onde o teste tira o link.
 
 O `e2e/privacy.spec.ts` cobre o que a política de privacidade promete: a ficha de saúde só grava com o consentimento marcado, baixar a ficha e os dados da conta, mudar o nome, o aviso de clientes inativos e o nome dos experimentais antigos virando "Anônimo".
 
-O `e2e/makeup-credits.spec.ts` confere o saldo de reposições no banco antes e depois de excluir um horário, bloquear uma data e matricular um aluno fixo, também com dois aparelhos.
+O `e2e/makeup-credits.spec.ts` confere o saldo de reposições no banco antes e depois de excluir um horário, bloquear uma data, trocar o horário da ficha e matricular um aluno fixo, também com dois aparelhos.
 
 ```bash
 pnpm exec playwright install chromium   # só na primeira vez
@@ -170,8 +172,8 @@ components/       Telas e componentes de interface
 docs/             Fontes do README
 e2e/              Testes de ponta a ponta (Playwright); a11y.spec.ts passa o axe nas telas
 drizzle/          Migrações do banco (geradas pelo Drizzle)
-hooks/            Estado da conta, do estúdio (use-studio), do dia (use-studio-today, use-today), tamanho de tela (use-media-query), parâmetros da URL (use-search-params) e tema
-lib/              Lógica sem React; lib/schema.ts (zod: o que as Server Actions recebem), lib/limits.ts (limites), lib/account-rate-limit.ts (gravações por minuto), lib/account-emails.ts, lib/email.ts e lib/email-templates.ts (e-mails da conta pelo Resend: confirmação e troca de senha), lib/db (schema e conexão) e lib/data (leitura e Server Actions)
+hooks/            Estado da conta, do estúdio (use-studio), do dia (use-studio-today), tamanho de tela (use-media-query), parâmetros da URL (use-search-params), aviso ao sair sem salvar (use-leave-warning) e tema
+lib/              Lógica sem React; lib/schema.ts (zod: o que as Server Actions recebem), lib/limits.ts (limites), lib/studio-store.ts (fila de salvamento), lib/account-rate-limit.ts (gravações por minuto), lib/account-emails.ts, lib/email.ts e lib/email-templates.ts (e-mails da conta pelo Resend: confirmação e troca de senha), lib/db (schema e conexão) e lib/data (leitura e Server Actions)
 proxy.ts          Manda para o login quem abre /app sem sessão
 public/           Arquivos estáticos
 types/            Tipos compartilhados do domínio

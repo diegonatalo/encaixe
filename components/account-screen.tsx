@@ -9,6 +9,7 @@ import { CARD } from "@/components/form-styles";
 import { useAccount } from "@/hooks/use-account";
 import { useStudio } from "@/hooks/use-studio";
 import { todayKey } from "@/lib/dates";
+import { hasHealthData } from "@/lib/students";
 import { accountExport, exportFileName } from "@/lib/export";
 import { SITE_NAME } from "@/lib/site";
 
@@ -18,7 +19,10 @@ export const AccountScreen = () => {
   const account = useAccount();
   const { settings, slots, chooseBusiness, plans, students, bookings, blockedPeriods, payments, business } = useStudio();
 
-  /** Tudo o que a conta guarda, num arquivo JSON (portabilidade, LGPD art. 18, V). */
+  // uma conta que trocou de ramo pode ter fichas de saúde do ramo anterior
+  const sensitive = business.sensitive || students.some(hasHealthData);
+
+  /** Os dados do app e da conta, num arquivo JSON (portabilidade, LGPD art. 18, V). */
   const makeFile = () => {
     const exportedAt = todayKey(settings.timeZone);
     const data = accountExport(account, { settings, plans, slots, students, bookings, blockedPeriods, payments }, exportedAt);
@@ -38,8 +42,8 @@ export const AccountScreen = () => {
           Seus dados
         </h2>
         <p className="text-sm text-muted">
-          Um arquivo com tudo o que a conta guarda: nome e e-mail, configurações, horários, planos, fichas, agenda e
-          pagamentos. Para entregar a ficha de um {business.client.one}, use &quot;Baixar ficha&quot; na ficha dele.
+          Um arquivo com os dados do app e da conta: nome e e-mail, configurações, horários, planos, fichas, agenda,
+          datas bloqueadas e pagamentos. Para entregar a ficha de um {business.client.one}, use &quot;Baixar ficha&quot; na ficha dele.
           Veja também a{" "}
           <Link href="/privacidade" className="font-medium text-fg underline underline-offset-2">
             política de privacidade
@@ -51,7 +55,7 @@ export const AccountScreen = () => {
           makeFile={makeFile}
           warning={
             <p>
-              {business.sensitive
+              {sensitive
                 ? `O arquivo tem as fichas dos ${business.client.many}, com os dados de saúde, e sai do app sem senha.`
                 : `O arquivo tem as fichas dos ${business.client.many} e sai do app sem senha.`}{" "}
               Guarde num lugar seguro e não envie a ninguém.
@@ -64,7 +68,8 @@ export const AccountScreen = () => {
           Tipo de negócio
         </h2>
         <p className="text-sm text-muted">
-          Muda os nomes no app e os campos da ficha. Nada do que já foi cadastrado é apagado.
+          Muda os nomes no app e os campos da ficha. Nada do que já foi cadastrado é apagado: o que o novo tipo não
+          usa, como os dados de saúde, continua na ficha de quem já tinha, e dá para apagar por lá.
           {slots.length > 0 ? " A duração e as vagas dos horários continuam como estão." : ""}
         </p>
         <BusinessPicker

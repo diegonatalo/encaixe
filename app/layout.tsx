@@ -1,8 +1,8 @@
-import type { Metadata, Viewport } from "next";
+import type { Metadata } from "next";
 import { Geist } from "next/font/google";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
-import { themeScript } from "@/lib/theme";
+import { themeScriptWithBar } from "@/lib/theme-colors";
 import "./globals.css";
 
 const geist = Geist({
@@ -32,13 +32,6 @@ export const metadata: Metadata = {
   },
 };
 
-export const viewport: Viewport = {
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#fafafa" },
-    { media: "(prefers-color-scheme: dark)", color: "#09090b" },
-  ],
-};
-
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     // A classe `dark` é aplicada pelo script antes da hidratação.
@@ -48,7 +41,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${geist.variable} h-full antialiased`}
     >
       <head>
-        <script dangerouslySetInnerHTML={{ __html: themeScript(STORAGE_KEYS.theme) }} />
+        <script dangerouslySetInnerHTML={{ __html: themeScriptWithBar(STORAGE_KEYS.theme) }} />
       </head>
       <body className="flex min-h-full flex-col">
         {children}

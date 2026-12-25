@@ -57,6 +57,23 @@ for (const colorScheme of ["light", "dark"] as const) {
   });
 }
 
+// No celular a grade vira abas por dia, com um desenho que o desktop não mostra.
+for (const colorScheme of ["light", "dark"] as const) {
+  test.describe(`390 px, tema ${colorScheme === "dark" ? "escuro" : "claro"}`, () => {
+    test.use({ colorScheme, viewport: { width: 390, height: 844 } });
+    test("telas do app no celular sem violações de acessibilidade", async ({ page }) => {
+      await createSlots(page);
+      await createStudent(page, "Ana Souza");
+      for (const { path, heading } of APP) {
+        await test.step(path, async () => {
+          await page.goto(path);
+          await check(page, heading, colorScheme);
+        });
+      }
+    });
+  });
+}
+
 // Reflow (WCAG 1.4.10): em 320 px, que equivale a um zoom de 400%, nada rola para o lado.
 anonymous.describe("320 px, sem login", () => {
   anonymous.use({ viewport: { width: 320, height: 640 } });

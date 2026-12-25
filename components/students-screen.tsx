@@ -12,17 +12,18 @@ import { StudentForm } from "@/components/student-form";
 import { StudentRow } from "@/components/student-row";
 import { countOf } from "@/lib/business";
 import { cn } from "@/lib/cn";
-import { useStudio } from "@/hooks/use-studio";
+import { useHoldReload, useStudio } from "@/hooks/use-studio";
 import { useStudioToday } from "@/hooks/use-studio-today";
 import { creditBalance } from "@/lib/credits";
 import { todayKey } from "@/lib/dates";
 import { exportFileName, studentRecordText } from "@/lib/export";
 import { newId } from "@/lib/ids";
 import { ACCOUNT_LIMITS, accountLimitText } from "@/lib/limits";
-import { isBilledIn, monthOf, paymentStatus, summarizeMonth } from "@/lib/payments";
+import { findPayment, isBilledIn, monthOf, paymentStatus, summarizeMonth } from "@/lib/payments";
 import { SITE_NAME } from "@/lib/site";
 import { inactiveStudents } from "@/lib/retention";
 import { createEmptyStudent } from "@/lib/students";
+import { foldText } from "@/lib/text";
 import type { Student } from "@/types/pilates";
 
 export const StudentsScreen = () => {
@@ -47,11 +48,12 @@ export const StudentsScreen = () => {
   const [onlyUnpaid, setOnlyUnpaid] = useState(false);
   /** O aviso de inativos fica na tela depois de apagar a última ficha dele, para o foco não se perder. */
   const [cleaningUp, setCleaningUp] = useState(false);
-  const inactive = today ? inactiveStudents(students, bookings, today) : [];
+  const inactive = today ? inactiveStudents(students, bookings, payments, today) : [];
 
   const month = pickedMonth ?? (today ? monthOf(today) : null);
   const current =
     creating ?? students.find((student) => student.id === selectedId) ?? null;
+  useHoldReload("record", current !== null);
 
   /** Aviso do que acabou de acontecer (ficha salva ou excluída), lido pelo leitor de tela. */
   const [notice, setNotice] = useState("");
@@ -97,7 +99,7 @@ export const StudentsScreen = () => {
       : "not-billed";
 
   const visible = students.filter((student) => {
-    if (!student.name.toLowerCase().includes(query.trim().toLowerCase()))
+    if (!foldText(student.name).includes(foldText(query.trim())))
       return false;
     if (!onlyUnpaid) return true;
     const status = statusOf(student);
@@ -256,10 +258,18 @@ export const StudentsScreen = () => {
                 plans={plans}
                 credits={creditBalance(student.id, bookings)}
                 status={status}
+                payment={month ? findPayment(payments, student.id, month) : null}
                 onOpen={() => setSelectedId(student.id)}
                 onTogglePaid={
                   month && today && isBilledIn(student, month)
-                    ? () => markPayment(student.id, month, status !== "paid", today)
+                    ? () => {
+                        markPayment(student.id, month, status !== "paid", today);
+                        setNotice(
+                          status === "paid"
+                            ? `Pagamento de ${student.name} desfeito.`
+                            : `Mensalidade de ${student.name} marcada como paga.`,
+                        );
+                      }
                     : null
                 }
               />

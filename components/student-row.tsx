@@ -1,15 +1,20 @@
+import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Avatar } from "@/components/avatar";
 import {
   BADGE_NEUTRAL,
   BADGE_PRIMARY,
   BADGE_WARN,
+  BUTTON_DANGER,
+  BUTTON_SECONDARY,
   FOCUS_RING,
 } from "@/components/form-styles";
 import { cn } from "@/lib/cn";
+import { formatDateBr } from "@/lib/dates";
 import { formatCurrency, type PaymentStatus } from "@/lib/payments";
 import { feeAmount, findPlan } from "@/lib/plans";
 import { formatSlotShort } from "@/lib/slots";
-import type { ClassSlot, Plan, Student } from "@/types/pilates";
+import type { ClassSlot, MonthlyPayment, Plan, Student } from "@/types/pilates";
 
 type Props = {
   student: Student;
@@ -17,6 +22,8 @@ type Props = {
   plans: Plan[];
   credits: number;
   status: PaymentStatus;
+  /** O pagamento do mês mostrado, se já foi pago. */
+  payment: MonthlyPayment | null;
   onOpen: () => void;
   /** `null` quando a pessoa não é mais cobrada no mês: desfazer o pagamento apagaria o registro sem volta. */
   onTogglePaid: (() => void) | null;
@@ -37,15 +44,41 @@ const STATUS_DOT = {
   overdue: "bg-danger",
 };
 
+/**
+ * Um cliente na lista, com o selo da mensalidade. Marcar como pago é um toque só; desfazer
+ * pede confirmação, porque apaga a data e o valor recebido.
+ */
 export const StudentRow = ({
   student,
   slots,
   plans,
   credits,
   status,
+  payment,
   onOpen,
   onTogglePaid,
 }: Props) => {
+  /** O mês do pagamento em confirmação: trocar de mês fecha a pergunta. */
+  const [undoing, setUndoing] = useState<string | null>(null);
+  const confirming = onTogglePaid !== null && payment !== null && undoing === payment.month;
+  const badgeRef = useRef<HTMLButtonElement>(null);
+  const confirmRef = useRef<HTMLButtonElement>(null);
+
+  const handleBadge = () => {
+    if (!payment) return onTogglePaid?.();
+    flushSync(() => setUndoing(payment.month));
+    confirmRef.current?.focus();
+  };
+
+  /** Fecha a pergunta e devolve o foco ao selo; com `undo`, desfaz o pagamento. */
+  const close = (undo: boolean) => {
+    flushSync(() => {
+      setUndoing(null);
+      if (undo) onTogglePaid?.();
+    });
+    badgeRef.current?.focus();
+  };
+
   const studentSlots = slots.filter((slot) => student.slotIds.includes(slot.id));
   const fee = student.monthlyFee;
   const badge =
@@ -62,7 +95,7 @@ export const StudentRow = ({
     );
 
   return (
-    <li className="flex items-center gap-2 pr-2">
+    <li className="flex flex-wrap items-center gap-2 pr-2">
       <button
         type="button"
         data-student={student.id}
@@ -104,8 +137,10 @@ export const StudentRow = ({
       </button>
       {badge && onTogglePaid ? (
         <button
+          ref={badgeRef}
           type="button"
-          onClick={onTogglePaid}
+          onClick={handleBadge}
+          aria-expanded={payment ? confirming : undefined}
           className={cn(
             "group inline-flex min-h-11 items-center rounded-full",
             FOCUS_RING,
@@ -121,6 +156,29 @@ export const StudentRow = ({
       ) : (
         badge
       )}
+      {confirming ? (
+        <div
+          role="group"
+          aria-label={`Desfazer pagamento de ${student.name}`}
+          className="flex w-full flex-wrap items-center gap-2 px-3 pb-3"
+          onKeyDown={(event) => {
+            if (event.key !== "Escape") return;
+            event.preventDefault();
+            close(false);
+          }}
+        >
+          <p className="text-sm">
+            Desfazer o pagamento de {formatCurrency(payment.amount)}
+            {payment.paidAt ? `, recebido em ${formatDateBr(payment.paidAt)}` : ""}? A data e o valor são apagados.
+          </p>
+          <button ref={confirmRef} type="button" className={BUTTON_DANGER} onClick={() => close(true)}>
+            Desfazer pagamento
+          </button>
+          <button type="button" className={BUTTON_SECONDARY} onClick={() => close(false)}>
+            Cancelar
+          </button>
+        </div>
+      ) : null}
     </li>
   );
 };
