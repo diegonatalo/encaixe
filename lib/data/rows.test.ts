@@ -8,13 +8,17 @@ import {
   paymentToRow,
   planFromRow,
   planToRow,
+  professionalFromRow,
+  professionalToRow,
+  serviceFromRow,
+  serviceToRow,
   slotFromRow,
   slotToRow,
   studentFromRow,
   studentToRow,
 } from "@/lib/data/rows";
 import { createEmptyStudent } from "@/lib/students";
-import type { Student } from "@/types/pilates";
+import type { Professional, Student } from "@/types/pilates";
 
 /** Simula a ida e a volta pelo banco: o que sai da linha é o que entrou. */
 const roundTrip = <T, R>(item: T, toRow: (userId: string, item: T) => R, fromRow: (row: never) => T) => {
@@ -36,6 +40,20 @@ describe("rows", () => {
 
     const plan = { id: "p1", name: "2x", weeklyClasses: 2, amount: 280.5 };
     expect(roundTrip(plan, planToRow, planFromRow)).toEqual(plan);
+
+    const service = { id: "sv1", name: "Corte", minutes: 40, price: 49.9 };
+    expect(roundTrip(service, serviceToRow, serviceFromRow)).toEqual(service);
+
+    const caio: Professional = {
+      id: "pr1",
+      name: "Caio",
+      weekdays: [2, 6],
+      start: "09:00",
+      end: "19:00",
+      pause: { start: "13:20", end: "14:00" },
+    };
+    expect(roundTrip(caio, professionalToRow, professionalFromRow)).toEqual(caio);
+    expect(roundTrip({ ...caio, pause: null }, professionalToRow, professionalFromRow)).toEqual({ ...caio, pause: null });
 
     const slot = { id: "s1", weekday: 1 as const, startTime: "08:00" };
     expect(roundTrip(slot, slotToRow, slotFromRow)).toEqual(slot);

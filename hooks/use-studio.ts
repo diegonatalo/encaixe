@@ -29,10 +29,12 @@ import {
   type ReactivationBlock,
 } from "@/lib/schedule";
 import { validateSettings } from "@/lib/settings";
+import { sortServices, validateService, type ServiceDraft } from "@/lib/services";
 import { formatSlot, slotsOverlap, sortSlots, validateNewSlot } from "@/lib/slots";
 import type { StudioState } from "@/lib/studio-changes";
 import type { StudioStore } from "@/lib/studio-store";
 import { removeSlotFromStudents, sortStudents } from "@/lib/students";
+import { sortTeam, sortWeekdays, validateProfessional, type ProfessionalDraft } from "@/lib/team";
 import type {
   BlockedPeriod,
   Booking,
@@ -85,6 +87,8 @@ export const useStudio = () => {
   const students = sortStudents(state.students);
   const blockedPeriods = sortBlockedPeriods(state.blockedPeriods);
   const plans = sortPlans(state.plans);
+  const services = sortServices(state.services);
+  const professionals = sortTeam(state.professionals);
   const settings = state.settings;
 
   /** Lê o estado mais recente (não o do último render) e grava o resultado. */
@@ -127,6 +131,44 @@ export const useStudio = () => {
     update((s) => ({ ...s, plans: s.plans.filter((p) => p.id !== planId) }));
     return null;
   };
+
+  /** Cria ou atualiza um serviço. Devolve a mensagem de erro, ou `null`. */
+  const saveService = (draft: ServiceDraft, editingId: string | null) => {
+    if (!editingId && current().services.length >= ACCOUNT_LIMITS.services)
+      return accountLimitText(ACCOUNT_LIMITS.services, "serviços");
+    const clean = { ...draft, name: draft.name.trim() };
+    const error = validateService(clean, current().services, editingId);
+    if (error) return error;
+    update((s) => ({
+      ...s,
+      services: editingId
+        ? s.services.map((x) => (x.id === editingId ? { ...x, ...clean } : x))
+        : [...s.services, { id: newId(), ...clean }],
+    }));
+    return null;
+  };
+
+  const removeService = (serviceId: string) =>
+    update((s) => ({ ...s, services: s.services.filter((x) => x.id !== serviceId) }));
+
+  /** Cria ou atualiza um profissional. Devolve a mensagem de erro, ou `null`. */
+  const saveProfessional = (draft: ProfessionalDraft, editingId: string | null) => {
+    if (!editingId && current().professionals.length >= ACCOUNT_LIMITS.professionals)
+      return accountLimitText(ACCOUNT_LIMITS.professionals, "profissionais");
+    const clean = { ...draft, name: draft.name.trim(), weekdays: sortWeekdays(draft.weekdays) };
+    const error = validateProfessional(clean);
+    if (error) return error;
+    update((s) => ({
+      ...s,
+      professionals: editingId
+        ? s.professionals.map((x) => (x.id === editingId ? { ...x, ...clean } : x))
+        : [...s.professionals, { id: newId(), ...clean }],
+    }));
+    return null;
+  };
+
+  const removeProfessional = (professionalId: string) =>
+    update((s) => ({ ...s, professionals: s.professionals.filter((x) => x.id !== professionalId) }));
 
   /** Devolve a mensagem de erro, ou `null` quando adicionou. */
   const addSlot = (candidate: Pick<ClassSlot, "weekday" | "startTime">) => {
@@ -274,6 +316,12 @@ export const useStudio = () => {
     plans,
     savePlan,
     removePlan,
+    services,
+    saveService,
+    removeService,
+    professionals,
+    saveProfessional,
+    removeProfessional,
     slots,
     students,
     payments: state.payments,

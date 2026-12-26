@@ -2,8 +2,8 @@
 
 import { useId, useState, type FormEvent } from "react";
 import { Field } from "@/components/field";
-import { BUTTON_PRIMARY, CARD, FOCUS_RING, INPUT_CLASS } from "@/components/form-styles";
-import { cn } from "@/lib/cn";
+import { BUTTON_PRIMARY, CARD, INPUT_CLASS } from "@/components/form-styles";
+import { WeekdayPicker } from "@/components/weekday-picker";
 import {
   generateGrid,
   startTimesFor,
@@ -11,7 +11,7 @@ import {
   type SlotCandidate,
   type WorkHours,
 } from "@/lib/slot-generator";
-import { WEEKDAY_LABELS, WEEKDAY_ORDER, type SlotTiming } from "@/lib/slots";
+import type { SlotTiming } from "@/lib/slots";
 import type { ClassSlot, Weekday } from "@/types/pilates";
 
 type Props = {
@@ -41,13 +41,6 @@ export const SlotGeneratorSection = ({ timing, existing, onCreate }: Props) => {
   const times = problem ? [] : startTimesFor(hours, timing);
   const count = grid?.toCreate.length ?? 0;
 
-  const toggleDay = (day: Weekday) => {
-    setWeekdays((current) =>
-      current.includes(day) ? current.filter((d) => d !== day) : [...current, day],
-    );
-    setMessage(null);
-  };
-
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
     if (!grid || count === 0) return;
@@ -67,32 +60,14 @@ export const SlotGeneratorSection = ({ timing, existing, onCreate }: Props) => {
         </p>
       </div>
       <form onSubmit={handleSubmit} className="flex flex-col gap-4" noValidate>
-        <fieldset className="flex flex-col gap-2">
-          <legend className="mb-1.5 text-sm font-medium">Dias de atendimento</legend>
-          <div className="flex flex-wrap gap-2">
-            {WEEKDAY_ORDER.map((day) => {
-              const on = weekdays.includes(day);
-              return (
-                <button
-                  key={day}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() => toggleDay(day)}
-                  className={cn(
-                    "min-h-11 min-w-14 rounded-lg border px-3 text-sm font-medium",
-                    FOCUS_RING,
-                    on
-                      ? "border-fg bg-fg text-bg"
-                      : "border-line bg-surface text-muted hover:text-fg",
-                  )}
-                >
-                  <span aria-hidden="true">{WEEKDAY_LABELS[day].slice(0, 3)}</span>
-                  <span className="sr-only">{WEEKDAY_LABELS[day]}</span>
-                </button>
-              );
-            })}
-          </div>
-        </fieldset>
+        <WeekdayPicker
+          legend="Dias de atendimento"
+          value={weekdays}
+          onChange={(days) => {
+            setWeekdays(days);
+            setMessage(null);
+          }}
+        />
 
         <div className="grid grid-cols-2 gap-4 sm:max-w-sm">
           <Field label="Abre às">

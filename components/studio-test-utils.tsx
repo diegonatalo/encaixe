@@ -22,6 +22,8 @@ const empty = (): StudioState => ({
   bookings: [],
   blockedPeriods: [],
   payments: [],
+  services: [],
+  professionals: [],
 });
 
 let initial = empty();

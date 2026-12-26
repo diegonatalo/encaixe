@@ -3,11 +3,13 @@ import { isValidDateKey } from "@/lib/dates";
 import { LEGACY_LIMITS, LIMITS } from "@/lib/limits";
 import { validatePlanFields } from "@/lib/plans";
 import { validateBlockedPeriod, validateGuestName } from "@/lib/schedule";
+import { validateServiceFields } from "@/lib/services";
 import { validateSettingsRanges } from "@/lib/settings";
 import { isValidTime } from "@/lib/slots";
 import { keyOf, LIST_KEYS, type ListKey, type StudioChanges } from "@/lib/studio-changes";
 import { validateStudentFields } from "@/lib/students";
-import type { BlockedPeriod, Booking, Plan, Student, StudioSettings } from "@/types/pilates";
+import { validateProfessional } from "@/lib/team";
+import type { BlockedPeriod, Booking, Plan, Professional, Service, Student, StudioSettings } from "@/types/pilates";
 
 /**
  * Zod schemas for what the Server Actions receive. Everything arrives as
@@ -47,10 +49,31 @@ const planShape = z.object({
   amount: amountSchema,
 });
 
+const serviceShape = z.object({
+  id: idSchema,
+  name: text(LIMITS.shortText),
+  minutes: z.number(),
+  price: amountSchema,
+});
+
+const timeSchema = z.string().refine(isValidTime);
+
+const professionalShape = z.object({
+  id: idSchema,
+  name: text(LIMITS.shortText),
+  weekdays: z
+    .array(intIn(0, 6))
+    .max(7)
+    .refine((days) => new Set(days).size === days.length),
+  start: timeSchema,
+  end: timeSchema,
+  pause: z.object({ start: timeSchema, end: timeSchema }).nullable(),
+});
+
 const slotShape = z.object({
   id: idSchema,
   weekday: intIn(0, 6),
-  startTime: z.string().refine(isValidTime),
+  startTime: timeSchema,
 });
 
 const studentShape = z.object({
@@ -117,6 +140,12 @@ export const isSettings = (v: unknown, saved?: unknown): boolean =>
 export const isPlan = (v: unknown, saved?: unknown): boolean =>
   fits(planShape, v) && validatePlanFields(v as Plan, saved as Plan | undefined) === null;
 
+export const isService = (v: unknown): boolean =>
+  fits(serviceShape, v) && validateServiceFields(v as Service) === null;
+
+export const isProfessional = (v: unknown): boolean =>
+  fits(professionalShape, v) && validateProfessional(v as Professional) === null;
+
 export const isSlot = (v: unknown): boolean => fits(slotShape, v);
 
 export const isStudent = (v: unknown, saved?: unknown): boolean =>
@@ -162,6 +191,8 @@ export const SHAPE_GUARDS = {
   bookings: (v: unknown) => isBooking(v, v),
   blockedPeriods: (v: unknown) => isBlocked(v, v),
   payments: isPayment,
+  services: isService,
+  professionals: isProfessional,
 } as const;
 
 export const isSavedSettings = (v: unknown): boolean => isSettings(v, v);
@@ -173,6 +204,8 @@ const UPSERT_GUARDS: Record<ListKey, (value: unknown, saved?: unknown) => boolea
   bookings: isBooking,
   blockedPeriods: isBlocked,
   payments: isPayment,
+  services: isService,
+  professionals: isProfessional,
 };
 
 const recordShape = z.record(z.string(), z.unknown());
@@ -181,6 +214,17 @@ const changesShape = z.object({
   remove: recordShape,
   before: recordShape,
   settings: z.unknown().optional(),
+});
+
+/**
+ * Lists created after the app was live: a tab opened before them sends a batch
+ * without the key, and its save still has to go through.
+ */
+const LATER_LISTS: ReadonlySet<ListKey> = new Set(["services", "professionals"]);
+
+const withLaterLists = (lists: Record<string, unknown>) => ({
+  ...Object.fromEntries([...LATER_LISTS].map((list) => [list, []])),
+  ...lists,
 });
 
 /**
@@ -193,7 +237,10 @@ const changesShape = z.object({
 export const parseChanges = (input: unknown): StudioChanges | null => {
   const parsed = changesShape.safeParse(input);
   if (!parsed.success) return null;
-  const { upsert, remove, before, settings } = parsed.data;
+  const { settings } = parsed.data;
+  const upsert: Record<string, unknown> = withLaterLists(parsed.data.upsert);
+  const remove: Record<string, unknown> = withLaterLists(parsed.data.remove);
+  const before: Record<string, unknown> = withLaterLists(parsed.data.before);
   if ((before.settings === undefined) !== (settings === undefined)) return null;
   if (before.settings !== undefined && !isSavedSettings(before.settings)) return null;
   if (settings !== undefined && !isSettings(settings, before.settings)) return null;
@@ -211,5 +258,5 @@ export const parseChanges = (input: unknown): StudioChanges | null => {
     if (!added.every((row) => fits(recordShape, row) && UPSERT_GUARDS[list](row, saved.get(keyOf(list, row))))) return null;
     if (!gone.every(list === "payments" ? isPaymentKey : isIdValue)) return null;
   }
-  return input as StudioChanges;
+  return { ...parsed.data, upsert, remove, before } as unknown as StudioChanges;
 };

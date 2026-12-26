@@ -5,6 +5,8 @@ import type {
   MonthKey,
   MonthlyPayment,
   Plan,
+  Professional,
+  Service,
   Student,
   StudioSettings,
 } from "@/types/pilates";
@@ -18,6 +20,8 @@ export type StudioState = {
   bookings: Booking[];
   blockedPeriods: BlockedPeriod[];
   payments: MonthlyPayment[];
+  services: Service[];
+  professionals: Professional[];
 };
 
 export type PaymentKey = { studentId: string; month: MonthKey };
@@ -37,6 +41,8 @@ export type StudioChanges = {
     bookings: Booking[];
     blockedPeriods: BlockedPeriod[];
     payments: MonthlyPayment[];
+    services: Service[];
+    professionals: Professional[];
   };
   remove: {
     plans: string[];
@@ -45,12 +51,23 @@ export type StudioChanges = {
     bookings: string[];
     blockedPeriods: string[];
     payments: PaymentKey[];
+    services: string[];
+    professionals: string[];
   };
 };
 
 export type ListKey = keyof StudioChanges["upsert"];
 
-export const LIST_KEYS: ListKey[] = ["plans", "slots", "students", "bookings", "blockedPeriods", "payments"];
+export const LIST_KEYS: ListKey[] = [
+  "plans",
+  "slots",
+  "students",
+  "bookings",
+  "blockedPeriods",
+  "payments",
+  "services",
+  "professionals",
+];
 
 export const paymentKey = (p: PaymentKey) => `${p.studentId}|${p.month}`;
 
@@ -59,10 +76,21 @@ export const keyOf = (list: ListKey, item: unknown): string =>
 
 const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
 
+const emptyLists = () => ({
+  plans: [],
+  slots: [],
+  students: [],
+  bookings: [],
+  blockedPeriods: [],
+  payments: [],
+  services: [],
+  professionals: [],
+});
+
 export const emptyChanges = (): StudioChanges => ({
-  before: { plans: [], slots: [], students: [], bookings: [], blockedPeriods: [], payments: [] },
-  upsert: { plans: [], slots: [], students: [], bookings: [], blockedPeriods: [], payments: [] },
-  remove: { plans: [], slots: [], students: [], bookings: [], blockedPeriods: [], payments: [] },
+  before: emptyLists(),
+  upsert: emptyLists(),
+  remove: emptyLists(),
 });
 
 /**

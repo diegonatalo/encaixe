@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { LIMITS } from "@/lib/limits";
 import { createEmptyStudent } from "@/lib/students";
 import { emptyChanges } from "@/lib/studio-changes";
-import { isBlocked, isBooking, isPlan, isSettings, isStudent, parseChanges } from "@/lib/schema";
+import { isBlocked, isBooking, isPlan, isProfessional, isService, isSettings, isStudent, parseChanges } from "@/lib/schema";
 import type { Booking } from "@/types/pilates";
 
 describe("isSettings", () => {
@@ -181,5 +181,50 @@ describe("parseChanges com registros salvos antes dos limites de hoje", () => {
     expect(save({ ...legacy, businessType: "pilates" })).not.toBeNull();
     expect(save({ ...legacy, capacity: 35 })).toBeNull();
     expect(save({ ...legacy, capacity: 30 })).not.toBeNull();
+  });
+});
+
+describe("serviços e equipe", () => {
+  const service = { id: "s1", name: "Corte", minutes: 40, price: 50 };
+  const caio = { id: "p1", name: "Caio", weekdays: [2, 3], start: "09:00", end: "19:00", pause: { start: "13:20", end: "14:00" } };
+
+  it("aceita o que a tela cria", () => {
+    expect(isService(service)).toBe(true);
+    expect(isService({ ...service, price: 0 })).toBe(true);
+    expect(isProfessional(caio)).toBe(true);
+    expect(isProfessional({ ...caio, pause: null })).toBe(true);
+  });
+
+  it("recusa serviço fora das regras", () => {
+    for (const bad of [{ name: " " }, { minutes: 0 }, { minutes: 12.5 }, { minutes: "40" }, { price: -1 }, { price: null }])
+      expect(isService({ ...service, ...bad }), JSON.stringify(bad)).toBe(false);
+  });
+
+  it("recusa profissional fora das regras", () => {
+    for (const bad of [
+      { name: "" },
+      { weekdays: [] },
+      { weekdays: [2, 2] },
+      { weekdays: [7] },
+      { start: "9h" },
+      { end: "08:00" },
+      { pause: { start: "20:00", end: "21:00" } },
+      { pause: undefined },
+    ])
+      expect(isProfessional({ ...caio, ...bad }), JSON.stringify(bad)).toBe(false);
+  });
+
+  it("aceita o lote de uma aba aberta antes de as duas listas existirem", () => {
+    const { before, upsert, remove } = emptyChanges();
+    const old = <T extends object>(lists: T) =>
+      Object.fromEntries(Object.entries(lists).filter(([key]) => key !== "services" && key !== "professionals"));
+    upsert.slots.push({ id: "s1", weekday: 1, startTime: "08:00" });
+    const parsed = parseChanges({ before: old(before), upsert: old(upsert), remove: old(remove) });
+    expect(parsed).toEqual({ before, upsert, remove });
+  });
+
+  it("uma lista antiga que falta continua sendo erro", () => {
+    const { before, upsert, remove } = emptyChanges();
+    expect(parseChanges({ before, upsert: { ...upsert, plans: undefined }, remove })).toBeNull();
   });
 });

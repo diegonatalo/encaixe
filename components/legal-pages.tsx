@@ -109,6 +109,10 @@ export const PrivacyPage = () => (
                   <strong>O nome de quem faz aula experimental ou vem avulso</strong>, que não tem ficha.
                 </li>
                 <li>A grade de horários, os bloqueios (feriados e férias, com o motivo), os planos, o ramo e o fuso.</li>
+                <li>
+                  <strong>Os serviços e a equipe</strong>, se cadastrados: nome, duração e preço de cada serviço; nome,
+                  dias e horário de trabalho de cada profissional.
+                </li>
               </ul>
               <p>
                 <strong>Por quanto tempo:</strong> a ficha, as presenças e os pagamentos ficam até o profissional
@@ -244,7 +248,7 @@ export const PrivacyPage = () => (
                 </li>
                 <li>
                   <strong>Baixar meus dados</strong> baixa um arquivo com os dados do app e da conta: nome,
-                  e-mail, configurações, horários, planos, fichas, agenda, datas bloqueadas e pagamentos. Os dados de
+                  e-mail, configurações, horários, planos, fichas, agenda, datas bloqueadas, pagamentos, serviços e equipe. Os dados de
                   acesso (IP e navegador de cada login) não vão nele: peça pelo e-mail abaixo.
                 </li>
                 <li>

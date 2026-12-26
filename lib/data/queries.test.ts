@@ -55,7 +55,7 @@ describe("loadStudio", () => {
       isolationLevel: "repeatable read",
       accessMode: "read only",
     });
-    expect(db.select).toHaveBeenCalledTimes(7);
+    expect(db.select).toHaveBeenCalledTimes(9);
   });
 
   it("cria as configurações na primeira visita e devolve o que ficou salvo", async () => {
