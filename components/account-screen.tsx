@@ -8,6 +8,7 @@ import { ExportButton } from "@/components/export-button";
 import { CARD } from "@/components/form-styles";
 import { useAccount } from "@/hooks/use-account";
 import { useStudio } from "@/hooks/use-studio";
+import { hasModule } from "@/lib/business";
 import { todayKey } from "@/lib/dates";
 import { hasHealthData } from "@/lib/students";
 import { accountExport, exportFileName } from "@/lib/export";
@@ -20,7 +21,7 @@ export const AccountScreen = () => {
   const { settings, slots, chooseBusiness, plans, students, bookings, blockedPeriods, payments, business } = useStudio();
 
   // uma conta que trocou de ramo pode ter fichas de saúde do ramo anterior
-  const sensitive = business.sensitive || students.some(hasHealthData);
+  const sensitive = hasModule(business, "healthRecord") || students.some(hasHealthData);
 
   /** Os dados do app e da conta, num arquivo JSON (portabilidade, LGPD art. 18, V). */
   const makeFile = () => {

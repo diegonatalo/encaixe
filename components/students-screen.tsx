@@ -10,7 +10,7 @@ import { BUTTON_PRIMARY, CARD, INPUT_CLASS } from "@/components/form-styles";
 import { PaymentToolbar } from "@/components/payment-toolbar";
 import { StudentForm } from "@/components/student-form";
 import { StudentRow } from "@/components/student-row";
-import { countOf } from "@/lib/business";
+import { countOf, hasModule } from "@/lib/business";
 import { cn } from "@/lib/cn";
 import { useHoldReload, useStudio } from "@/hooks/use-studio";
 import { useStudioToday } from "@/hooks/use-studio-today";
@@ -182,7 +182,7 @@ export const StudentsScreen = () => {
           {accountLimitText(ACCOUNT_LIMITS.students, business.client.many)}
         </p>
       ) : null}
-      {business.sensitive ? (
+      {hasModule(business, "healthRecord") ? (
         <p className="rounded-xl bg-warn-soft px-3.5 py-2.5 text-sm text-warn-soft-fg">
           As fichas têm dados de saúde, que a LGPD trata como sensíveis. Use uma senha forte, saia da conta em
           aparelhos de outras pessoas e peça o{" "}
@@ -256,7 +256,7 @@ export const StudentsScreen = () => {
                 student={student}
                 slots={slots}
                 plans={plans}
-                credits={creditBalance(student.id, bookings)}
+                credits={hasModule(business, "makeup") ? creditBalance(student.id, bookings) : 0}
                 status={status}
                 payment={month ? findPayment(payments, student.id, month) : null}
                 onOpen={() => setSelectedId(student.id)}

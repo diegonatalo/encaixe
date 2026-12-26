@@ -3,7 +3,8 @@ import type { BusinessType, Student, StudioSettings } from "@/types/pilates";
 
 /**
  * Each business uses the same flow (weekly grid, fixed clients, plans, one-off
- * visits); what changes is the vocabulary and which fields the client record shows.
+ * visits); what changes is the vocabulary, the fields of the client record and the
+ * modules that are on. Screens ask `hasModule`, never which business it is.
  * Every client noun is masculine in Portuguese (aluno, cliente, paciente), so
  * the screens can say "Novo …" and "Nenhum …" for all of them.
  */
@@ -20,8 +21,16 @@ const noun = (one: string, many: string): Noun => ({
 /** A text field of the record; `null` hides it. */
 export type RecordField = { label: string; hint?: string } | null;
 
+/**
+ * A part of the app that a business can have on or off:
+ * - `healthRecord`: health fields in the record, with consent and the LGPD notice.
+ * - `makeup`: the credit of who cancelled a visit, and booking with it.
+ */
+export type BusinessModule = "healthRecord" | "makeup";
+
 export type BusinessConfig = {
   type: BusinessType;
+  modules: readonly BusinessModule[];
   /** Name in the picker and on the landing. */
   label: string;
   /** One line under the name in the picker. */
@@ -29,9 +38,11 @@ export type BusinessConfig = {
   client: Noun;
   /** Each visit in the grid: aula, treino, sessão, atendimento. */
   session: Noun;
+  /** A session without vacancies, agreeing with `session`: "lotada" for aula, "lotado" for treino. */
+  sessionFull: string;
   /** A one-off visit from someone without a record. */
   oneOff: { label: string; badge: string; nameLabel: string };
-  /** The record section that uses the `health` fields; `null` hides it. */
+  /** Texts of the section that uses the `health` fields; `null` without the `healthRecord` module. */
   record: {
     legend: string;
     injuries: RecordField;
@@ -44,8 +55,6 @@ export type BusinessConfig = {
   attention: { legend: string; label: string; hint: string };
   goals: RecordField;
   evolution: { legend: string; label: string };
-  /** Whether the records hold health data (LGPD sensitive data notice). */
-  sensitive: boolean;
   /** Suggested settings when the business is picked on an empty account. */
   defaults: Omit<StudioSettings, "businessType" | "timeZone">;
 };
@@ -55,10 +64,12 @@ const ATTENTION_HINT = "Aparece em destaque na agenda.";
 export const BUSINESSES: Record<BusinessType, BusinessConfig> = {
   pilates: {
     type: "pilates",
+    modules: ["healthRecord", "makeup"],
     label: "Estúdio de pilates",
     description: "Turmas pequenas com horário fixo, reposição e ficha de saúde.",
     client: noun("aluno", "alunos"),
     session: noun("aula", "aulas"),
+    sessionFull: "lotada",
     oneOff: { label: "Aula experimental", badge: "Experimental", nameLabel: "Nome de quem vai fazer a aula" },
     record: {
       legend: "Saúde",
@@ -71,15 +82,16 @@ export const BUSINESSES: Record<BusinessType, BusinessConfig> = {
     attention: { legend: "Pontos de atenção", label: "Exercícios com desconforto e o que evitar", hint: ATTENTION_HINT },
     goals: { label: "Objetivos" },
     evolution: { legend: "Evolução", label: "Nova nota" },
-    sensitive: true,
     defaults: { sessionMinutes: 60, breakMinutes: 0, capacity: 3 },
   },
   personal: {
     type: "personal",
+    modules: ["healthRecord", "makeup"],
     label: "Personal com academia particular",
     description: "Treinos individuais ou em grupo pequeno, com ficha de saúde.",
     client: noun("aluno", "alunos"),
     session: noun("treino", "treinos"),
+    sessionFull: "lotado",
     oneOff: { label: "Treino experimental", badge: "Experimental", nameLabel: "Nome de quem vai treinar" },
     record: {
       legend: "Saúde",
@@ -92,30 +104,32 @@ export const BUSINESSES: Record<BusinessType, BusinessConfig> = {
     attention: { legend: "Pontos de atenção", label: "Exercícios com desconforto e o que evitar", hint: ATTENTION_HINT },
     goals: { label: "Objetivos" },
     evolution: { legend: "Evolução", label: "Nova nota" },
-    sensitive: true,
     defaults: { sessionMinutes: 60, breakMinutes: 0, capacity: 1 },
   },
   tutor: {
     type: "tutor",
+    modules: ["makeup"],
     label: "Professor particular",
     description: "Aulas de idiomas, música ou reforço, com horário fixo toda semana.",
     client: noun("aluno", "alunos"),
     session: noun("aula", "aulas"),
+    sessionFull: "lotada",
     oneOff: { label: "Aula experimental", badge: "Experimental", nameLabel: "Nome de quem vai fazer a aula" },
     record: null,
     emergencyContact: { label: "Responsável ou contato de emergência" },
     attention: { legend: "Pontos de atenção", label: "Dificuldades e o que reforçar", hint: ATTENTION_HINT },
     goals: { label: "Objetivos (prova, viagem, repertório…)" },
     evolution: { legend: "Evolução", label: "Nova nota" },
-    sensitive: false,
     defaults: { sessionMinutes: 60, breakMinutes: 0, capacity: 1 },
   },
   psychology: {
     type: "psychology",
+    modules: ["healthRecord", "makeup"],
     label: "Psicólogo",
     description: "Sessões semanais com horário fixo e anotações com data na ficha.",
     client: noun("paciente", "pacientes"),
     session: noun("sessão", "sessões"),
+    sessionFull: "lotada",
     oneOff: { label: "Primeira sessão", badge: "Primeira sessão", nameLabel: "Nome de quem vem" },
     record: {
       legend: "Acompanhamento",
@@ -128,22 +142,22 @@ export const BUSINESSES: Record<BusinessType, BusinessConfig> = {
     attention: { legend: "Pontos de atenção", label: "Cuidados e combinados", hint: ATTENTION_HINT },
     goals: { label: "Objetivos terapêuticos" },
     evolution: { legend: "Anotações", label: "Nova anotação" },
-    sensitive: true,
     defaults: { sessionMinutes: 50, breakMinutes: 10, capacity: 1 },
   },
   barber: {
     type: "barber",
+    modules: ["makeup"],
     label: "Barbearia",
     description: "Clientes fixos, clube mensal e encaixe de quem vem avulso.",
     client: noun("cliente", "clientes"),
     session: noun("atendimento", "atendimentos"),
+    sessionFull: "lotado",
     oneOff: { label: "Cliente avulso", badge: "Avulso", nameLabel: "Nome do cliente" },
     record: null,
     emergencyContact: null,
     attention: { legend: "Preferências", label: "Corte, barba e produtos que prefere", hint: ATTENTION_HINT },
     goals: null,
     evolution: { legend: "Histórico", label: "Nova nota" },
-    sensitive: false,
     defaults: { sessionMinutes: 30, breakMinutes: 0, capacity: 1 },
   },
 };
@@ -153,6 +167,9 @@ export const BUSINESS_ORDER: BusinessType[] = ["pilates", "personal", "tutor", "
 /** Accounts from before the choice existed were all pilates studios. */
 export const businessOf = (settings: Pick<StudioSettings, "businessType">): BusinessConfig =>
   BUSINESSES[settings.businessType ?? "pilates"];
+
+export const hasModule = (business: Pick<BusinessConfig, "modules">, module: BusinessModule): boolean =>
+  business.modules.includes(module);
 
 type RecordFields = Pick<BusinessConfig, "record" | "emergencyContact" | "goals">;
 
@@ -198,21 +215,12 @@ export const countOf = (count: number, word: Noun) => `${count} ${count === 1 ? 
 export const enrolledOf = (enrolled: number, capacity: number, client: Noun) =>
   `${enrolled}/${capacity} ${capacity === 1 ? `${client.one} fixo` : `${client.many} fixos`}`;
 
-/** "lotada" para aula e sessão, "lotado" para treino e atendimento. */
-const FULL: Record<BusinessType, string> = {
-  pilates: "lotada",
-  personal: "lotado",
-  tutor: "lotada",
-  psychology: "lotada",
-  barber: "lotado",
-};
-
 /** Situação de um horário na agenda. Com uma vaga só, é livre ou ocupado. */
 export const occupancyText = (occupied: number, capacity: number, business: BusinessConfig) => {
   if (capacity === 1 && occupied <= 1) return occupied === 1 ? "horário ocupado" : "horário livre";
   const vacancies = capacity - occupied;
   const rest =
-    vacancies <= 0 ? FULL[business.type] : `${vacancies} ${vacancies === 1 ? "vaga livre" : "vagas livres"}`;
+    vacancies <= 0 ? business.sessionFull : `${vacancies} ${vacancies === 1 ? "vaga livre" : "vagas livres"}`;
   return `${occupied}/${capacity} ocupadas · ${rest}`;
 };
 
