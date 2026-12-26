@@ -14,6 +14,7 @@ import {
   validateGuestName,
   type Session,
 } from "@/lib/schedule";
+import { hasModule } from "@/lib/business";
 import { LIMITS } from "@/lib/limits";
 import type { Booking, Student } from "@/types/pilates";
 import { useBusiness } from "@/hooks/use-studio";
@@ -44,7 +45,7 @@ export const AddToSession = ({
 }: Props) => {
   const business = useBusiness();
   const [open, setOpen] = useState(false);
-  const [mode, setMode] = useState<Mode>("makeup");
+  const [chosenMode, setMode] = useState<Mode>("makeup");
   const [chosenId, setChosenId] = useState<string | null>(null);
   const [guestName, setGuestName] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -54,6 +55,10 @@ export const AddToSession = ({
 
   if (!canAddToSession(session)) return null;
 
+  // sem o módulo de reposição, só entra quem vem avulso, e não há o que escolher
+  const withMakeup = hasModule(business, "makeup");
+  const mode: Mode = withMakeup ? chosenMode : "trial";
+
   const eligible = eligibleForMakeup(session, students, bookings);
   const studentId =
     eligible.find((e) => e.student.id === chosenId)?.student.id ??
@@ -62,7 +67,8 @@ export const AddToSession = ({
 
   const openForm = () => {
     flushSync(() => setOpen(true));
-    formRef.current?.querySelector<HTMLInputElement>("input[type=radio]:checked")?.focus();
+    if (withMakeup) formRef.current?.querySelector<HTMLInputElement>("input[type=radio]:checked")?.focus();
+    else guestRef.current?.focus();
   };
 
   /** Fecha o formulário e devolve o foco a "Encaixar" (ou ao cartão, se a sessão lotou). */
@@ -135,29 +141,31 @@ export const AddToSession = ({
       aria-label={`Encaixar ${business.client.one} às ${session.slot.startTime}`}
       className="flex flex-col gap-4 rounded-xl bg-surface-2 p-4"
     >
-      <fieldset className="flex flex-wrap gap-x-5 gap-y-1">
-        <legend className="mb-1 text-sm font-semibold">Quem vem</legend>
-        {(
-          [
-            ["makeup", "Reposição"],
-            ["trial", business.oneOff.label],
-          ] as const
-        ).map(([value, label]) => (
-          <label key={value} className="flex min-h-11 items-center gap-2 text-sm">
-            <input
-              type="radio"
-              name={`${idBase}-mode`}
-              className="size-5 accent-primary"
-              checked={mode === value}
-              onChange={() => {
-                setMode(value);
-                setError(null);
-              }}
-            />
-            {label}
-          </label>
-        ))}
-      </fieldset>
+      {withMakeup ? (
+        <fieldset className="flex flex-wrap gap-x-5 gap-y-1">
+          <legend className="mb-1 text-sm font-semibold">Quem vem</legend>
+          {(
+            [
+              ["makeup", "Reposição"],
+              ["trial", business.oneOff.label],
+            ] as const
+          ).map(([value, label]) => (
+            <label key={value} className="flex min-h-11 items-center gap-2 text-sm">
+              <input
+                type="radio"
+                name={`${idBase}-mode`}
+                className="size-5 accent-primary"
+                checked={mode === value}
+                onChange={() => {
+                  setMode(value);
+                  setError(null);
+                }}
+              />
+              {label}
+            </label>
+          ))}
+        </fieldset>
+      ) : null}
 
       {mode === "makeup" ? (
         eligible.length === 0 ? (

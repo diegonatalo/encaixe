@@ -14,7 +14,7 @@ import {
   INPUT_CLASS,
   LINK_BUTTON,
 } from "@/components/form-styles";
-import { businessOf, recordFieldsOf } from "@/lib/business";
+import { businessOf, hasModule, recordFieldsOf } from "@/lib/business";
 import { useLeaveWarning } from "@/hooks/use-leave-warning";
 import { fieldOfError } from "@/lib/field-error";
 import { todayKey } from "@/lib/dates";
@@ -401,9 +401,11 @@ export const StudentForm = ({
             {error}
           </p>
         ) : null}
-        <p className="text-sm">
-          Créditos de reposição: <strong>{credits}</strong>
-        </p>
+        {hasModule(business, "makeup") ? (
+          <p className="text-sm">
+            Créditos de reposição: <strong>{credits}</strong>
+          </p>
+        ) : null}
         {slots.length === 0 ? (
           <p className="text-sm text-muted">
             Cadastre horários na aba Horários para marcar os horários fixos do {client.one}.
@@ -441,7 +443,7 @@ export const StudentForm = ({
       {record ? (
         <fieldset className={SECTION}>
           <legend className={LEGEND}>{record.legend}</legend>
-          {business.record ? null : (
+          {hasModule(business, "healthRecord") ? null : (
             <p className="text-sm text-muted">
               Preenchidos quando a conta usava outro tipo de negócio. Continuam guardados até você apagar.
             </p>

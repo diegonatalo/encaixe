@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { BUSINESSES, BUSINESS_ORDER, businessOf, countOf, enrolledOf, occupancyText, pickBusiness } from "@/lib/business";
+import { BUSINESSES, BUSINESS_ORDER, businessOf, countOf, enrolledOf, hasModule, occupancyText, pickBusiness } from "@/lib/business";
+import type { BusinessModule } from "@/lib/business";
 import { DEFAULT_SETTINGS } from "@/lib/constants";
 import { validateSettings } from "@/lib/settings";
 
@@ -45,6 +46,23 @@ describe("business", () => {
   it("com horários já criados, só troca o ramo", () => {
     const current = { ...DEFAULT_SETTINGS, businessType: "pilates" as const };
     expect(pickBusiness(current, "barber", true)).toEqual({ ...current, businessType: "barber" });
+  });
+});
+
+describe("módulos", () => {
+  const withModule = (module: BusinessModule) => BUSINESS_ORDER.filter((type) => hasModule(BUSINESSES[type], module));
+
+  it("ficha de saúde em pilates, personal e psicologia", () => {
+    expect(withModule("healthRecord")).toEqual(["pilates", "personal", "psychology"]);
+  });
+
+  it("reposição em todos os ramos", () => {
+    expect(withModule("makeup")).toEqual(BUSINESS_ORDER);
+  });
+
+  it("só quem tem a ficha de saúde ligada tem os textos dela", () => {
+    for (const type of BUSINESS_ORDER)
+      expect(BUSINESSES[type].record !== null, type).toBe(hasModule(BUSINESSES[type], "healthRecord"));
   });
 });
 
