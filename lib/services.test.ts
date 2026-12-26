@@ -29,9 +29,24 @@ describe("validateService", () => {
     expect(validateService({ ...draft, price: -1 }, [])).toMatch(/Informe o preço/);
     expect(validateService({ ...draft, price: LIMITS.amount + 1 }, [])).toMatch(/passou de R\$ 1\.000\.000/);
   });
+
+  it("a pausa fica no meio, com serviço antes e depois", () => {
+    const color = { ...draft, minutes: 120 };
+    expect(validateService({ ...color, gap: { after: 40, minutes: 35 } }, [])).toBeNull();
+    expect(validateService({ ...color, gap: { after: 5, minutes: 110 } }, [])).toBeNull();
+    expect(validateService({ ...color, gap: { after: 0, minutes: 35 } }, [])).toMatch(/^A pausa deve começar/);
+    expect(validateService({ ...color, gap: { after: 40, minutes: Number.NaN } }, [])).toMatch(/^A pausa deve durar/);
+    expect(validateService({ ...color, gap: { after: 40, minutes: 80 } }, [])).toMatch(/antes do fim/);
+  });
+
+  it.each([0, 366, 1.5, Number.NaN])("recusa o prazo de %s dias para voltar", (returnDays) => {
+    expect(validateService({ ...draft, returnDays }, [])).toMatch(/entre 1 e 365 dias/);
+    expect(validateService({ ...draft, returnDays: 21 }, [])).toBeNull();
+  });
 });
 
 it("lista em ordem alfabética, com duração e preço", () => {
   expect(sortServices([corte, barba]).map((s) => s.id)).toEqual(["b", "a"]);
   expect(formatService(corte)).toMatch(/^40 min · R\$\s50,00$/);
+  expect(formatService({ ...corte, minutes: 120, gap: { after: 40, minutes: 35 } })).toMatch(/pausa de 35 min$/);
 });
