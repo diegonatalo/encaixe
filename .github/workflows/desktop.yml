@@ -92,6 +92,9 @@ jobs:
         with:
           path: instaladores
           merge-multiple: true
-      - run: gh release create "$GITHUB_REF_NAME" instaladores/* --repo "$GITHUB_REPOSITORY" --draft --title "Encaixe para desktop ${GITHUB_REF_NAME#desktop-v}"
+      # Os dois arquivos do Linux vêm em subpastas (deb/ e appimage/).
+      - run: |
+          mapfile -t files < <(find instaladores -type f)
+          gh release create "$GITHUB_REF_NAME" "${files[@]}" --repo "$GITHUB_REPOSITORY" --draft --title "Encaixe para desktop ${GITHUB_REF_NAME#desktop-v}"
         env:
           GH_TOKEN: ${{ github.token }}
