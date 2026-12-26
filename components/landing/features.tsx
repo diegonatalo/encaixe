@@ -1,6 +1,6 @@
 import { H2, SECTION } from "@/components/landing/styles";
 import { cn } from "@/lib/cn";
-import { FEATURES, type FeatureIcon } from "@/lib/landing";
+import { FEATURES, type Feature, type FeatureIcon } from "@/lib/landing";
 
 /** Traços de 24x24 (mesmo estilo dos ícones do menu). */
 const ICON_PATHS: Record<FeatureIcon, string> = {
@@ -14,14 +14,16 @@ const ICON_PATHS: Record<FeatureIcon, string> = {
     "M4 5h12a1 1 0 0 1 1 1v8H3V6a1 1 0 0 1 1-1ZM1 17h17M19 9h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1Z",
 };
 
-export const Features = () => (
-  <section aria-label="Menos caderno, mais atendimento" className={cn(SECTION, "py-20 sm:py-28")}>
+type Props = { title?: string; items?: Feature[] };
+
+export const Features = ({ title = "Menos caderno, mais atendimento", items = FEATURES }: Props) => (
+  <section aria-label={title} className={cn(SECTION, "py-20 sm:py-28")}>
     <h2 className={cn(H2, "max-w-2xl")}>
-      Menos caderno, mais atendimento
+      {title}
     </h2>
     {/* O vão de 1px sobre o fundo `line` desenha a grade, como a de uma agenda. */}
     <ul className="mt-12 grid gap-px overflow-hidden rounded-[2rem] border border-line bg-line sm:grid-cols-2 lg:grid-cols-3">
-      {FEATURES.map((feature) => (
+      {items.map((feature) => (
         <li key={feature.title} className="bg-surface p-7 sm:p-8">
           <svg
             aria-hidden="true"

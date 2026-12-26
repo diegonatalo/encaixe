@@ -82,6 +82,27 @@ publicTest("a página inicial cabe num celular estreito, sem rolagem horizontal"
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
 
+publicTest("a página inicial leva à landing do ramo, e ela às outras", async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto("/");
+  await page.getByRole("link", { name: "Ver o Encaixe para salões de beleza" }).click();
+  await expect(page).toHaveURL("/para/salao-de-beleza");
+  await expect(page).toHaveTitle("Agenda para salões de beleza | Encaixe");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Enquanto a cor age/);
+  await expect(page.locator('meta[property="og:image"]')).toHaveAttribute("content", /opengraph-image/);
+  await page.getByRole("navigation", { name: "Outros ramos" }).getByRole("link", { name: "Barbearia" }).click();
+  await expect(page).toHaveURL("/para/barbearia");
+  await page.getByRole("main").getByRole("link", { name: "Criar conta grátis" }).first().click();
+  await expect(page).toHaveURL("/cadastro");
+  expect(errors).toEqual([]);
+});
+
+publicTest("um ramo que não existe mostra a página 404", async ({ page }) => {
+  await page.goto("/para/nao-existe");
+  await expect(page.getByRole("heading", { name: "Página não encontrada" })).toBeVisible();
+  await expect(robotsMeta(page).first()).toHaveAttribute("content", /noindex/);
+});
+
 publicTest("os endereços antigos redirecionam para dentro do app", async ({ request }) => {
   for (const [path, target] of [
     ["/alunos", "/app/alunos"],
