@@ -34,6 +34,10 @@ const state: StudioState = {
     { studentId: "ana", month: "2025-03", paid: true, paidAt: "2025-03-05", amount: 280 },
     { studentId: "bia", month: "2025-03", paid: false, paidAt: null, amount: 200 },
   ],
+  services: [{ id: "sv1", name: "Corte", minutes: 40, price: 50 }],
+  professionals: [
+    { id: "pr1", name: "Caio", weekdays: [2, 3], start: "09:00", end: "19:00", pause: { start: "13:20", end: "14:00" } },
+  ],
 };
 
 describe("accountExport", () => {

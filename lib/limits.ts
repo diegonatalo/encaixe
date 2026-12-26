@@ -47,6 +47,8 @@ export const ACCOUNT_LIMITS = {
   slots: 700,
   plans: 100,
   blockedPeriods: 500,
+  services: 200,
+  professionals: 50,
   /** Attendance, makeups and one-off visits dated in one calendar year. */
   bookingsPerYear: 20_000,
   /** Payments of the months of one calendar year. */
@@ -77,6 +79,8 @@ export const exceedsAccountLimits = (before: AccountCounts, after: AccountCounts
     grew(after.slots, before.slots, ACCOUNT_LIMITS.slots) ||
     grew(after.plans, before.plans, ACCOUNT_LIMITS.plans) ||
     grew(after.blockedPeriods, before.blockedPeriods, ACCOUNT_LIMITS.blockedPeriods) ||
+    grew(after.services, before.services, ACCOUNT_LIMITS.services) ||
+    grew(after.professionals, before.professionals, ACCOUNT_LIMITS.professionals) ||
     perYear(after.bookingsByYear, before.bookingsByYear, ACCOUNT_LIMITS.bookingsPerYear) ||
     perYear(after.paymentsByYear, before.paymentsByYear, ACCOUNT_LIMITS.paymentsPerYear)
   );

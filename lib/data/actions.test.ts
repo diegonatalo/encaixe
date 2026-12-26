@@ -16,12 +16,12 @@ vi.mock("@/lib/account-rate-limit", () => ({ consumeRateLimit }));
 import { reloadStudio, saveChanges } from "./actions";
 import { DEFAULT_SETTINGS } from "@/lib/constants";
 import { creditTotal } from "@/lib/credits";
-import { blockedPeriods, bookings, payments, plans, slots, students, studioSettings } from "@/lib/db/schema";
+import { blockedPeriods, bookings, payments, plans, professionals, services, slots, students, studioSettings } from "@/lib/db/schema";
 import { ACCOUNT_LIMITS, SAVE_RATE } from "@/lib/limits";
 import { removeUpcomingBookingsOfSlot } from "@/lib/schedule";
 import { diffStudio, type StudioState } from "@/lib/studio-changes";
-import type { Booking, ClassSlot, Plan, Student } from "@/types/pilates";
-import { bookingFromRow, bookingToRow, planToRow, settingsToRow, slotToRow, studentToRow } from "./rows";
+import type { Booking, ClassSlot, Plan, Professional, Service, Student } from "@/types/pilates";
+import { bookingFromRow, bookingToRow, planToRow, professionalToRow, serviceToRow, settingsToRow, slotToRow, studentToRow } from "./rows";
 
 const base = { ...createEmptyStudent("a", "2026-01-01"), name: "Ana" };
 
@@ -284,7 +284,7 @@ describe("saveChanges", () => {
     /** O que a tela mostra, e o banco com isso mais o que o outro aparelho gravou depois. */
     const studio = (screen: Booking[], otherDevice: Booking[] = [], others: Student[] = []) => {
       const state: StudioState = {
-        settings: DEFAULT_SETTINGS, plans: [], slots: grid, students: [ana, ...others], bookings: screen, blockedPeriods: [], payments: [],
+        settings: DEFAULT_SETTINGS, plans: [], slots: grid, students: [ana, ...others], bookings: screen, blockedPeriods: [], payments: [], services: [], professionals: [],
       };
       const tables = new Map<unknown, Record<string, unknown>[]>([
         [studioSettings, [settingsRow(3)]],
@@ -397,6 +397,55 @@ describe("saveChanges", () => {
       expect(await saveChanges("u1", marked("absent"))).toBe("saved");
       expect(await saveChanges("u1", marked("present"))).toBe("conflict");
       expect(savedBookings().find((b) => b.id === "mk")?.status).toBe("absent");
+    });
+  });
+
+  describe("serviços e equipe", () => {
+    const corte: Service = { id: "sv1", name: "Corte", minutes: 40, price: 50 };
+    const caio: Professional = { id: "pr1", name: "Caio", weekdays: [2, 3], start: "09:00", end: "18:00", pause: null };
+    const account = (savedServices: Service[], team: Professional[]) => {
+      const tables = new Map<unknown, Record<string, unknown>[]>([
+        [studioSettings, [settingsRow(3)]],
+        [services, savedServices.map((s) => serviceToRow("u1", s))],
+        [professionals, team.map((p) => professionalToRow("u1", p))],
+      ]);
+      memoryTx(tables);
+      return tables;
+    };
+
+    it("grava os novos e apaga os removidos", async () => {
+      const tables = account([corte], []);
+      const changes = emptyChanges();
+      changes.remove.services.push("sv1");
+      changes.before.services.push(corte);
+      changes.upsert.services.push({ ...corte, id: "sv2", name: "Barba" });
+      changes.upsert.professionals.push(caio);
+      expect(await saveChanges("u1", changes)).toBe("saved");
+      expect(tables.get(services)!.map((r) => r.id)).toEqual(["sv2"]);
+      expect(tables.get(professionals)).toEqual([professionalToRow("u1", caio)]);
+    });
+
+    it("não apaga um serviço que outro aparelho editou", async () => {
+      account([{ ...corte, price: 60 }], []);
+      const changes = emptyChanges();
+      changes.remove.services.push("sv1");
+      changes.before.services.push(corte);
+      expect(await saveChanges("u1", changes)).toBe("conflict");
+    });
+
+    it("início num aparelho e fim no outro: conflito se o dia terminaria antes de começar", async () => {
+      account([], [{ ...caio, end: "12:00" }]);
+      const changes = emptyChanges();
+      changes.upsert.professionals.push({ ...caio, start: "13:00" });
+      changes.before.professionals.push(caio);
+      expect(await saveChanges("u1", changes)).toBe("conflict");
+    });
+
+    it("recusa acima do teto da conta", async () => {
+      account([], Array.from({ length: ACCOUNT_LIMITS.professionals }, (_, i) => ({ ...caio, id: `x${i}` })));
+      const changes = emptyChanges();
+      changes.upsert.professionals.push(caio);
+      expect(await saveChanges("u1", changes)).toBe("limit");
     });
   });
 

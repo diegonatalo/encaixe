@@ -5,6 +5,8 @@ import type {
   ClassSlot,
   MonthlyPayment,
   Plan,
+  Professional,
+  Service,
   Student,
   StudioSettings,
 } from "@/types/pilates";
@@ -47,6 +49,40 @@ export const planFromRow = (r: Select<typeof schema.plans>): Plan => ({
   name: r.name,
   weeklyClasses: r.weeklyClasses,
   amount: Number(r.amount),
+});
+
+export const serviceToRow = (userId: string, s: Service): Insert<typeof schema.services> => ({
+  userId,
+  id: s.id,
+  name: s.name,
+  minutes: s.minutes,
+  price: s.price,
+});
+
+export const serviceFromRow = (r: Select<typeof schema.services>): Service => ({
+  id: r.id,
+  name: r.name,
+  minutes: r.minutes,
+  price: Number(r.price),
+});
+
+export const professionalToRow = (userId: string, p: Professional): Insert<typeof schema.professionals> => ({
+  userId,
+  id: p.id,
+  name: p.name,
+  weekdays: [...p.weekdays],
+  startTime: p.start,
+  endTime: p.end,
+  pause: p.pause ? { start: p.pause.start, end: p.pause.end } : null,
+});
+
+export const professionalFromRow = (r: Select<typeof schema.professionals>): Professional => ({
+  id: r.id,
+  name: r.name,
+  weekdays: r.weekdays,
+  start: r.startTime,
+  end: r.endTime,
+  pause: r.pause,
 });
 
 export const slotToRow = (userId: string, s: ClassSlot): Insert<typeof schema.slots> => ({

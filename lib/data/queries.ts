@@ -8,6 +8,8 @@ import {
   bookings,
   payments,
   plans,
+  professionals,
+  services,
   slots,
   students,
   studioSettings,
@@ -18,6 +20,8 @@ import {
   bookingFromRow,
   paymentFromRow,
   planFromRow,
+  professionalFromRow,
+  serviceFromRow,
   settingsFromRow,
   settingsToRow,
   slotFromRow,
@@ -60,6 +64,8 @@ export async function loadStudio(userId: string): Promise<StudioState> {
       bookings: await tx.select().from(bookings).where(eq(bookings.userId, userId)),
       blockedPeriods: await tx.select().from(blockedPeriods).where(eq(blockedPeriods.userId, userId)),
       payments: await tx.select().from(payments).where(eq(payments.userId, userId)),
+      services: await tx.select().from(services).where(eq(services.userId, userId)),
+      professionals: await tx.select().from(professionals).where(eq(professionals.userId, userId)),
     }),
     { isolationLevel: "repeatable read", accessMode: "read only" },
   );
@@ -77,5 +83,7 @@ export async function loadStudio(userId: string): Promise<StudioState> {
     bookings: snapshot.bookings.map(bookingFromRow),
     blockedPeriods: snapshot.blockedPeriods.map(blockedFromRow),
     payments: snapshot.payments.map(paymentFromRow),
+    services: snapshot.services.map(serviceFromRow),
+    professionals: snapshot.professionals.map(professionalFromRow),
   };
 }

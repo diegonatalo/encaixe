@@ -18,6 +18,7 @@ import type {
   BookingStatus,
   EvolutionNote,
   MonthlyFee,
+  Professional,
   Student,
   Weekday,
 } from "@/types/pilates";
@@ -141,6 +142,34 @@ export const plans = pgTable(
     name: text("name").notNull(),
     weeklyClasses: integer("weekly_classes").notNull(),
     amount: money("amount").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.id] })],
+);
+
+/** What the business does, for the agenda by service. */
+export const services = pgTable(
+  "services",
+  {
+    userId: owner(),
+    id: text("id").notNull(),
+    name: text("name").notNull(),
+    minutes: integer("minutes").notNull(),
+    price: money("price").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.id] })],
+);
+
+/** Who works there, with the weekly working hours. */
+export const professionals = pgTable(
+  "professionals",
+  {
+    userId: owner(),
+    id: text("id").notNull(),
+    name: text("name").notNull(),
+    weekdays: jsonb("weekdays").$type<Weekday[]>().notNull(),
+    startTime: text("start_time").notNull(),
+    endTime: text("end_time").notNull(),
+    pause: jsonb("pause").$type<Professional["pause"]>(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.id] })],
 );

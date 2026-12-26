@@ -12,6 +12,8 @@ import {
   bookings,
   payments,
   plans,
+  professionals,
+  services,
   slots,
   students,
   studioSettings,
@@ -23,7 +25,7 @@ import { removeBookingsOfBlockedPeriod, removeBookingsOfSlotsLeft, removeUpcomin
 import { overlappingPairs } from "@/lib/settings";
 import { mergeStudent } from "@/lib/student-merge";
 import { same } from "@/lib/three-way";
-import { parseChanges } from "@/lib/schema";
+import { isProfessional, parseChanges } from "@/lib/schema";
 import { paymentKey, type StudioChanges, type StudioState } from "@/lib/studio-changes";
 import { breaksPlans, mergeBookings, mergePayment, mergeRows, mergeSettings } from "@/lib/studio-merge";
 import type { SaveResult } from "@/lib/studio-store";
@@ -38,6 +40,10 @@ import {
   paymentToRow,
   planFromRow,
   planToRow,
+  professionalFromRow,
+  professionalToRow,
+  serviceFromRow,
+  serviceToRow,
   settingsFromRow,
   settingsToRow,
   slotFromRow,
@@ -99,6 +105,18 @@ async function mergeOthers(tx: Tx, userId: string, { upsert, before }: StudioCha
   if (upsert.plans.length) {
     const saved = await tx.select().from(plans).where(eq(plans.userId, userId));
     merged.plans = orConflict(mergeRows(upsert.plans, before.plans, saved.map(planFromRow), (p) => p.id));
+  }
+  if (upsert.services.length) {
+    const saved = await tx.select().from(services).where(eq(services.userId, userId));
+    merged.services = orConflict(mergeRows(upsert.services, before.services, saved.map(serviceFromRow), (s) => s.id));
+  }
+  if (upsert.professionals.length) {
+    const saved = await tx.select().from(professionals).where(eq(professionals.userId, userId));
+    merged.professionals = orConflict(
+      mergeRows(upsert.professionals, before.professionals, saved.map(professionalFromRow), (p) => p.id),
+    );
+    // the start changed on one device and the end on the other can make a day that ends before it starts
+    if (!merged.professionals.every(isProfessional)) throw new ConflictError();
   }
   if (upsert.slots.length) {
     const saved = await tx.select().from(slots).where(eq(slots.userId, userId));
@@ -203,13 +221,22 @@ async function loadCapacityData(tx: Tx, userId: string, touch: CapacityTouch, to
   };
 }
 
+/** The tables whose rows are counted as a whole, one per id. */
+type OwnedTable =
+  | typeof plans
+  | typeof slots
+  | typeof students
+  | typeof blockedPeriods
+  | typeof services
+  | typeof professionals;
+
 /**
  * How many records the account holds in each table the batch adds to, counted
  * inside the account lock. Only the tables (and years) the batch writes are
  * counted, so an edit-only batch costs one cheap `count(*)` per table.
  */
 async function countRecords(tx: Tx, userId: string, upsert: StudioChanges["upsert"]): Promise<AccountCounts> {
-  const total = async (table: typeof plans | typeof slots | typeof students | typeof blockedPeriods) => {
+  const total = async (table: OwnedTable) => {
     const [row] = await tx.select({ n: count() }).from(table).where(eq(table.userId, userId));
     return Number(row?.n ?? 0);
   };
@@ -217,6 +244,8 @@ async function countRecords(tx: Tx, userId: string, upsert: StudioChanges["upser
   if (upsert.students.length) counts.students = await total(students);
   if (upsert.slots.length) counts.slots = await total(slots);
   if (upsert.plans.length) counts.plans = await total(plans);
+  if (upsert.services.length) counts.services = await total(services);
+  if (upsert.professionals.length) counts.professionals = await total(professionals);
   if (upsert.blockedPeriods.length) counts.blockedPeriods = await total(blockedPeriods);
   if (upsert.bookings.length) {
     counts.bookingsByYear = {};
@@ -248,7 +277,7 @@ async function countRecords(tx: Tx, userId: string, upsert: StudioChanges["upser
  */
 async function removalsAreStale(tx: Tx, userId: string, { remove, before }: StudioChanges): Promise<boolean> {
   const stale = async <T extends { id: string }>(
-    table: typeof plans | typeof slots | typeof students | typeof bookings | typeof blockedPeriods,
+    table: OwnedTable | typeof bookings,
     ids: string[],
     bases: T[],
     fromRow: (row: never) => T,
@@ -266,6 +295,8 @@ async function removalsAreStale(tx: Tx, userId: string, { remove, before }: Stud
     return false;
   };
   if (await stale(plans, remove.plans, before.plans, planFromRow)) return true;
+  if (await stale(services, remove.services, before.services, serviceFromRow)) return true;
+  if (await stale(professionals, remove.professionals, before.professionals, professionalFromRow)) return true;
   if (await stale(slots, remove.slots, before.slots, slotFromRow)) return true;
   if (await stale(students, remove.students, before.students, studentFromRow)) return true;
   if (await stale(bookings, remove.bookings, before.bookings, bookingFromRow)) return true;
@@ -455,6 +486,8 @@ export async function saveChanges(owner: unknown, input: unknown): Promise<SaveR
       [students, remove.students],
       [bookings, remove.bookings],
       [blockedPeriods, remove.blockedPeriods],
+      [services, remove.services],
+      [professionals, remove.professionals],
     ] as const) {
       for (const part of chunks(ids))
         await tx.delete(table).where(and(eq(table.userId, userId), inArray(table.id, part)));
@@ -472,6 +505,22 @@ export async function saveChanges(owner: unknown, input: unknown): Promise<SaveR
         .insert(plans)
         .values(part)
         .onConflictDoUpdate({ target: [plans.userId, plans.id], set: excluded(plans, ["name", "weeklyClasses", "amount"]) });
+    for (const part of chunks(upsert.services.map((s) => serviceToRow(userId, s))))
+      await tx
+        .insert(services)
+        .values(part)
+        .onConflictDoUpdate({
+          target: [services.userId, services.id],
+          set: excluded(services, ["name", "minutes", "price"]),
+        });
+    for (const part of chunks(upsert.professionals.map((p) => professionalToRow(userId, p))))
+      await tx
+        .insert(professionals)
+        .values(part)
+        .onConflictDoUpdate({
+          target: [professionals.userId, professionals.id],
+          set: excluded(professionals, ["name", "weekdays", "startTime", "endTime", "pause"]),
+        });
     for (const part of chunks(upsert.slots.map((s) => slotToRow(userId, s))))
       await tx
         .insert(slots)

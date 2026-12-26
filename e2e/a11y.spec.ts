@@ -24,6 +24,7 @@ const APP = [
   { path: "/app/alunos", heading: "Alunos" },
   { path: "/app/horarios", heading: "Horários" },
   { path: "/app/planos", heading: "Planos" },
+  { path: "/app/servicos", heading: "Serviços" },
   { path: "/app/conta", heading: "Conta" },
 ];
 

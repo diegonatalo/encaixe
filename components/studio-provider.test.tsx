@@ -15,6 +15,8 @@ const initial: StudioState = {
   bookings: [],
   blockedPeriods: [],
   payments: [],
+  services: [],
+  professionals: [],
 };
 
 const Slots = () => {

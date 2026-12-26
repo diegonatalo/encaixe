@@ -16,6 +16,8 @@ const base: StudioState = {
   bookings: [],
   blockedPeriods: [],
   payments: [{ studentId: "a", month: "2026-11", paid: true, paidAt: "2026-11-05", amount: 200 }],
+  services: [],
+  professionals: [],
 };
 
 describe("diffStudio", () => {

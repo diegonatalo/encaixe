@@ -41,6 +41,26 @@ export type Plan = {
   amount: number;
 };
 
+/** O que o profissional faz, na agenda por serviço: "Corte", 40 min, R$ 50. */
+export type Service = {
+  id: string;
+  name: string;
+  minutes: number;
+  /** Preço em reais; zero é cortesia. */
+  price: number;
+};
+
+/** Quem atende, com o expediente que vale toda semana. */
+export type Professional = {
+  id: string;
+  name: string;
+  weekdays: Weekday[];
+  start: TimeOfDay;
+  end: TimeOfDay;
+  /** Pausa no meio do expediente, como o almoço. */
+  pause: { start: TimeOfDay; end: TimeOfDay } | null;
+};
+
 /**
  * Mensalidade do aluno. O valor cobrado é `customAmount` quando preenchido
  * (desconto ou valor combinado), senão o preço atual do plano.
