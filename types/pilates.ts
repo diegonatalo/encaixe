@@ -10,8 +10,13 @@ export type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 /** Ramo de quem usa o app; muda o vocabulário e a ficha (veja `lib/business.ts`). */
 export type BusinessType = "pilates" | "personal" | "tutor" | "psychology" | "barber";
 
+/** `grid`: horários fixos na semana, com vagas. `service`: cada atendimento dura o que o serviço dura. */
+export type AgendaKind = "grid" | "service";
+
 /** Como o negócio funciona; vale para todos os horários. */
 export type StudioSettings = {
+  /** Escolhida pelo ramo enquanto a conta está vazia; depois não muda. */
+  agenda: AgendaKind;
   /** `null` até a conta escolher o ramo, na primeira visita. */
   businessType: BusinessType | null;
   /** Duração de cada sessão, em minutos. */
@@ -120,6 +125,39 @@ export type Booking = {
   studentId: string | null;
   /** Nome de quem faz aula experimental, sem cadastro. */
   guestName: string | null;
+};
+
+/** Um atendimento marcado na agenda por serviço. */
+export type Appointment = {
+  id: string;
+  date: DateKey;
+  start: TimeOfDay;
+  minutes: number;
+  professionalId: string;
+  serviceId: string;
+  /** Nome e preço do serviço no dia em que foi marcado: mudar o serviço não muda o histórico. */
+  serviceName: string;
+  price: number;
+  /** A ficha de quem vem, ou `null` para quem veio avulso (`guestName`). */
+  studentId: string | null;
+  guestName: string | null;
+  /** `cancelled` só existe para o dia desmarcado de um cliente fixo; os outros são apagados. */
+  status: BookingStatus;
+  /** O cliente fixo que gerou este atendimento; o id é `occurrenceId`. */
+  standingId: string | null;
+};
+
+/** Cliente fixo da agenda por serviço: o mesmo horário toda semana, a partir de `since`. */
+export type Standing = {
+  id: string;
+  studentId: string;
+  professionalId: string;
+  serviceId: string;
+  /** Duração combinada: mudar a do serviço não invade o horário de quem vem depois. */
+  minutes: number;
+  weekday: Weekday;
+  start: TimeOfDay;
+  since: DateKey;
 };
 
 /** Período sem aula (feriado, férias). Não gera crédito de reposição. */

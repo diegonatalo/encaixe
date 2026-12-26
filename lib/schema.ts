@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { validateAppointment, validateStanding } from "@/lib/appointments";
 import { isValidDateKey } from "@/lib/dates";
 import { LEGACY_LIMITS, LIMITS } from "@/lib/limits";
 import { validatePlanFields } from "@/lib/plans";
@@ -9,7 +10,17 @@ import { isValidTime } from "@/lib/slots";
 import { keyOf, LIST_KEYS, type ListKey, type StudioChanges } from "@/lib/studio-changes";
 import { validateStudentFields } from "@/lib/students";
 import { validateProfessional } from "@/lib/team";
-import type { BlockedPeriod, Booking, Plan, Professional, Service, Student, StudioSettings } from "@/types/pilates";
+import type {
+  Appointment,
+  BlockedPeriod,
+  Booking,
+  Plan,
+  Professional,
+  Service,
+  Standing,
+  Student,
+  StudioSettings,
+} from "@/types/pilates";
 
 /**
  * Zod schemas for what the Server Actions receive. Everything arrives as
@@ -36,6 +47,8 @@ const BUSINESS_TYPES = ["pilates", "personal", "tutor", "psychology", "barber"] 
 
 const settingsShape = z.object({
   businessType: z.enum(BUSINESS_TYPES).nullable(),
+  // opcional só para uma aba aberta antes do campo existir (a mesclagem mantém o salvo)
+  agenda: z.enum(["grid", "service"]).optional(),
   sessionMinutes: intIn(1, 600),
   breakMinutes: intIn(0, 600),
   capacity: intIn(1, 1000),
@@ -68,6 +81,18 @@ const professionalShape = z.object({
   start: timeSchema,
   end: timeSchema,
   pause: z.object({ start: timeSchema, end: timeSchema }).nullable(),
+});
+
+const standingShape = z.object({
+  // o id de cada dia leva a data no fim (`occurrenceId`) e também precisa caber em `idSchema`
+  id: z.string().min(1).max(LIMITS.shortText - 11),
+  studentId: idSchema,
+  professionalId: idSchema,
+  serviceId: idSchema,
+  minutes: z.number(),
+  weekday: intIn(0, 6),
+  start: timeSchema,
+  since: dateSchema,
 });
 
 const slotShape = z.object({
@@ -104,14 +129,31 @@ const studentShape = z.object({
     .nullable(),
 });
 
+const statusSchema = z.enum(["scheduled", "present", "absent", "cancelled"]);
+
 const bookingShape = z.object({
   id: idSchema,
   slotId: idSchema,
   date: dateSchema,
   kind: z.enum(["regular", "makeup", "trial"]),
-  status: z.enum(["scheduled", "present", "absent", "cancelled"]),
+  status: statusSchema,
   studentId: idSchema.nullable(),
   guestName: text(LIMITS.shortText).nullable(),
+});
+
+const appointmentShape = z.object({
+  id: idSchema,
+  date: dateSchema,
+  start: timeSchema,
+  minutes: z.number(),
+  professionalId: idSchema,
+  serviceId: idSchema,
+  serviceName: text(LIMITS.shortText),
+  price: amountSchema,
+  studentId: idSchema.nullable(),
+  guestName: text(LIMITS.shortText).nullable(),
+  status: statusSchema,
+  standingId: idSchema.nullable(),
 });
 
 const blockedShape = z.object({
@@ -145,6 +187,12 @@ export const isService = (v: unknown): boolean =>
 
 export const isProfessional = (v: unknown): boolean =>
   fits(professionalShape, v) && validateProfessional(v as Professional) === null;
+
+export const isAppointment = (v: unknown): boolean =>
+  fits(appointmentShape, v) && validateAppointment(v as Appointment) === null;
+
+export const isStanding = (v: unknown): boolean =>
+  fits(standingShape, v) && validateStanding(v as Standing) === null;
 
 export const isSlot = (v: unknown): boolean => fits(slotShape, v);
 
@@ -193,6 +241,8 @@ export const SHAPE_GUARDS = {
   payments: isPayment,
   services: isService,
   professionals: isProfessional,
+  appointments: isAppointment,
+  standings: isStanding,
 } as const;
 
 export const isSavedSettings = (v: unknown): boolean => isSettings(v, v);
@@ -206,6 +256,8 @@ const UPSERT_GUARDS: Record<ListKey, (value: unknown, saved?: unknown) => boolea
   payments: isPayment,
   services: isService,
   professionals: isProfessional,
+  appointments: isAppointment,
+  standings: isStanding,
 };
 
 const recordShape = z.record(z.string(), z.unknown());
@@ -220,7 +272,7 @@ const changesShape = z.object({
  * Lists created after the app was live: a tab opened before them sends a batch
  * without the key, and its save still has to go through.
  */
-const LATER_LISTS: ReadonlySet<ListKey> = new Set(["services", "professionals"]);
+const LATER_LISTS: ReadonlySet<ListKey> = new Set(["services", "professionals", "appointments", "standings"]);
 
 const withLaterLists = (lists: Record<string, unknown>) => ({
   ...Object.fromEntries([...LATER_LISTS].map((list) => [list, []])),

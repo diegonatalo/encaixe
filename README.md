@@ -25,7 +25,11 @@
 
 ## Sobre
 
-Encaixe é um sistema de agendamento para quem atende com hora marcada e tem clientes que voltam toda semana: estúdio de pilates, personal com academia particular, professor particular (idiomas, música, reforço), psicólogo e barbearia. Cada conta escolhe o seu ramo, e o app passa a falar em alunos, pacientes ou clientes, com os campos de ficha que fazem sentido para aquele negócio. Quem atende define a duração e as vagas de cada horário e controla a agenda, a presença, as reposições, os atendimentos avulsos e a mensalidade. Os clientes não acessam o sistema. Cada conta tem os próprios dados, num banco Postgres.
+Encaixe é um sistema de agendamento para quem atende com hora marcada e tem clientes que voltam toda semana: estúdio de pilates, personal com academia particular, professor particular (idiomas, música, reforço), psicólogo e barbearia. Cada conta escolhe o seu ramo, e o app passa a falar em alunos, pacientes ou clientes, com os campos de ficha que fazem sentido para aquele negócio.
+
+Há duas agendas: a grade semanal, com vagas por horário, e a agenda por serviço (barbearia), em que cada atendimento dura o que o serviço dura e cada profissional tem o seu dia. Na grade, quem atende define a duração e as vagas de cada horário e controla a agenda, a presença, as reposições, os atendimentos avulsos e a mensalidade.
+
+Os clientes não acessam o sistema. Cada conta tem os próprios dados, num banco Postgres.
 
 **Stack:** Next.js 16 · React 19 · TypeScript 6 · Tailwind CSS 4 · Better Auth · Drizzle ORM · Neon Postgres · Resend · ESLint 9 · Vitest 5
 
@@ -40,6 +44,7 @@ Encaixe é um sistema de agendamento para quem atende com hora marcada e tem cli
 ## Funcionalidades
 
 - **Agenda por horário.** Grade semanal com vagas e duração definidas por você, e encaixe de reposição ou avulso.
+- **Agenda por serviço.** Na barbearia, cada serviço dura o que dura: o dia de cada profissional, com o tempo livre e o que cabe nele.
 - **Ficha por ramo.** Aluno, paciente ou cliente: nomes e campos da ficha mudam conforme o seu negócio.
 - **Reposição.** Cada desmarcação vira crédito, sem expiração.
 - **Mensalidade.** Indicador de pago ou pendente por mês.
@@ -77,13 +82,15 @@ Encaixe é um sistema de agendamento para quem atende com hora marcada e tem cli
 |---|---|
 | **Ramo** | Cada conta escolhe um. Ele muda os nomes, a ficha e a sugestão de duração, intervalo e vagas. |
 | **Horário** | Dia da semana e hora de início; duração e vagas definidas pela conta; sem sobreposição. O servidor confere as vagas e os créditos de novo ao salvar: dois aparelhos não ocupam a mesma última vaga. Um aluno fixo novo (ou que volta de inativo) também não entra num horário lotado nem numa aula futura que uma reposição ou um avulso já completou; a ficha diz qual é a data, e começar depois dela resolve. Excluir um horário apaga só as aulas que ainda não aconteceram: as reposições marcadas nele devolvem o crédito, e a aula desmarcada fica se o crédito dela já foi usado. |
+| **Agenda por serviço** | É a das contas novas de barbearia; as que já existiam continuam na grade. O tipo de agenda só muda enquanto a conta está vazia. Cada serviço tem duração e preço, e cada profissional tem dias, expediente e pausa. O dia mostra o tempo livre de cada um e quais serviços cabem nele. O servidor recusa dois atendimentos do mesmo profissional na mesma hora, mesmo vindos de dois aparelhos. O atendimento guarda o nome, a duração e o preço do serviço no dia em que foi marcado. |
+| **Cliente fixo** | Na agenda por serviço, é uma regra ("toda sexta às 10:40 com Caio"), e não uma lista de atendimentos gravados: o dia só vira registro com presença, falta ou "desmarcar só neste dia". Encerrar libera as próximas semanas e mantém as presenças e faltas. Um serviço ou profissional em uso não é excluído. |
 | **Fuso** | O dia de hoje (agenda, mensalidade em atraso, data das anotações) segue o fuso do estúdio, escolhido nas configurações entre os quatro do Brasil, e não o do aparelho. O padrão é o horário de Brasília. |
 | **Atendimento** | Um horário em uma data, com a presença de cada pessoa. É a aula, o treino ou a sessão, conforme o ramo. Só a presença marcada (veio, faltou ou desmarcou) fica no histórico: numa semana passada, quem ficou sem marcar aparece conforme a ficha de hoje, e some se trocou de horário ou ficou inativo. A agenda avisa isso nas datas que já passaram. |
 | **Reposição** | Desmarcar gera 1 crédito, sem expiração; encaixar em uma vaga livre consome 1; cancelar a reposição devolve. Trocar o horário fixo na ficha tira o crédito das aulas futuras que a pessoa tinha desmarcado no horário antigo, se ainda não usou. Desfazer o "Desmarcou" só vale se a vaga e o crédito daquela aula ainda estiverem livres. |
 | **Avulso** | Vaga livre para quem ainda não tem ficha, só com o nome: aula ou treino experimental, primeira sessão ou cliente avulso. |
 | **Bloqueio** | Feriados e férias bloqueiam os horários e não geram crédito. As reposições já marcadas nesses dias são canceladas e devolvem o crédito, e quem já tinha desmarcado uma aula futura neles perde o crédito dela, se ainda não usou. Quem vem uma vez e estava marcado aparece no aviso, para remarcar. O motivo é opcional. |
 | **Mensalidade** | Cobra-se quem está ativo e tem valor definido, a partir do mês em que começou. Cada mês fica pago, pendente ou atrasado (depois do vencimento); dia 31 em mês curto vence no último dia. O valor é o do plano ou um valor combinado na ficha; marcar como pago grava o valor recebido, então um reajuste não muda os meses passados; desfazer um pagamento pede confirmação. Todo pagamento gravado num mês conta como recebido nele, mesmo que a pessoa fique inativa ou perca a mensalidade depois. |
-| **Limites da conta** | Até 1.000 fichas, 700 horários, 100 planos, 500 bloqueios e 20.000 presenças e 12.000 mensalidades por ano. Editar e excluir sempre funcionam; só um registro novo além do limite é recusado, com aviso na tela. Também até 120 gravações por minuto por conta (cada clique que muda algo é uma), contadas no banco; acima disso a alteração espera na fila e é enviada de novo, com aviso. |
+| **Limites da conta** | Até 1.000 fichas, 700 horários, 100 planos, 200 serviços, 50 profissionais, 1.000 clientes fixos na agenda por serviço, 500 bloqueios e, por ano, 20.000 presenças, 20.000 atendimentos por serviço e 12.000 mensalidades. Editar e excluir sempre funcionam; só um registro novo além do limite é recusado, com aviso na tela. Também até 120 gravações por minuto por conta (cada clique que muda algo é uma), contadas no banco; acima disso a alteração espera na fila e é enviada de novo, com aviso. |
 | **Salvamento** | Cada mudança aparece na hora e vai ao banco em segundo plano, uma por vez e na ordem. Se a conexão falhar, ela fica na fila (só na memória da aba) e é enviada de novo sozinha, quando a rede volta ou pelo botão "Tentar de novo"; fechar a aba antes disso pede confirmação. Uma mudança que conflita com a de outro aparelho é recusada com aviso. |
 | **Vários aparelhos** | Ao voltar para a aba, o app busca o que os outros aparelhos gravaram (no máximo a cada 10 segundos), menos com uma ficha aberta ou algo ainda por salvar. |
 

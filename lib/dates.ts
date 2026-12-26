@@ -35,6 +35,20 @@ export const todayKey = (timeZone: string = DEFAULT_TIME_ZONE, now: Date = new D
   return `${parts.year}-${parts.month}-${parts.day}`;
 };
 
+/** Minutos desde a meia-noite no fuso do estúdio, para a linha de "agora" da agenda. */
+export const minutesNow = (timeZone: string = DEFAULT_TIME_ZONE, now: Date = new Date()): number => {
+  const format = (zone: string) =>
+    new Intl.DateTimeFormat("en-GB", { timeZone: zone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(now);
+  let time: string;
+  try {
+    time = format(timeZone);
+  } catch {
+    time = format(DEFAULT_TIME_ZONE);
+  }
+  const [hours, minutes] = time.split(":").map(Number);
+  return hours * 60 + minutes;
+};
+
 /** Data local à meia-noite. */
 export const parseDateKey = (key: DateKey): Date => {
   const [year, month, day] = key.split("-").map(Number);

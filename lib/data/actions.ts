@@ -4,10 +4,12 @@ import { and, between, count, eq, gte, inArray, like, or, sql } from "drizzle-or
 import type { PgTable } from "drizzle-orm/pg-core";
 import { consumeRateLimit } from "@/lib/account-rate-limit";
 import { exceedsCapacity, isEmptyTouch, touchedBy, type CapacityData, type CapacityTouch } from "@/lib/capacity";
+import { doubleBooked, upcomingOf, withoutStanding, type BusyData } from "@/lib/appointments";
 import { DEFAULT_SETTINGS } from "@/lib/constants";
 import { todayKey } from "@/lib/dates";
 import { db } from "@/lib/db";
 import {
+  appointments,
   blockedPeriods,
   bookings,
   payments,
@@ -15,6 +17,7 @@ import {
   professionals,
   services,
   slots,
+  standings,
   students,
   studioSettings,
 } from "@/lib/db/schema";
@@ -25,13 +28,15 @@ import { removeBookingsOfBlockedPeriod, removeBookingsOfSlotsLeft, removeUpcomin
 import { overlappingPairs } from "@/lib/settings";
 import { mergeStudent } from "@/lib/student-merge";
 import { same } from "@/lib/three-way";
-import { isProfessional, parseChanges } from "@/lib/schema";
+import { isAppointment, isProfessional, isStanding, parseChanges } from "@/lib/schema";
 import { paymentKey, type StudioChanges, type StudioState } from "@/lib/studio-changes";
 import { breaksPlans, mergeBookings, mergePayment, mergeRows, mergeSettings } from "@/lib/studio-merge";
 import type { SaveResult } from "@/lib/studio-store";
 import type { BlockedPeriod, Booking, DateKey, Student } from "@/types/pilates";
 import { loadStudio } from "./queries";
 import {
+  appointmentFromRow,
+  appointmentToRow,
   blockedFromRow,
   blockedToRow,
   bookingFromRow,
@@ -48,6 +53,8 @@ import {
   settingsToRow,
   slotFromRow,
   slotToRow,
+  standingFromRow,
+  standingToRow,
   studentFromRow,
   studentToRow,
 } from "./rows";
@@ -117,6 +124,22 @@ async function mergeOthers(tx: Tx, userId: string, { upsert, before }: StudioCha
     );
     // the start changed on one device and the end on the other can make a day that ends before it starts
     if (!merged.professionals.every(isProfessional)) throw new ConflictError();
+  }
+  if (upsert.standings.length) {
+    const saved = await tx.select().from(standings).where(eq(standings.userId, userId));
+    merged.standings = orConflict(mergeRows(upsert.standings, before.standings, saved.map(standingFromRow), (s) => s.id));
+    if (!merged.standings.every(isStanding)) throw new ConflictError();
+  }
+  if (upsert.appointments.length) {
+    const saved = [];
+    for (const part of chunks(upsert.appointments.map((a) => a.id)))
+      saved.push(
+        ...(await tx.select().from(appointments).where(and(eq(appointments.userId, userId), inArray(appointments.id, part)))),
+      );
+    merged.appointments = orConflict(
+      mergeRows(upsert.appointments, before.appointments, saved.map(appointmentFromRow), (a) => a.id),
+    );
+    if (!merged.appointments.every(isAppointment)) throw new ConflictError();
   }
   if (upsert.slots.length) {
     const saved = await tx.select().from(slots).where(eq(slots.userId, userId));
@@ -228,7 +251,68 @@ type OwnedTable =
   | typeof students
   | typeof blockedPeriods
   | typeof services
-  | typeof professionals;
+  | typeof professionals
+  | typeof standings;
+
+/** Whether the account already holds anything that belongs to one of the two agendas. */
+async function hasRecords(tx: Tx, userId: string): Promise<boolean> {
+  for (const table of [slots, students, services, professionals, appointments, standings]) {
+    const [row] = await tx.select({ n: count() }).from(table).where(eq(table.userId, userId));
+    if (Number(row?.n ?? 0) > 0) return true;
+  }
+  return false;
+}
+
+type AgendaTouch = {
+  /** The days whose visits changed. */
+  dates: DateKey[];
+  /** From when every visit matters: a weekly client starts, or one who left is back. */
+  from: DateKey | null;
+};
+
+/** What this batch can make overlap in the agenda by service, or `null` when nothing. */
+const agendaTouchOf = (
+  { before, remove }: StudioChanges,
+  upsert: StudioChanges["upsert"],
+  editedStudents: Student[],
+  today: DateKey,
+): AgendaTouch | null => {
+  // taking back a "cancelled" day deletes its row: the weekly client takes the time again
+  const removed = before.appointments.filter((a) => remove.appointments.includes(a.id));
+  const dates = [...new Set([...upsert.appointments, ...before.appointments, ...removed].map((a) => a.date))];
+  const wasActive = new Map(before.students.map((s) => [s.id, s.active]));
+  const back = editedStudents.some((s) => s.active && wasActive.get(s.id) === false);
+  const starts = [...upsert.standings.map((s) => s.since), ...(back ? [today] : [])].sort();
+  return dates.length || starts.length ? { dates, from: starts[0] ?? null } : null;
+};
+
+/** The visits, weekly clients and who is active, as saved right now inside the transaction. */
+async function loadBusy(tx: Tx, userId: string, { dates, from }: AgendaTouch): Promise<BusyData> {
+  const rows = [];
+  for (const part of chunks(dates))
+    rows.push(...(await tx.select().from(appointments).where(and(eq(appointments.userId, userId), inArray(appointments.date, part)))));
+  if (from)
+    rows.push(...(await tx.select().from(appointments).where(and(eq(appointments.userId, userId), gte(appointments.date, from)))));
+  return {
+    appointments: [...new Map(rows.map((row) => [row.id, appointmentFromRow(row)])).values()],
+    standings: (await tx.select().from(standings).where(eq(standings.userId, userId))).map(standingFromRow),
+    students: await tx.select({ id: students.id, active: students.active }).from(students).where(eq(students.userId, userId)),
+  };
+}
+
+/**
+ * The screen refuses to delete a professional with visits to come and a service of a
+ * weekly client; another device may have added one since it loaded.
+ */
+async function leavesOrphans(tx: Tx, userId: string, { professionals: team, services: gone }: StudioChanges["remove"], today: DateKey) {
+  if (!team.length && !gone.length) return false;
+  const saved = (await tx.select().from(standings).where(eq(standings.userId, userId))).map(standingFromRow);
+  if (saved.some((s) => gone.includes(s.serviceId))) return true;
+  if (!team.length) return false;
+  const rows = await tx.select().from(appointments).where(and(eq(appointments.userId, userId), gte(appointments.date, today)));
+  const data = { appointments: rows.map(appointmentFromRow), standings: saved, students: [] };
+  return team.some((id) => upcomingOf(id, data, today) > 0);
+}
 
 /**
  * How many records the account holds in each table the batch adds to, counted
@@ -257,6 +341,17 @@ async function countRecords(tx: Tx, userId: string, upsert: StudioChanges["upser
       counts.bookingsByYear[year] = Number(row?.n ?? 0);
     }
   }
+  if (upsert.standings.length) counts.standings = await total(standings);
+  if (upsert.appointments.length) {
+    counts.appointmentsByYear = {};
+    for (const year of yearsOf(upsert.appointments.map((a) => a.date))) {
+      const [row] = await tx
+        .select({ n: count() })
+        .from(appointments)
+        .where(and(eq(appointments.userId, userId), between(appointments.date, `${year}-01-01`, `${year}-12-31`)));
+      counts.appointmentsByYear[year] = Number(row?.n ?? 0);
+    }
+  }
   if (upsert.payments.length) {
     counts.paymentsByYear = {};
     for (const year of yearsOf(upsert.payments.map((p) => p.month))) {
@@ -277,7 +372,7 @@ async function countRecords(tx: Tx, userId: string, upsert: StudioChanges["upser
  */
 async function removalsAreStale(tx: Tx, userId: string, { remove, before }: StudioChanges): Promise<boolean> {
   const stale = async <T extends { id: string }>(
-    table: OwnedTable | typeof bookings,
+    table: OwnedTable | typeof bookings | typeof appointments,
     ids: string[],
     bases: T[],
     fromRow: (row: never) => T,
@@ -297,6 +392,8 @@ async function removalsAreStale(tx: Tx, userId: string, { remove, before }: Stud
   if (await stale(plans, remove.plans, before.plans, planFromRow)) return true;
   if (await stale(services, remove.services, before.services, serviceFromRow)) return true;
   if (await stale(professionals, remove.professionals, before.professionals, professionalFromRow)) return true;
+  if (await stale(appointments, remove.appointments, before.appointments, appointmentFromRow)) return true;
+  if (await stale(standings, remove.standings, before.standings, standingFromRow)) return true;
   if (await stale(slots, remove.slots, before.slots, slotFromRow)) return true;
   if (await stale(students, remove.students, before.students, studentFromRow)) return true;
   if (await stale(bookings, remove.bookings, before.bookings, bookingFromRow)) return true;
@@ -383,6 +480,18 @@ async function removeDependents(tx: Tx, userId: string, remove: StudioChanges["r
   for (const part of chunks(remove.students)) {
     await tx.delete(bookings).where(and(eq(bookings.userId, userId), inArray(bookings.studentId, part)));
     await tx.delete(payments).where(and(eq(payments.userId, userId), inArray(payments.studentId, part)));
+    await tx.delete(appointments).where(and(eq(appointments.userId, userId), inArray(appointments.studentId, part)));
+    await tx.delete(standings).where(and(eq(standings.userId, userId), inArray(standings.studentId, part)));
+  }
+  for (const part of chunks(remove.standings)) {
+    const rows = await tx
+      .select()
+      .from(appointments)
+      .where(and(eq(appointments.userId, userId), inArray(appointments.standingId, part)));
+    const saved = rows.map(appointmentFromRow);
+    const kept = new Set(part.reduce((list, id) => withoutStanding(list, id, today), saved).map((a) => a.id));
+    for (const gone of chunks(saved.filter((a) => !kept.has(a.id)).map((a) => a.id)))
+      await tx.delete(appointments).where(and(eq(appointments.userId, userId), inArray(appointments.id, gone)));
   }
   if (!remove.slots.length) return;
   await removeSlotBookings(tx, userId, remove.slots, today);
@@ -420,9 +529,9 @@ async function removeBlockedBookings(tx: Tx, userId: string, periods: BlockedPer
   }
 }
 
-/** `true` when the batch points to a student or slot another device deleted. */
+/** `true` when the batch points to something another device deleted. */
 async function missingReferences(tx: Tx, userId: string, refs: ReturnType<typeof newReferences>) {
-  const missing = async (table: typeof students | typeof slots, ids: string[]) => {
+  const missing = async (table: OwnedTable, ids: string[]) => {
     for (const part of chunks(ids)) {
       const rows = await tx
         .select({ id: table.id })
@@ -432,7 +541,13 @@ async function missingReferences(tx: Tx, userId: string, refs: ReturnType<typeof
     }
     return false;
   };
-  return (await missing(students, refs.studentIds)) || (await missing(slots, refs.slotIds));
+  return (
+    (await missing(students, refs.studentIds)) ||
+    (await missing(slots, refs.slotIds)) ||
+    (await missing(professionals, refs.professionalIds)) ||
+    (await missing(services, refs.serviceIds)) ||
+    (await missing(standings, refs.standingIds))
+  );
 }
 
 /** Applies one batch of changes from the app, all or nothing. */
@@ -458,6 +573,10 @@ export async function saveChanges(owner: unknown, input: unknown): Promise<SaveR
     const removedBookings = before.bookings.filter((b) => remove.bookings.includes(b.id));
     const touch = touchedBy(upsert.bookings, editedStudents, removedBookings, before.bookings);
     const capacityBefore = isEmptyTouch(touch) ? null : await loadCapacityData(tx, userId, touch, today);
+    // The screen refuses two visits of one professional at the same time, but two
+    // devices can each fill the same free time.
+    const agendaTouch = agendaTouchOf(changes, upsert, editedStudents, today);
+    const doubleBefore = agendaTouch ? doubleBooked(await loadBusy(tx, userId, agendaTouch)) : new Set<string>();
     // One batch never brings more slots than the cap, so the grid checks below
     // stay bounded even before the caps are counted again after the writes.
     if (upsert.slots.length > ACCOUNT_LIMITS.slots) throw new LimitError();
@@ -477,6 +596,8 @@ export async function saveChanges(owner: unknown, input: unknown): Promise<SaveR
       const merged = orConflict(
         mergeSettings(before.settings, changes.settings, settingsFromRow(account), grid.map(slotFromRow)),
       );
+      // one agenda does not show what the other holds: another device may have added data
+      if (merged.agenda !== settingsFromRow(account).agenda && (await hasRecords(tx, userId))) throw new ConflictError();
       await tx.update(studioSettings).set(settingsToRow(userId, merged)).where(eq(studioSettings.userId, userId));
     }
 
@@ -488,6 +609,8 @@ export async function saveChanges(owner: unknown, input: unknown): Promise<SaveR
       [blockedPeriods, remove.blockedPeriods],
       [services, remove.services],
       [professionals, remove.professionals],
+      [appointments, remove.appointments],
+      [standings, remove.standings],
     ] as const) {
       for (const part of chunks(ids))
         await tx.delete(table).where(and(eq(table.userId, userId), inArray(table.id, part)));
@@ -520,6 +643,34 @@ export async function saveChanges(owner: unknown, input: unknown): Promise<SaveR
         .onConflictDoUpdate({
           target: [professionals.userId, professionals.id],
           set: excluded(professionals, ["name", "weekdays", "startTime", "endTime", "pause"]),
+        });
+    for (const part of chunks(upsert.standings.map((s) => standingToRow(userId, s))))
+      await tx
+        .insert(standings)
+        .values(part)
+        .onConflictDoUpdate({
+          target: [standings.userId, standings.id],
+          set: excluded(standings, ["studentId", "professionalId", "serviceId", "minutes", "weekday", "startTime", "since"]),
+        });
+    for (const part of chunks(upsert.appointments.map((a) => appointmentToRow(userId, a))))
+      await tx
+        .insert(appointments)
+        .values(part)
+        .onConflictDoUpdate({
+          target: [appointments.userId, appointments.id],
+          set: excluded(appointments, [
+            "date",
+            "startTime",
+            "minutes",
+            "professionalId",
+            "serviceId",
+            "serviceName",
+            "price",
+            "studentId",
+            "guestName",
+            "status",
+            "standingId",
+          ]),
         });
     for (const part of chunks(upsert.slots.map((s) => slotToRow(userId, s))))
       await tx
@@ -576,6 +727,7 @@ export async function saveChanges(owner: unknown, input: unknown): Promise<SaveR
     await removeBookingsOfLeftSlots(tx, userId, editedStudents, before.students, today);
     await removeBlockedBookings(tx, userId, upsert.blockedPeriods, today);
     if (await missingReferences(tx, userId, newReferences(changes))) throw new ConflictError();
+    if (await leavesOrphans(tx, userId, remove, today)) throw new ConflictError();
 
     if (exceedsAccountLimits(countsBefore, await countRecords(tx, userId, upsert))) throw new LimitError();
 
@@ -598,6 +750,11 @@ export async function saveChanges(owner: unknown, input: unknown): Promise<SaveR
       // a rollback of the whole batch, if it would leave a record without its plan
       if (breaksPlans(remove.plans, savedStudents, planRows.map(planFromRow), changes.upsert.students, before.students))
         throw new ConflictError();
+    }
+
+    if (agendaTouch) {
+      const doubleAfter = doubleBooked(await loadBusy(tx, userId, agendaTouch));
+      if ([...doubleAfter].some((pair) => !doubleBefore.has(pair))) throw new FullError();
     }
 
     if (capacityBefore && exceedsCapacity(capacityBefore, await loadCapacityData(tx, userId, touch, today), touch))

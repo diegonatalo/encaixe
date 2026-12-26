@@ -1,5 +1,5 @@
 import { hasHealthData } from "@/lib/students";
-import type { BusinessType, Student, StudioSettings } from "@/types/pilates";
+import type { AgendaKind, BusinessType, Student, StudioSettings } from "@/types/pilates";
 
 /**
  * Each business uses the same flow (weekly grid, fixed clients, plans, one-off
@@ -31,6 +31,8 @@ export type BusinessModule = "healthRecord" | "makeup";
 export type BusinessConfig = {
   type: BusinessType;
   modules: readonly BusinessModule[];
+  /** The agenda an empty account gets when it picks this business. */
+  agenda: AgendaKind;
   /** Name in the picker and on the landing. */
   label: string;
   /** One line under the name in the picker. */
@@ -56,7 +58,7 @@ export type BusinessConfig = {
   goals: RecordField;
   evolution: { legend: string; label: string };
   /** Suggested settings when the business is picked on an empty account. */
-  defaults: Omit<StudioSettings, "businessType" | "timeZone">;
+  defaults: Omit<StudioSettings, "businessType" | "timeZone" | "agenda">;
 };
 
 const ATTENTION_HINT = "Aparece em destaque na agenda.";
@@ -65,6 +67,7 @@ export const BUSINESSES: Record<BusinessType, BusinessConfig> = {
   pilates: {
     type: "pilates",
     modules: ["healthRecord", "makeup"],
+    agenda: "grid",
     label: "Estúdio de pilates",
     description: "Turmas pequenas com horário fixo, reposição e ficha de saúde.",
     client: noun("aluno", "alunos"),
@@ -87,6 +90,7 @@ export const BUSINESSES: Record<BusinessType, BusinessConfig> = {
   personal: {
     type: "personal",
     modules: ["healthRecord", "makeup"],
+    agenda: "grid",
     label: "Personal com academia particular",
     description: "Treinos individuais ou em grupo pequeno, com ficha de saúde.",
     client: noun("aluno", "alunos"),
@@ -109,6 +113,7 @@ export const BUSINESSES: Record<BusinessType, BusinessConfig> = {
   tutor: {
     type: "tutor",
     modules: ["makeup"],
+    agenda: "grid",
     label: "Professor particular",
     description: "Aulas de idiomas, música ou reforço, com horário fixo toda semana.",
     client: noun("aluno", "alunos"),
@@ -125,6 +130,7 @@ export const BUSINESSES: Record<BusinessType, BusinessConfig> = {
   psychology: {
     type: "psychology",
     modules: ["healthRecord", "makeup"],
+    agenda: "grid",
     label: "Psicólogo",
     description: "Sessões semanais com horário fixo e anotações com data na ficha.",
     client: noun("paciente", "pacientes"),
@@ -147,8 +153,9 @@ export const BUSINESSES: Record<BusinessType, BusinessConfig> = {
   barber: {
     type: "barber",
     modules: ["makeup"],
+    agenda: "service",
     label: "Barbearia",
-    description: "Clientes fixos, clube mensal e encaixe de quem vem avulso.",
+    description: "Atendimentos com a duração de cada serviço, clientes fixos e avulsos.",
     client: noun("cliente", "clientes"),
     session: noun("atendimento", "atendimentos"),
     sessionFull: "lotado",
@@ -164,9 +171,18 @@ export const BUSINESSES: Record<BusinessType, BusinessConfig> = {
 
 export const BUSINESS_ORDER: BusinessType[] = ["pilates", "personal", "tutor", "psychology", "barber"];
 
-/** Accounts from before the choice existed were all pilates studios. */
-export const businessOf = (settings: Pick<StudioSettings, "businessType">): BusinessConfig =>
-  BUSINESSES[settings.businessType ?? "pilates"];
+/**
+ * Accounts from before the choice existed were all pilates studios. The makeup credit
+ * is about the seats of the grid: the agenda by service has none.
+ */
+export const businessOf = (
+  settings: Pick<StudioSettings, "businessType"> & Partial<Pick<StudioSettings, "agenda">>,
+): BusinessConfig => {
+  const business = BUSINESSES[settings.businessType ?? "pilates"];
+  return settings.agenda === "service"
+    ? { ...business, modules: business.modules.filter((module) => module !== "makeup") }
+    : business;
+};
 
 export const hasModule = (business: Pick<BusinessConfig, "modules">, module: BusinessModule): boolean =>
   business.modules.includes(module);
@@ -226,12 +242,17 @@ export const occupancyText = (occupied: number, capacity: number, business: Busi
 
 /**
  * Settings after picking a business. The suggested duration and capacity only
- * apply while the grid is empty, so a change never breaks existing slots. The
- * time zone is the studio's, not the business's: it stays.
+ * apply while the grid is empty, so a change never breaks existing slots, and the
+ * agenda only changes in an empty account: one agenda does not show what the other
+ * holds. The time zone is the studio's, not the business's: it stays.
  */
 export const pickBusiness = (
   settings: StudioSettings,
   type: BusinessType,
-  hasSlots: boolean,
-): StudioSettings =>
-  hasSlots ? { ...settings, businessType: type } : { ...settings, ...BUSINESSES[type].defaults, businessType: type };
+  { hasSlots, empty }: { hasSlots: boolean; empty: boolean },
+): StudioSettings => ({
+  ...settings,
+  ...(hasSlots ? {} : BUSINESSES[type].defaults),
+  ...(empty ? { agenda: BUSINESSES[type].agenda } : {}),
+  businessType: type,
+});

@@ -28,6 +28,8 @@ export const ServicesSection = () => {
   const [editingId, setEditingId] = useState<string | null>(null);
   useHoldReload("service", editingId !== null);
   const [error, setError] = useState<string | null>(null);
+  /** Por que um serviço da lista não foi excluído. */
+  const [listError, setListError] = useState<string | null>(null);
   /** Aviso do que acabou de acontecer, lido pelo leitor de tela. */
   const [notice, setNotice] = useState("");
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -82,9 +84,11 @@ export const ServicesSection = () => {
   };
 
   const handleRemove = (id: string) => {
-    removeService(id);
-    if (editingId === id) reset();
-    setNotice("Serviço excluído.");
+    const problem = removeService(id);
+    if (!problem && editingId === id) reset();
+    setListError(problem);
+    setNotice(problem ? "" : "Serviço excluído.");
+    return problem === null;
   };
 
   return (
@@ -154,6 +158,10 @@ export const ServicesSection = () => {
 
       <p role="status" className="sr-only">
         {notice}
+      </p>
+
+      <p role="alert" className="text-sm font-medium text-danger empty:hidden">
+        {listError ?? ""}
       </p>
 
       {services.length === 0 ? (

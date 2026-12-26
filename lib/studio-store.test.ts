@@ -13,6 +13,8 @@ const initial: StudioState = {
   payments: [],
   services: [],
   professionals: [],
+  appointments: [],
+  standings: [],
 };
 
 const slot = (id: string) => ({ id, weekday: 1 as const, startTime: "08:00" });

@@ -1,9 +1,9 @@
 import "server-only";
 import { waitUntil } from "@vercel/functions";
-import { and, eq, lt, ne } from "drizzle-orm";
+import { and, eq, isNull, lt, ne } from "drizzle-orm";
 import { todayKey } from "@/lib/dates";
 import { db } from "@/lib/db";
-import { bookings } from "@/lib/db/schema";
+import { appointments, bookings } from "@/lib/db/schema";
 import { ANONYMOUS_GUEST, guestNameCutoff } from "@/lib/retention";
 import type { DateKey } from "@/types/pilates";
 
@@ -22,6 +22,17 @@ export async function anonymizeOldGuests(userId: string | null, today: DateKey):
         eq(bookings.kind, "trial"),
         lt(bookings.date, guestNameCutoff(today)),
         ne(bookings.guestName, ANONYMOUS_GUEST),
+      ),
+    );
+  await db
+    .update(appointments)
+    .set({ guestName: ANONYMOUS_GUEST })
+    .where(
+      and(
+        userId === null ? undefined : eq(appointments.userId, userId),
+        isNull(appointments.studentId),
+        lt(appointments.date, guestNameCutoff(today)),
+        ne(appointments.guestName, ANONYMOUS_GUEST),
       ),
     );
 }

@@ -1,7 +1,18 @@
 import { createContext, useContext, useEffect, useSyncExternalStore } from "react";
+import {
+  clashOfAppointment,
+  clashOfStanding,
+  formatRange,
+  upcomingOf,
+  validateAppointment,
+  validateStanding,
+  weeklyLabel,
+  withoutStanding,
+  type Clash,
+} from "@/lib/appointments";
 import { businessOf, countOf, pickBusiness } from "@/lib/business";
 import { fullFixedSlot, type CapacityData } from "@/lib/capacity";
-import { formatDateBr, todayKey } from "@/lib/dates";
+import { formatDateBr, todayKey, weekdayOf } from "@/lib/dates";
 import { newId } from "@/lib/ids";
 import { ACCOUNT_LIMITS, accountLimitText } from "@/lib/limits";
 import { removePaymentsOfStudent, setPayment } from "@/lib/payments";
@@ -31,11 +42,12 @@ import {
 import { validateSettings } from "@/lib/settings";
 import { sortServices, validateService, type ServiceDraft } from "@/lib/services";
 import { formatSlot, slotsOverlap, sortSlots, validateNewSlot } from "@/lib/slots";
-import type { StudioState } from "@/lib/studio-changes";
+import { isEmptyStudio, type StudioState } from "@/lib/studio-changes";
 import type { StudioStore } from "@/lib/studio-store";
 import { removeSlotFromStudents, sortStudents } from "@/lib/students";
 import { sortTeam, sortWeekdays, validateProfessional, type ProfessionalDraft } from "@/lib/team";
 import type {
+  Appointment,
   BlockedPeriod,
   Booking,
   BookingStatus,
@@ -43,6 +55,7 @@ import type {
   ClassSlot,
   DateKey,
   MonthKey,
+  Standing,
   Student,
   StudioSettings,
 } from "@/types/pilates";
@@ -79,6 +92,15 @@ export const useBusiness = () => {
   return businessOf(state.settings);
 };
 
+/** O que a tela de marcar atendimento preenche. */
+export type AppointmentDraft = Pick<
+  Appointment,
+  "date" | "start" | "professionalId" | "serviceId" | "studentId" | "guestName"
+> & {
+  /** Repete toda semana: cria um cliente fixo, em vez de um atendimento só. */
+  weekly: boolean;
+};
+
 /** Dados do estúdio e as operações que mantêm tudo coerente. */
 export const useStudio = () => {
   const store = useStudioStore();
@@ -95,9 +117,12 @@ export const useStudio = () => {
   const update = (change: (current: StudioState) => StudioState) => store.update(change);
   const current = () => store.getState();
 
-  /** Escolhe o ramo; com a grade vazia, aplica também a duração e as vagas sugeridas. */
+  /**
+   * Escolhe o ramo; com a grade vazia, aplica também a duração e as vagas sugeridas, e
+   * com a conta vazia, a agenda do ramo.
+   */
   const chooseBusiness = (type: BusinessType) =>
-    update((s) => ({ ...s, settings: pickBusiness(s.settings, type, s.slots.length > 0) }));
+    update((s) => ({ ...s, settings: pickBusiness(s.settings, type, { hasSlots: s.slots.length > 0, empty: isEmptyStudio(s) }) }));
 
   /** Devolve a mensagem de erro, ou `null` quando salvou. */
   const saveSettings = (next: StudioSettings) => {
@@ -148,8 +173,14 @@ export const useStudio = () => {
     return null;
   };
 
-  const removeService = (serviceId: string) =>
+  /** Só exclui um serviço que nenhum cliente fixo usa. Devolve a mensagem de erro, ou `null`. */
+  const removeService = (serviceId: string) => {
+    const using = current().standings.filter((x) => x.serviceId === serviceId).length;
+    if (using > 0)
+      return `Este serviço está em ${using} ${using === 1 ? "horário fixo" : "horários fixos"}. Encerre ${using === 1 ? "ele" : "eles"} na agenda antes de excluir.`;
     update((s) => ({ ...s, services: s.services.filter((x) => x.id !== serviceId) }));
+    return null;
+  };
 
   /** Cria ou atualiza um profissional. Devolve a mensagem de erro, ou `null`. */
   const saveProfessional = (draft: ProfessionalDraft, editingId: string | null) => {
@@ -167,8 +198,100 @@ export const useStudio = () => {
     return null;
   };
 
-  const removeProfessional = (professionalId: string) =>
-    update((s) => ({ ...s, professionals: s.professionals.filter((x) => x.id !== professionalId) }));
+  /** Só exclui quem não tem atendimento por vir. Devolve a mensagem de erro, ou `null`. */
+  const removeProfessional = (professionalId: string) => {
+    const s = current();
+    if (upcomingOf(professionalId, s, todayKey(s.settings.timeZone)) > 0)
+      return "Este profissional ainda tem atendimentos marcados ou horários fixos. Desmarque na agenda antes de excluir.";
+    update((latest) => ({ ...latest, professionals: latest.professionals.filter((x) => x.id !== professionalId) }));
+    return null;
+  };
+
+  /** Quem já ocupa o horário, para a tela explicar por que não marcou. */
+  const clashText = (clash: Clash, professionalId: string) => {
+    const s = current();
+    const professional = s.professionals.find((x) => x.id === professionalId)?.name ?? "o profissional";
+    const who =
+      clash.guestName ??
+      s.students.find((x) => x.id === clash.studentId)?.name ??
+      businessOf(s.settings).client.one;
+    const when = clash.date ? `em ${formatDateBr(clash.date)}` : "toda semana";
+    return `Horário ocupado: ${professional} atende ${who} das ${formatRange(clash)} ${when}.`;
+  };
+
+  /** Marca um atendimento ou um cliente fixo. Devolve a mensagem de erro, ou `null` quando marcou. */
+  const addAppointment = ({ weekly, ...draft }: AppointmentDraft): string | null => {
+    const s = current();
+    const service = s.services.find((x) => x.id === draft.serviceId);
+    if (!service || !s.professionals.some((x) => x.id === draft.professionalId))
+      return "O serviço ou o profissional não existe mais. Volte e escolha de novo.";
+    if (weekly && draft.studentId) {
+      if (s.standings.length >= ACCOUNT_LIMITS.standings)
+        return accountLimitText(ACCOUNT_LIMITS.standings, "horários fixos");
+      const standing: Standing = {
+        id: newId(),
+        studentId: draft.studentId,
+        professionalId: draft.professionalId,
+        serviceId: service.id,
+        minutes: service.minutes,
+        weekday: weekdayOf(draft.date),
+        start: draft.start,
+        since: draft.date,
+      };
+      const error = validateStanding(standing);
+      if (error) return error;
+      const clash = clashOfStanding(standing, s);
+      if (clash) return clashText(clash, standing.professionalId);
+      update((latest) => ({ ...latest, standings: [...latest.standings, standing] }));
+      return null;
+    }
+    const appointment: Appointment = {
+      id: newId(),
+      ...draft,
+      minutes: service.minutes,
+      serviceName: service.name,
+      price: service.price,
+      status: "scheduled",
+      standingId: null,
+    };
+    const error = validateAppointment(appointment);
+    if (error) return error;
+    const clash = clashOfAppointment(appointment, s);
+    if (clash) return clashText(clash, appointment.professionalId);
+    update((latest) => ({ ...latest, appointments: [...latest.appointments, appointment] }));
+    return null;
+  };
+
+  /** Grava o atendimento com a situação nova; o de um cliente fixo só vira registro aqui. */
+  const markAppointment = (appointment: Appointment, status: BookingStatus) =>
+    update((s) => ({
+      ...s,
+      appointments: s.appointments.some((a) => a.id === appointment.id)
+        ? s.appointments.map((a) => (a.id === appointment.id ? { ...a, status } : a))
+        : [...s.appointments, { ...appointment, status }],
+    }));
+
+  /** Desmarca: o de um cliente fixo fica como "desmarcado neste dia"; os outros são apagados. */
+  const cancelAppointment = (appointment: Appointment) => {
+    if (current().standings.some((x) => x.id === appointment.standingId)) return markAppointment(appointment, "cancelled");
+    update((s) => ({ ...s, appointments: s.appointments.filter((a) => a.id !== appointment.id) }));
+  };
+
+  /** Desfaz o "desmarcar só neste dia". Devolve a mensagem de erro se o horário já foi ocupado, ou `null`. */
+  const restoreAppointment = (appointment: Appointment) => {
+    const clash = clashOfAppointment({ ...appointment, status: "scheduled" }, current());
+    if (clash) return clashText(clash, appointment.professionalId);
+    update((s) => ({ ...s, appointments: s.appointments.filter((a) => a.id !== appointment.id) }));
+    return null;
+  };
+
+  /** Encerra um cliente fixo: o que já teve presença ou falta fica no histórico. */
+  const endStanding = (standingId: string) =>
+    update((s) => ({
+      ...s,
+      standings: s.standings.filter((x) => x.id !== standingId),
+      appointments: withoutStanding(s.appointments, standingId, todayKey(s.settings.timeZone)),
+    }));
 
   /** Devolve a mensagem de erro, ou `null` quando adicionou. */
   const addSlot = (candidate: Pick<ClassSlot, "weekday" | "startTime">) => {
@@ -222,6 +345,14 @@ export const useStudio = () => {
       }
     }
     const before = s.students.find((x) => x.id === student.id);
+    // quem volta de inativo retoma o horário fixo, que outra pessoa pode ter ocupado
+    if (student.active && before && !before.active) {
+      for (const standing of s.standings.filter((x) => x.studentId === student.id)) {
+        const clash = clashOfStanding(standing, { ...s, students });
+        if (clash)
+          return `${clashText(clash, standing.professionalId)} É o horário fixo desta ficha (${weeklyLabel(standing.weekday).toLowerCase()} às ${standing.start}). Libere na agenda antes de ativar.`;
+      }
+    }
     const left = (before?.slotIds ?? []).filter((id) => !student.slotIds.includes(id));
     update((latest) => ({
       ...latest,
@@ -239,6 +370,8 @@ export const useStudio = () => {
       students: s.students.filter((x) => x.id !== studentId),
       bookings: removeBookingsOfStudent(s.bookings, studentId),
       payments: removePaymentsOfStudent(s.payments, studentId),
+      appointments: s.appointments.filter((a) => a.studentId !== studentId),
+      standings: s.standings.filter((x) => x.studentId !== studentId),
     }));
 
   /** Ao marcar como pago, grava o valor atual da mensalidade do aluno. */
@@ -322,6 +455,13 @@ export const useStudio = () => {
     professionals,
     saveProfessional,
     removeProfessional,
+    appointments: state.appointments,
+    standings: state.standings,
+    addAppointment,
+    markAppointment,
+    cancelAppointment,
+    restoreAppointment,
+    endStanding,
     slots,
     students,
     payments: state.payments,

@@ -22,7 +22,7 @@ type Props = {
   onSave: (settings: StudioSettings) => string | null;
 };
 
-type Draft = Record<Exclude<keyof StudioSettings, "businessType">, string>;
+type Draft = Record<Exclude<keyof StudioSettings, "businessType" | "agenda">, string>;
 
 const toDraft = (settings: StudioSettings): Draft => ({
   sessionMinutes: String(settings.sessionMinutes),
@@ -55,6 +55,8 @@ export const StudioSettingsSection = ({ settings, onSave }: Props) => {
   }
   useHoldReload("settings", JSON.stringify(draft) !== JSON.stringify(toDraft(settings)));
   const business = businessOf(settings);
+  /** Na agenda por serviço, a duração vem de cada serviço e não há vagas: sobra o fuso. */
+  const grid = settings.agenda === "grid";
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const errorField = fieldOfError(error, ERROR_FIELDS);
@@ -81,6 +83,7 @@ export const StudioSettingsSection = ({ settings, onSave }: Props) => {
     event.preventDefault();
     const problem = onSave({
       businessType: settings.businessType,
+      agenda: settings.agenda,
       sessionMinutes: toNumber(draft.sessionMinutes),
       breakMinutes: toNumber(draft.breakMinutes),
       capacity: toNumber(draft.capacity),
@@ -101,51 +104,53 @@ export const StudioSettingsSection = ({ settings, onSave }: Props) => {
           Funcionamento
         </h2>
         <p className="text-sm text-muted">
-          Valem para todos os horários, na agenda e nas fichas.
+          {grid ? "Valem para todos os horários, na agenda e nas fichas." : "Vale para a agenda e as fichas."}
         </p>
       </div>
       <form onSubmit={handleSubmit} className="flex flex-col gap-4" noValidate>
-        <div className="grid gap-4 sm:grid-cols-3">
-          <Field label={`Duração de cada ${business.session.one} (min)`} error={errorOf("sessionMinutes")}>
-            <input
-              ref={sessionMinutesRef}
-              type="number"
-              inputMode="numeric"
-              min={SESSION_MINUTES_RANGE.min}
-              max={SESSION_MINUTES_RANGE.max}
-              step={SESSION_MINUTES_RANGE.step}
-              className={INPUT_CLASS}
-              value={draft.sessionMinutes}
-              onChange={(e) => change("sessionMinutes", e.target.value)}
-            />
-          </Field>
-          <Field label={`Intervalo entre ${business.session.many}`} error={errorOf("breakMinutes")}>
-            <select
-              ref={breakMinutesRef}
-              className={INPUT_CLASS}
-              value={draft.breakMinutes}
-              onChange={(e) => change("breakMinutes", e.target.value)}
-            >
-              {BREAK_MINUTES_OPTIONS.map((minutes) => (
-                <option key={minutes} value={minutes}>
-                  {minutes === 0 ? "Sem intervalo" : `${minutes} min`}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label={`${business.client.Many} por horário`} error={errorOf("capacity")}>
-            <input
-              ref={capacityRef}
-              type="number"
-              inputMode="numeric"
-              min={CAPACITY_RANGE.min}
-              max={CAPACITY_RANGE.max}
-              className={INPUT_CLASS}
-              value={draft.capacity}
-              onChange={(e) => change("capacity", e.target.value)}
-            />
-          </Field>
-        </div>
+        {grid ? (
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Field label={`Duração de cada ${business.session.one} (min)`} error={errorOf("sessionMinutes")}>
+              <input
+                ref={sessionMinutesRef}
+                type="number"
+                inputMode="numeric"
+                min={SESSION_MINUTES_RANGE.min}
+                max={SESSION_MINUTES_RANGE.max}
+                step={SESSION_MINUTES_RANGE.step}
+                className={INPUT_CLASS}
+                value={draft.sessionMinutes}
+                onChange={(e) => change("sessionMinutes", e.target.value)}
+              />
+            </Field>
+            <Field label={`Intervalo entre ${business.session.many}`} error={errorOf("breakMinutes")}>
+              <select
+                ref={breakMinutesRef}
+                className={INPUT_CLASS}
+                value={draft.breakMinutes}
+                onChange={(e) => change("breakMinutes", e.target.value)}
+              >
+                {BREAK_MINUTES_OPTIONS.map((minutes) => (
+                  <option key={minutes} value={minutes}>
+                    {minutes === 0 ? "Sem intervalo" : `${minutes} min`}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label={`${business.client.Many} por horário`} error={errorOf("capacity")}>
+              <input
+                ref={capacityRef}
+                type="number"
+                inputMode="numeric"
+                min={CAPACITY_RANGE.min}
+                max={CAPACITY_RANGE.max}
+                className={INPUT_CLASS}
+                value={draft.capacity}
+                onChange={(e) => change("capacity", e.target.value)}
+              />
+            </Field>
+          </div>
+        ) : null}
         <div className="sm:max-w-sm">
           <Field label="Fuso horário" hint="Define o dia de hoje na agenda, nas mensalidades e nas anotações, em qualquer aparelho."
             error={errorOf("timeZone")}

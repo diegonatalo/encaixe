@@ -40,7 +40,7 @@ export const AUDIENCES: Audience[] = [
   {
     type: "barber",
     photos: ["barber"],
-    text: "Clientes fixos da semana, clube mensal, encaixe de quem vem avulso e as preferências de corte de cada um.",
+    text: "Cada serviço com a sua duração, a agenda de cada barbeiro com o tempo livre à vista, clientes fixos e as preferências de corte.",
   },
 ];
 

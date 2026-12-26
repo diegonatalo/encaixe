@@ -10,10 +10,11 @@ import {
   INPUT_CLASS,
 } from "@/components/form-styles";
 import { useBusiness, useStudio } from "@/hooks/use-studio";
+import { hasModule } from "@/lib/business";
 import { formatDateBr, todayKey } from "@/lib/dates";
 import { fieldOfError } from "@/lib/field-error";
 import { LIMITS } from "@/lib/limits";
-import { upcomingMakeupsIn, upcomingTrialsIn } from "@/lib/schedule";
+import { isUpcoming, upcomingMakeupsIn, upcomingTrialsIn } from "@/lib/schedule";
 
 /** Campo de cada erro, para o erro aparecer junto dele e o foco ir até ele. */
 const ERROR_FIELDS = {
@@ -23,7 +24,7 @@ const ERROR_FIELDS = {
 
 export const BlockedPeriodsSection = () => {
   const id = useId();
-  const { ready, blockedPeriods, bookings, students, settings, addBlockedPeriod, removeBlockedPeriod } =
+  const { ready, appointments, blockedPeriods, bookings, students, settings, addBlockedPeriod, removeBlockedPeriod } =
     useStudio();
   const business = useBusiness();
   const [startDate, setStartDate] = useState("");
@@ -48,6 +49,9 @@ export const BlockedPeriodsSection = () => {
     const today = todayKey(settings.timeZone);
     const makeups = upcomingMakeupsIn(period, bookings, today);
     const visits = upcomingTrialsIn(period, bookings, today);
+    const marked = appointments.filter(
+      (a) => period.startDate <= a.date && a.date <= period.endDate && a.status === "scheduled" && isUpcoming(a, today),
+    );
     const problem = addBlockedPeriod(period.startDate, period.endDate, reason);
     flushSync(() => setError(problem));
     const field = fieldOfError(problem, ERROR_FIELDS);
@@ -62,7 +66,11 @@ export const BlockedPeriodsSection = () => {
           .map((b) => `${students.find((s) => s.id === b.studentId)?.name ?? business.client.One} em ${formatDateBr(b.date)}`)
           .join(", "),
       );
-      setTrials(visits.map((b) => `${b.guestName} em ${formatDateBr(b.date)}`).join(", "));
+      setTrials(
+        [...visits, ...marked]
+          .map((b) => `${b.guestName ?? students.find((s) => s.id === b.studentId)?.name ?? business.client.One} em ${formatDateBr(b.date)}`)
+          .join(", "),
+      );
     }
   };
 
@@ -86,9 +94,9 @@ export const BlockedPeriodsSection = () => {
           Datas bloqueadas
         </h2>
         <p className="text-muted">
-          Feriados e férias. Nesses dias não há {business.session.many}, e ninguém ganha crédito de reposição. Uma
-          reposição já marcada é cancelada, e o crédito volta. Quem já tinha desmarcado nesses dias perde o crédito,
-          se ainda não usou.
+          {hasModule(business, "makeup")
+            ? `Feriados e férias. Nesses dias não há ${business.session.many}, e ninguém ganha crédito de reposição. Uma reposição já marcada é cancelada, e o crédito volta. Quem já tinha desmarcado nesses dias perde o crédito, se ainda não usou.`
+            : "Feriados e férias. Nesses dias, quem tem horário fixo não aparece na agenda. Quem já estava marcado continua lá, para você avisar."}
         </p>
       </div>
 
@@ -143,7 +151,7 @@ export const BlockedPeriodsSection = () => {
       >
         {notice}
         {cancelled ? ` Reposição cancelada, com o crédito de volta: ${cancelled}.` : ""}
-        {trials ? ` ${business.oneOff.label} a remarcar: ${trials}.` : ""}
+        {trials ? ` ${settings.agenda === "service" ? "Marcados nesses dias, para avisar" : `${business.oneOff.label} a remarcar`}: ${trials}.` : ""}
       </p>
 
       {!ready ? null : blockedPeriods.length === 0 ? (

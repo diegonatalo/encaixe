@@ -38,6 +38,8 @@ export const TeamSection = () => {
   const [formId, setFormId] = useState<string | null>(null);
   useHoldReload("professional", formId !== null);
   const [error, setError] = useState<string | null>(null);
+  /** Por que um profissional da lista não foi excluído. */
+  const [listError, setListError] = useState<string | null>(null);
   /** Aviso do que acabou de acontecer, lido pelo leitor de tela. */
   const [notice, setNotice] = useState("");
   const formRef = useRef<HTMLFormElement>(null);
@@ -90,9 +92,11 @@ export const TeamSection = () => {
   };
 
   const handleRemove = (professionalId: string) => {
-    removeProfessional(professionalId);
-    if (formId === professionalId) setFormId(null);
-    setNotice("Profissional excluído.");
+    const problem = removeProfessional(professionalId);
+    if (!problem && formId === professionalId) setFormId(null);
+    setListError(problem);
+    setNotice(problem ? "" : "Profissional excluído.");
+    return problem === null;
   };
 
   return (
@@ -214,6 +218,10 @@ export const TeamSection = () => {
 
       <p role="status" className="sr-only">
         {notice}
+      </p>
+
+      <p role="alert" className="text-sm font-medium text-danger empty:hidden">
+        {listError ?? ""}
       </p>
 
       {professionals.length === 0 ? (
