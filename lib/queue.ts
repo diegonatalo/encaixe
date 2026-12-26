@@ -47,7 +47,7 @@ export const estimateQueue = (
     // quem saiu da equipe não prende ninguém na fila: vale qualquer profissional
     const wanted = professionals.filter((p) => p.id === entry.professionalId);
     const opening = service
-      ? openingsFor(service.minutes, date, wanted.length ? wanted : professionals, taken, now)[0]
+      ? openingsFor(service, date, wanted.length ? wanted : professionals, taken, now)[0]
       : undefined;
     if (!service || !opening) {
       estimates.set(entry.id, null);
@@ -60,6 +60,7 @@ export const estimateQueue = (
       date,
       start: minutesToTime(start),
       minutes: service.minutes,
+      ...(service.gap ? { gap: service.gap } : {}),
       professionalId: professional.id,
       serviceId: service.id,
       serviceName: service.name,

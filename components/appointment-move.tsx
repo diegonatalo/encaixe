@@ -39,7 +39,7 @@ export const AppointmentMove = ({ appointment, name, weekly, today, minutesNow, 
   const startRef = useRef<HTMLInputElement>(null);
   const valid = isValidDateKey(date);
   const place = usePlace({
-    minutes: appointment.minutes,
+    duration: appointment,
     date: valid ? date : appointment.date,
     // o lugar dele conta como livre: dá para adiantar ou atrasar um pouco
     items: valid ? appointmentsOn(date, studio).filter((a) => a.id !== appointment.id) : [],

@@ -45,7 +45,7 @@ const monthSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 const amountSchema = z.number().min(0).max(LIMITS.amount);
 const intIn = (min: number, max: number) => z.number().int().min(min).max(max);
 
-const BUSINESS_TYPES = ["pilates", "personal", "tutor", "psychology", "barber"] as const;
+const BUSINESS_TYPES = ["pilates", "personal", "tutor", "psychology", "barber", "manicure", "salon"] as const;
 
 const settingsShape = z.object({
   businessType: z.enum(BUSINESS_TYPES).nullable(),
@@ -65,11 +65,16 @@ const planShape = z.object({
   club: z.object({ serviceId: idSchema, visits: z.number() }).optional(),
 });
 
+/** The pause inside a service; `validateGap` checks it against the duration. */
+const gapSchema = z.object({ after: z.number(), minutes: z.number() });
+
 const serviceShape = z.object({
   id: idSchema,
   name: text(LIMITS.shortText),
   minutes: z.number(),
   price: amountSchema,
+  gap: gapSchema.optional(),
+  returnDays: z.number().optional(),
 });
 
 const timeSchema = z.string().refine(isValidTime);
@@ -94,6 +99,7 @@ const standingShape = z.object({
   professionalId: idSchema,
   serviceId: idSchema,
   minutes: z.number(),
+  gap: gapSchema.optional(),
   weekday: intIn(0, 6),
   start: timeSchema,
   since: dateSchema,
@@ -168,6 +174,7 @@ const appointmentShape = z.object({
   guestName: text(LIMITS.shortText).nullable(),
   status: statusSchema,
   standingId: idSchema.nullable(),
+  gap: gapSchema.optional(),
   payment: z
     .object({
       method: z.enum(["pix", "card", "cash", "club"]),

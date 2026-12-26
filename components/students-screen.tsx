@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { ClientVisits } from "@/components/client-visits";
+import { DueReturns } from "@/components/due-returns";
 import { EmptyState } from "@/components/empty-state";
 import { InactiveStudents } from "@/components/inactive-students";
 import { Field } from "@/components/field";
@@ -24,6 +25,7 @@ import { ACCOUNT_LIMITS, accountLimitText } from "@/lib/limits";
 import { findPayment, isBilledIn, monthOf, paymentStatus, summarizeMonth } from "@/lib/payments";
 import { SITE_NAME } from "@/lib/site";
 import { inactiveStudents } from "@/lib/retention";
+import { dueReturns, dueReturnText } from "@/lib/returns";
 import { createEmptyStudent } from "@/lib/students";
 import { foldText } from "@/lib/text";
 import type { Student } from "@/types/pilates";
@@ -61,6 +63,8 @@ export const StudentsScreen = () => {
   const [cleaningUp, setCleaningUp] = useState(false);
   const inactive = today ? inactiveStudents(students, [...bookings, ...appointments], payments, today) : [];
 
+  const due =
+    today && hasModule(business, "return") ? dueReturns({ students, appointments, standings, services }, today) : [];
   const month = pickedMonth ?? (today ? monthOf(today) : null);
   const current =
     creating ?? students.find((student) => student.id === selectedId) ?? null;
@@ -136,6 +140,7 @@ export const StudentsScreen = () => {
   );
 
   if (current) {
+    const late = due.find((d) => d.student.id === current.id);
     return (
       <main>
         {status}
@@ -148,6 +153,7 @@ export const StudentsScreen = () => {
           settings={settings}
           students={students}
           weekly={weeklyOf(current.id)}
+          notice={late ? { title: "Hora de voltar", text: dueReturnText(late) } : null}
           history={settings.agenda === "service" && !creating ? <ClientVisits student={current} /> : null}
           credits={creditBalance(current.id, bookings)}
           onSave={(student) => {
@@ -220,6 +226,8 @@ export const StudentsScreen = () => {
         />
       ) : null}
 
+      {due.length > 0 ? <DueReturns due={due} business={business} onOpen={setSelectedId} /> : null}
+
       {month && today ? (
         <PaymentToolbar
           month={month}
@@ -270,6 +278,7 @@ export const StudentsScreen = () => {
                 slots={slots}
                 plans={plans}
                 weekly={weeklyOf(student.id)}
+                due={due.some((d) => d.student.id === student.id)}
                 credits={hasModule(business, "makeup") ? creditBalance(student.id, bookings) : 0}
                 status={status}
                 payment={month ? findPayment(payments, student.id, month) : null}

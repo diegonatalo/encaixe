@@ -27,6 +27,8 @@ const FOREIGN: Record<BusinessType, RegExp> = {
   tutor: word("treinos?|sessão|sessões|pacientes?|clientes?|estúdio"),
   psychology: word("alun[oa]s?|aulas?|treinos?|clientes?|estúdio|turmas?"),
   barber: word("alun[oa]s?|aulas?|treinos?|sessão|sessões|pacientes?|estúdio|turmas?|lotada"),
+  manicure: word("alun[oa]s?|aulas?|treinos?|sessão|sessões|pacientes?|estúdio|turmas?|lotada"),
+  salon: word("alun[oa]s?|aulas?|treinos?|sessão|sessões|pacientes?|estúdio|turmas?|lotada"),
 };
 
 const WRONG_GENDER = [

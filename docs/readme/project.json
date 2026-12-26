@@ -1,7 +1,7 @@
 {
   "name": "Encaixe",
   "repo": "encaixe",
-  "tagline": "A agenda de quem atende com hora marcada, do pilates à barbearia.",
+  "tagline": "A agenda de quem atende com hora marcada, do pilates ao salão de beleza.",
   "urls": {
     "demo": "https://dn-encaixe.vercel.app"
   },
@@ -106,7 +106,7 @@
     },
     {
       "title": "Agenda por serviço",
-      "desc": "Na barbearia, cada serviço dura o que dura: o dia de cada profissional, com o tempo livre, o que cabe nele e a fila de quem chegou sem hora."
+      "desc": "O dia de cada profissional com o tempo livre, a fila, a pausa da cor para encaixar alguém e o aviso de quem já devia ter voltado."
     },
     {
       "title": "Caixa, comissão e clube",

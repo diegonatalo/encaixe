@@ -9,6 +9,7 @@ import type {
   Professional,
   QueueEntry,
   Service,
+  ServiceGap,
   Standing,
   Student,
   StudioSettings,
@@ -59,12 +60,16 @@ export const planFromRow = (r: Select<typeof schema.plans>): Plan => ({
   ...(r.club ? { club: r.club } : {}),
 });
 
+const gapToRow = (gap: ServiceGap | undefined) => (gap ? { after: gap.after, minutes: gap.minutes } : null);
+
 export const serviceToRow = (userId: string, s: Service): Insert<typeof schema.services> => ({
   userId,
   id: s.id,
   name: s.name,
   minutes: s.minutes,
   price: s.price,
+  gap: gapToRow(s.gap),
+  returnDays: s.returnDays ?? null,
 });
 
 export const serviceFromRow = (r: Select<typeof schema.services>): Service => ({
@@ -72,6 +77,8 @@ export const serviceFromRow = (r: Select<typeof schema.services>): Service => ({
   name: r.name,
   minutes: r.minutes,
   price: Number(r.price),
+  ...(r.gap ? { gap: r.gap } : {}),
+  ...(r.returnDays ? { returnDays: r.returnDays } : {}),
 });
 
 export const professionalToRow = (userId: string, p: Professional): Insert<typeof schema.professionals> => ({
@@ -109,6 +116,7 @@ export const appointmentToRow = (userId: string, a: Appointment): Insert<typeof 
   guestName: a.guestName,
   status: a.status,
   standingId: a.standingId,
+  gap: gapToRow(a.gap),
   payment: a.payment
     ? { method: a.payment.method, amount: a.payment.amount, paidAt: a.payment.paidAt, commission: a.payment.commission }
     : null,
@@ -127,6 +135,7 @@ export const appointmentFromRow = (r: Select<typeof schema.appointments>): Appoi
   guestName: r.guestName,
   status: r.status,
   standingId: r.standingId,
+  ...(r.gap ? { gap: r.gap } : {}),
   ...(r.payment ? { payment: r.payment } : {}),
 });
 
@@ -137,6 +146,7 @@ export const standingToRow = (userId: string, s: Standing): Insert<typeof schema
   professionalId: s.professionalId,
   serviceId: s.serviceId,
   minutes: s.minutes,
+  gap: gapToRow(s.gap),
   weekday: s.weekday,
   startTime: s.start,
   since: s.since,
@@ -148,6 +158,7 @@ export const standingFromRow = (r: Select<typeof schema.standings>): Standing =>
   professionalId: r.professionalId,
   serviceId: r.serviceId,
   minutes: r.minutes,
+  ...(r.gap ? { gap: r.gap } : {}),
   weekday: r.weekday,
   start: r.startTime,
   since: r.since,

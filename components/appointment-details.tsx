@@ -5,7 +5,7 @@ import { flushSync } from "react-dom";
 import { AppointmentPayment } from "@/components/appointment-payment";
 import { Avatar } from "@/components/avatar";
 import { BADGE_PRIMARY, BUTTON_DANGER, BUTTON_SECONDARY, CARD, FOCUS_RING, LINK_BUTTON } from "@/components/form-styles";
-import { formatRange, rangeOf, weeklyLabel } from "@/lib/appointments";
+import { formatRange, gapRange, rangeOf, weeklyLabel } from "@/lib/appointments";
 import { cn } from "@/lib/cn";
 import { formatDateBr, weekdayOf } from "@/lib/dates";
 import { formatService } from "@/lib/services";
@@ -22,6 +22,8 @@ type Props = {
   /** O horário fixo ainda existe: dá para encerrar. */
   weekly: boolean;
   today: DateKey;
+  /** Marca outra pessoa na pausa do serviço; `null` quando não há tempo livre nela. */
+  onFillGap: (() => void) | null;
   onMove: () => void;
   onStatus: (status: BookingStatus) => void;
   /** Desmarca este atendimento (no fixo, só neste dia). */
@@ -40,6 +42,7 @@ export const AppointmentDetails = ({
   student,
   weekly,
   today,
+  onFillGap,
   onMove,
   onStatus,
   onCancelVisit,
@@ -52,6 +55,7 @@ export const AppointmentDetails = ({
   const visitRef = useRef<HTMLButtonElement>(null);
   const weeklyRef = useRef<HTMLButtonElement>(null);
   const day = weekdayOf(appointment.date);
+  const gap = gapRange(appointment);
   const chat = student ? whatsappLink(student.phone) : null;
 
   useEffect(() => {
@@ -103,6 +107,19 @@ export const AppointmentDetails = ({
           {formatRange(rangeOf(appointment))} com {professionalName}
         </p>
         <p className="text-sm text-muted">{formatService(appointment)}</p>
+        {gap ? (
+          <div className="flex flex-col items-start gap-3 rounded-lg border-[1.5px] border-dashed border-primary px-3 py-2.5 text-sm">
+            <p>
+              <span className="font-semibold">Pausa das {formatRange(gap)}.</span>{" "}
+              {onFillGap ? "O profissional tem tempo livre nela." : "Sem tempo livre para encaixar alguém nela."}
+            </p>
+            {onFillGap ? (
+              <button type="button" className={BUTTON_SECONDARY} onClick={onFillGap}>
+                Encaixar alguém na pausa
+              </button>
+            ) : null}
+          </div>
+        ) : null}
         {student?.attention.trim() ? (
           <p className="rounded-lg bg-warn-soft px-3 py-2 text-sm whitespace-pre-wrap text-warn-soft-fg">
             {student.attention}

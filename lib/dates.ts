@@ -69,6 +69,11 @@ export const addDays = (key: DateKey, days: number): DateKey => {
   return toDateKey(date);
 };
 
+/** Quantos dias de `from` até `to`. */
+export const diffDays = (from: DateKey, to: DateKey): number =>
+  // o arredondamento tira a hora a mais ou a menos do horário de verão
+  Math.round((parseDateKey(to).getTime() - parseDateKey(from).getTime()) / (24 * 60 * 60 * 1000));
+
 export const weekdayOf = (key: DateKey): Weekday =>
   parseDateKey(key).getDay() as Weekday;
 

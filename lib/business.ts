@@ -26,8 +26,10 @@ export type RecordField = { label: string; hint?: string } | null;
  * - `healthRecord`: health fields in the record, with consent and the LGPD notice.
  * - `makeup`: the credit of who cancelled a visit, and booking with it.
  * - `queue`: walk-ins waiting for free time today, in the agenda by service.
+ * - `return`: how long until the client should come back, and who is past it.
+ * - `gap`: a pause inside a service, when the professional can see someone else.
  */
-export type BusinessModule = "healthRecord" | "makeup" | "queue";
+export type BusinessModule = "healthRecord" | "makeup" | "queue" | "return" | "gap";
 
 export type BusinessConfig = {
   type: BusinessType;
@@ -153,7 +155,7 @@ export const BUSINESSES: Record<BusinessType, BusinessConfig> = {
   },
   barber: {
     type: "barber",
-    modules: ["makeup", "queue"],
+    modules: ["makeup", "queue", "return"],
     agenda: "service",
     label: "Barbearia",
     description: "Atendimentos com a duração de cada serviço, clientes fixos e avulsos.",
@@ -168,21 +170,55 @@ export const BUSINESSES: Record<BusinessType, BusinessConfig> = {
     evolution: { legend: "Histórico", label: "Nova nota" },
     defaults: { sessionMinutes: 30, breakMinutes: 0, capacity: 1 },
   },
+  manicure: {
+    type: "manicure",
+    modules: ["makeup", "return"],
+    agenda: "service",
+    label: "Manicure",
+    description: "Cada serviço com a sua duração e aviso de quem já passou do prazo de voltar.",
+    client: noun("cliente", "clientes"),
+    session: noun("atendimento", "atendimentos"),
+    sessionFull: "lotado",
+    oneOff: { label: "Cliente avulso", badge: "Avulso", nameLabel: "Nome do cliente" },
+    record: null,
+    emergencyContact: null,
+    attention: { legend: "Preferências", label: "Técnica, formato e cor que prefere", hint: ATTENTION_HINT },
+    goals: null,
+    evolution: { legend: "Histórico", label: "Nova nota" },
+    defaults: { sessionMinutes: 60, breakMinutes: 0, capacity: 1 },
+  },
+  salon: {
+    type: "salon",
+    modules: ["makeup", "return", "gap"],
+    agenda: "service",
+    label: "Salão de beleza",
+    description: "A agenda de cada profissional, com a pausa da cor livre para encaixar outra pessoa.",
+    client: noun("cliente", "clientes"),
+    session: noun("atendimento", "atendimentos"),
+    sessionFull: "lotado",
+    oneOff: { label: "Cliente avulso", badge: "Avulso", nameLabel: "Nome do cliente" },
+    record: null,
+    emergencyContact: null,
+    attention: { legend: "Preferências", label: "Corte, cor e produtos que prefere", hint: ATTENTION_HINT },
+    goals: null,
+    evolution: { legend: "Histórico e fórmulas de cor", label: "Nova nota" },
+    defaults: { sessionMinutes: 60, breakMinutes: 0, capacity: 1 },
+  },
 };
 
-export const BUSINESS_ORDER: BusinessType[] = ["pilates", "personal", "tutor", "psychology", "barber"];
+export const BUSINESS_ORDER: BusinessType[] = ["pilates", "personal", "tutor", "psychology", "barber", "manicure", "salon"];
 
 /**
  * Accounts from before the choice existed were all pilates studios. The makeup credit
- * is about the seats of the grid: the agenda by service has none. The queue is about the
- * free time of the agenda by service, which the grid does not have.
+ * is about the seats of the grid: the agenda by service has none. The queue, the time to
+ * come back and the pause are about services, which the grid does not have.
  */
 export const businessOf = (
   settings: Pick<StudioSettings, "businessType"> & Partial<Pick<StudioSettings, "agenda">>,
 ): BusinessConfig => {
   const business = BUSINESSES[settings.businessType ?? "pilates"];
-  const off: BusinessModule = settings.agenda === "service" ? "makeup" : "queue";
-  return { ...business, modules: business.modules.filter((module) => module !== off) };
+  const off: BusinessModule[] = settings.agenda === "service" ? ["makeup"] : ["queue", "return", "gap"];
+  return { ...business, modules: business.modules.filter((module) => !off.includes(module)) };
 };
 
 export const hasModule = (business: Pick<BusinessConfig, "modules">, module: BusinessModule): boolean =>

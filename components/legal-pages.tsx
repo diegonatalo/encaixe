@@ -6,7 +6,7 @@ import { PRIVACY_EMAIL, SITE_NAME, SOURCE_URL } from "@/lib/site";
 
 /** Data da última mudança nos textos (`AAAA-MM-DD`). */
 const PRIVACY_UPDATED_AT = "2026-12-25";
-const TERMS_UPDATED_AT = "2026-12-24";
+const TERMS_UPDATED_AT = "2026-12-25";
 
 const linkClass = "font-semibold text-primary underline underline-offset-2";
 const listClass = "flex list-disc flex-col gap-2 pl-6";
@@ -105,7 +105,8 @@ export const PrivacyPage = () => (
                 <li>
                   <strong>Presenças, faltas e pagamentos</strong> de cada cliente e, na agenda por serviço, o que foi
                   marcado: serviço, preço, dia, hora, profissional, horário fixo e como foi pago (Pix, cartão, dinheiro ou
-                  clube). O app não recebe nem guarda número de cartão ou chave Pix.
+                  clube). O app não recebe nem guarda número de cartão ou chave Pix. Com o prazo do serviço, ele mostra ao
+                  profissional quem já passou da hora de voltar.
                 </li>
                 <li>
                   <strong>O nome de quem faz aula experimental ou vem avulso</strong>, que não tem ficha.
@@ -116,7 +117,7 @@ export const PrivacyPage = () => (
                 </li>
                 <li>A grade de horários, os bloqueios (feriados e férias, com o motivo), os planos, o ramo e o fuso.</li>
                 <li>
-                  <strong>Os serviços e a equipe</strong>, se cadastrados: nome, duração e preço de cada serviço; nome,
+                  <strong>Os serviços e a equipe</strong>, se cadastrados: nome, duração, pausa, preço e prazo para voltar de cada serviço; nome,
                   dias, horário de trabalho e comissão de cada profissional.
                 </li>
               </ul>
@@ -298,7 +299,7 @@ export const TermsPage = () => (
           title: `O que é o ${SITE_NAME}`,
           content: (
             <p>
-              Um app gratuito de agenda e fichas para quem atende com hora marcada (estúdios, personal, professores particulares, psicólogos e barbearias), mantido por Diego Natalo como
+              Um app gratuito de agenda e fichas para quem atende com hora marcada (estúdios, personal, professores particulares, psicólogos, barbearias, manicures e salões de beleza), mantido por Diego Natalo como
               projeto pessoal. O código é aberto, no{" "}
               <a href={SOURCE_URL} target="_blank" rel="noopener noreferrer" className={linkClass}>
                 GitHub

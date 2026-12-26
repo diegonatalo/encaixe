@@ -14,6 +14,7 @@ import {
 } from "drizzle-orm/pg-core";
 import type {
   ClubPlan,
+  ServiceGap,
   VisitPayment,
   AgendaKind,
   BookingKind,
@@ -162,6 +163,10 @@ export const services = pgTable(
     name: text("name").notNull(),
     minutes: integer("minutes").notNull(),
     price: money("price").notNull(),
+    /** The pause in the middle, when the professional is free; null without one. */
+    gap: jsonb("gap").$type<ServiceGap>(),
+    /** Days until the client should come back; null when it does not matter. */
+    returnDays: integer("return_days"),
   },
   (t) => [primaryKey({ columns: [t.userId, t.id] })],
 );
@@ -200,6 +205,8 @@ export const appointments = pgTable(
     guestName: text("guest_name"),
     status: text("status").$type<BookingStatus>().notNull(),
     standingId: text("standing_id"),
+    /** The pause in the middle, when the professional is free; null without one. */
+    gap: jsonb("gap").$type<ServiceGap>(),
     /** How it was paid; null while it was not. */
     payment: jsonb("payment").$type<VisitPayment>(),
   },
@@ -216,6 +223,8 @@ export const standings = pgTable(
     professionalId: text("professional_id").notNull(),
     serviceId: text("service_id").notNull(),
     minutes: integer("minutes").notNull(),
+    /** The pause in the middle, when the professional is free; null without one. */
+    gap: jsonb("gap").$type<ServiceGap>(),
     weekday: smallint("weekday").$type<Weekday>().notNull(),
     startTime: text("start_time").notNull(),
     since: date("since").notNull(),

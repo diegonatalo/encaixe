@@ -6,10 +6,11 @@ import type { BusinessType } from "@/types/pilates";
 export const HERO = {
   kicker: "Para quem atende com hora marcada",
   subtitle:
-    "Do pilates à barbearia, da aula de violão à terapia: a agenda da semana, a ficha de cada pessoa e as mensalidades num lugar só.",
+    "Do pilates ao salão de beleza, da aula de violão à terapia: a agenda da semana, a ficha de cada pessoa e as mensalidades num lugar só.",
   note: "Grátis. Os dados ficam salvos na sua conta, em qualquer aparelho.",
 };
 
+/** Sem foto, o cartão mostra só a ficha do ramo. */
 export type Audience = { type: BusinessType; text: string; photos: PhotoKey[] };
 
 /**
@@ -41,6 +42,16 @@ export const AUDIENCES: Audience[] = [
     type: "barber",
     photos: ["barber"],
     text: "Cada serviço com a sua duração, a agenda de cada barbeiro com o tempo livre à vista, clientes fixos e as preferências de corte.",
+  },
+  {
+    type: "manicure",
+    photos: [],
+    text: "Alongamento, manutenção ou esmaltação, cada um com o seu tempo. O app avisa quem já passou do prazo de voltar.",
+  },
+  {
+    type: "salon",
+    photos: [],
+    text: "A agenda de cada profissional e a pausa da coloração livre: enquanto a cor age, dá para encaixar outra pessoa.",
   },
 ];
 
@@ -79,7 +90,7 @@ export const FEATURES: Feature[] = [
   {
     icon: "health",
     title: "Ficha do seu jeito",
-    text: "Saúde para o pilates e o personal, acompanhamento para o psicólogo, preferências para a barbearia.",
+    text: "Saúde para o pilates e o personal, acompanhamento para o psicólogo, preferências para a barbearia, a manicure e o salão.",
   },
   {
     icon: "money",

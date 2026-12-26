@@ -168,12 +168,14 @@ export const useStudio = () => {
     if (!editingId && current().services.length >= ACCOUNT_LIMITS.services)
       return accountLimitText(ACCOUNT_LIMITS.services, "serviços");
     const clean = { ...draft, name: draft.name.trim() };
+    if (!clean.gap) delete clean.gap;
+    if (clean.returnDays === undefined) delete clean.returnDays;
     const error = validateService(clean, current().services, editingId);
     if (error) return error;
     update((s) => ({
       ...s,
       services: editingId
-        ? s.services.map((x) => (x.id === editingId ? { ...x, ...clean } : x))
+        ? s.services.map((x) => (x.id === editingId ? { id: x.id, ...clean } : x))
         : [...s.services, { id: newId(), ...clean }],
     }));
     return null;
@@ -251,6 +253,7 @@ export const useStudio = () => {
         professionalId: draft.professionalId,
         serviceId: service.id,
         minutes: service.minutes,
+        ...(service.gap ? { gap: service.gap } : {}),
         weekday: weekdayOf(draft.date),
         start: draft.start,
         since: draft.date,
@@ -267,6 +270,7 @@ export const useStudio = () => {
       id: queueId ?? newId(),
       ...draft,
       minutes: service.minutes,
+      ...(service.gap ? { gap: service.gap } : {}),
       serviceName: service.name,
       price: service.price,
       status: "scheduled",
@@ -406,8 +410,8 @@ export const useStudio = () => {
   const restoreAppointment = (appointment: Appointment) => {
     const standing = current().standings.find((x) => x.id === appointment.standingId);
     // o fixo volta ao horário da regra, mesmo que a hora daquele dia tenha mudado antes
-    const { start, minutes, professionalId } = standing ?? appointment;
-    const clash = clashOfAppointment({ ...appointment, start, minutes, professionalId, status: "scheduled" }, current());
+    const { start, minutes, gap, professionalId } = standing ?? appointment;
+    const clash = clashOfAppointment({ ...appointment, start, minutes, gap, professionalId, status: "scheduled" }, current());
     if (clash) return clashText(clash, professionalId);
     update((s) => ({ ...s, appointments: s.appointments.filter((a) => a.id !== appointment.id) }));
     return null;

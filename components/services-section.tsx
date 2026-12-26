@@ -6,24 +6,28 @@ import { EmptyState } from "@/components/empty-state";
 import { Field } from "@/components/field";
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, INPUT_CLASS } from "@/components/form-styles";
 import { focusRecord, RecordList } from "@/components/record-list";
+import { hasModule } from "@/lib/business";
 import { useHoldReload, useStudio } from "@/hooks/use-studio";
 import { fieldOfError } from "@/lib/field-error";
 import { LIMITS } from "@/lib/limits";
-import { formatService, SERVICE_MINUTES } from "@/lib/services";
+import { formatDays, formatService, RETURN_DAYS, SERVICE_MINUTES } from "@/lib/services";
 
-const EMPTY = { name: "", minutes: "", price: "" };
+const EMPTY = { name: "", minutes: "", price: "", hasGap: false, gapAfter: "", gapMinutes: "", returnDays: "" };
 
 /** Campo de cada erro de `saveService`, para o erro aparecer junto dele. */
 const ERROR_FIELDS = {
   name: ["Informe o nome do serviço", "Já existe um serviço"],
   minutes: ["A duração deve"],
   price: ["Informe o preço", "O preço passou"],
+  gapAfter: ["A pausa deve começar"],
+  gapMinutes: ["A pausa deve durar"],
+  returnDays: ["O prazo para voltar"],
 } as const;
 
 const toNumber = (text: string) => (text.trim() === "" ? Number.NaN : Number(text));
 
 export const ServicesSection = () => {
-  const { services, saveService, removeService } = useStudio();
+  const { services, business, saveService, removeService } = useStudio();
   const [draft, setDraft] = useState(EMPTY);
   const [editingId, setEditingId] = useState<string | null>(null);
   useHoldReload("service", editingId !== null);
@@ -36,8 +40,15 @@ export const ServicesSection = () => {
   const nameRef = useRef<HTMLInputElement>(null);
   const minutesRef = useRef<HTMLInputElement>(null);
   const priceRef = useRef<HTMLInputElement>(null);
+  const gapAfterRef = useRef<HTMLInputElement>(null);
+  const gapMinutesRef = useRef<HTMLInputElement>(null);
+  const returnRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const errorField = fieldOfError(error, ERROR_FIELDS);
+  // o que foi preenchido em outro ramo continua à vista ao editar, para dar para mudar ou apagar
+  const editing = services.find((s) => s.id === editingId);
+  const showsGap = hasModule(business, "gap") || Boolean(editing?.gap);
+  const showsReturn = hasModule(business, "return") || Boolean(editing?.returnDays);
 
   const reset = () => {
     setDraft(EMPTY);
@@ -55,13 +66,27 @@ export const ServicesSection = () => {
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
     const problem = saveService(
-      { name: draft.name, minutes: toNumber(draft.minutes), price: toNumber(draft.price) },
+      {
+        name: draft.name,
+        minutes: toNumber(draft.minutes),
+        price: toNumber(draft.price),
+        ...(draft.hasGap ? { gap: { after: toNumber(draft.gapAfter), minutes: toNumber(draft.gapMinutes) } } : {}),
+        ...(draft.returnDays.trim() ? { returnDays: toNumber(draft.returnDays) } : {}),
+      },
       editingId,
     );
     if (problem) {
       flushSync(() => setError(problem));
       const field = fieldOfError(problem, ERROR_FIELDS);
-      if (field) ({ name: nameRef, minutes: minutesRef, price: priceRef })[field].current?.focus();
+      const refs = {
+        name: nameRef,
+        minutes: minutesRef,
+        price: priceRef,
+        gapAfter: gapAfterRef,
+        gapMinutes: gapMinutesRef,
+        returnDays: returnRef,
+      };
+      if (field) refs[field].current?.focus();
       return;
     }
     setNotice(editingId ? "Serviço salvo." : "Serviço adicionado.");
@@ -75,7 +100,15 @@ export const ServicesSection = () => {
     const service = services.find((s) => s.id === id);
     if (!service) return;
     flushSync(() => {
-      setDraft({ name: service.name, minutes: String(service.minutes), price: String(service.price) });
+      setDraft({
+        name: service.name,
+        minutes: String(service.minutes),
+        price: String(service.price),
+        hasGap: Boolean(service.gap),
+        gapAfter: service.gap ? String(service.gap.after) : "",
+        gapMinutes: service.gap ? String(service.gap.minutes) : "",
+        returnDays: service.returnDays ? String(service.returnDays) : "",
+      });
       setEditingId(id);
       setError(null);
     });
@@ -140,6 +173,78 @@ export const ServicesSection = () => {
             />
           </Field>
         </div>
+        {showsReturn ? (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field
+              label="Voltar em (dias)"
+              hint="Opcional. Quem passar do prazo sem nada marcado aparece em Clientes."
+              error={errorField === "returnDays" ? error : null}
+            >
+              <input
+                ref={returnRef}
+                type="number"
+                min={RETURN_DAYS.min}
+                max={RETURN_DAYS.max}
+                step="1"
+                inputMode="numeric"
+                className={INPUT_CLASS}
+                value={draft.returnDays}
+                onChange={(e) => setDraft({ ...draft, returnDays: e.target.value })}
+              />
+            </Field>
+          </div>
+        ) : null}
+        {showsGap ? (
+          <div className="flex flex-col gap-4">
+            <label className="flex items-start gap-3 text-sm font-medium">
+              <input
+                type="checkbox"
+                className="size-5 shrink-0 accent-primary"
+                checked={draft.hasGap}
+                onChange={(e) => setDraft({ ...draft, hasGap: e.target.checked })}
+              />
+              <span>
+                Tem pausa no meio
+                <span className="block font-normal text-muted">
+                  Enquanto a cor age, o profissional fica livre para atender outra pessoa.
+                </span>
+              </span>
+            </label>
+            {draft.hasGap ? (
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="A pausa começa depois de (min)" required error={errorField === "gapAfter" ? error : null}>
+                  <input
+                    ref={gapAfterRef}
+                    type="number"
+                    min={SERVICE_MINUTES.min}
+                    step="5"
+                    inputMode="numeric"
+                    className={INPUT_CLASS}
+                    value={draft.gapAfter}
+                    onChange={(e) => setDraft({ ...draft, gapAfter: e.target.value })}
+                  />
+                </Field>
+                <Field
+                  label="Duração da pausa (min)"
+                  hint="Já conta na duração do serviço."
+                  required
+                  error={errorField === "gapMinutes" ? error : null}
+                >
+                  <input
+                    ref={gapMinutesRef}
+                    type="number"
+                    min={SERVICE_MINUTES.min}
+                    step="5"
+                    inputMode="numeric"
+                    className={INPUT_CLASS}
+                    value={draft.gapMinutes}
+                    onChange={(e) => setDraft({ ...draft, gapMinutes: e.target.value })}
+                  />
+                </Field>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
         <div className="flex flex-wrap gap-2">
           <button type="submit" className={BUTTON_PRIMARY}>
             {editingId ? "Salvar serviço" : "Adicionar serviço"}
@@ -171,7 +276,7 @@ export const ServicesSection = () => {
       ) : (
         <RecordList
           noun="serviço"
-          items={services.map((s) => ({ id: s.id, name: s.name, detail: formatService(s) }))}
+          items={services.map((s) => ({ id: s.id, name: s.name, detail: `${formatService(s)}${s.returnDays ? ` · voltar em ${formatDays(s.returnDays)}` : ""}` }))}
           onEdit={startEditing}
           onRemove={handleRemove}
           headingRef={headingRef}

@@ -8,7 +8,7 @@ export type MonthKey = string;
 export type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
 /** Ramo de quem usa o app; muda o vocabulário e a ficha (veja `lib/business.ts`). */
-export type BusinessType = "pilates" | "personal" | "tutor" | "psychology" | "barber";
+export type BusinessType = "pilates" | "personal" | "tutor" | "psychology" | "barber" | "manicure" | "salon";
 
 /** `grid`: horários fixos na semana, com vagas. `service`: cada atendimento dura o que o serviço dura. */
 export type AgendaKind = "grid" | "service";
@@ -58,7 +58,16 @@ export type Service = {
   minutes: number;
   /** Preço em reais; zero é cortesia. */
   price: number;
+  gap?: ServiceGap;
+  /** Em quantos dias a pessoa deveria voltar; sem o campo, não tem prazo. */
+  returnDays?: number;
 };
+
+/**
+ * A pausa no meio de um serviço (a cor agindo): começa `after` minutos depois do início, e
+ * o profissional fica livre por `minutes`. Os `minutes` do serviço já contam com ela.
+ */
+export type ServiceGap = { after: number; minutes: number };
 
 /** Quem atende, com o expediente que vale toda semana. */
 export type Professional = {
@@ -165,6 +174,8 @@ export type Appointment = {
   status: BookingStatus;
   /** O cliente fixo que gerou este atendimento; o id é `occurrenceId`. */
   standingId: string | null;
+  /** A pausa do serviço no dia em que foi marcado. */
+  gap?: ServiceGap;
   /** O recebimento; sem o campo, ainda não foi pago. */
   payment?: VisitPayment;
 };
@@ -189,6 +200,8 @@ export type Standing = {
   serviceId: string;
   /** Duração combinada: mudar a do serviço não invade o horário de quem vem depois. */
   minutes: number;
+  /** A pausa combinada, pelo mesmo motivo. */
+  gap?: ServiceGap;
   weekday: Weekday;
   start: TimeOfDay;
   since: DateKey;

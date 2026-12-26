@@ -12,6 +12,8 @@ const TONES: Record<BusinessType, string> = {
   tutor: "bg-butter text-forest",
   psychology: "bg-mist text-forest",
   barber: "bg-espresso text-cream",
+  manicure: "bg-blush text-forest",
+  salon: "bg-plum text-cream",
 };
 
 /** Até três campos de verdade da ficha daquele ramo, vindos de `lib/business.ts`. */
@@ -20,10 +22,14 @@ const recordPreview = (business: BusinessConfig) =>
     .filter((label): label is string => Boolean(label))
     .slice(0, 3);
 
-const RecordCard = ({ business }: { business: BusinessConfig }) => (
+/** Um pedaço da ficha: por cima da foto a partir de `md`, ou sozinho no cartão sem foto. */
+const RecordCard = ({ business, alone }: { business: BusinessConfig; alone: boolean }) => (
   <div
     aria-hidden="true"
-    className="absolute bottom-4 left-4 hidden w-60 max-w-[calc(100%-2rem)] rounded-2xl bg-white p-4 text-forest shadow-xl md:block"
+    className={cn(
+      "w-60 max-w-[calc(100%-2rem)] rounded-2xl bg-white p-4 text-forest shadow-xl",
+      alone ? "place-self-center" : "absolute bottom-4 left-4 hidden md:block",
+    )}
   >
     <p className="text-sm font-semibold">Novo {business.client.one}</p>
     <ul className="mt-2 divide-y divide-forest/10">
@@ -72,7 +78,8 @@ export const Audiences = () => (
                 </div>
                 <div
                   className={cn(
-                    "relative order-first grid h-64 gap-1 sm:h-80 md:order-none md:h-auto md:min-h-0",
+                    "relative order-first grid gap-1 md:order-none md:h-auto md:min-h-0",
+                    photos.length ? "h-64 sm:h-80" : "bg-current/10 py-10",
                     photos.length > 1 ? "grid-cols-2" : "grid-cols-1",
                   )}
                 >
@@ -81,7 +88,7 @@ export const Audiences = () => (
                       <Photo name={name} sizes="(min-width: 1152px) 620px, (min-width: 768px) 55vw, 100vw" />
                     </div>
                   ))}
-                  <RecordCard business={business} />
+                  <RecordCard business={business} alone={photos.length === 0} />
                 </div>
               </article>
             </li>

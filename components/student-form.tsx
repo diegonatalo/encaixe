@@ -49,6 +49,8 @@ type Props = {
   students: Student[];
   /** Horários fixos da agenda por serviço, já em texto; `undefined` na grade. */
   weekly?: string[];
+  /** Aviso no alto da ficha, como o prazo de voltar que já passou. */
+  notice?: { title: string; text: string } | null;
   /** Últimos atendimentos e uso do clube, na agenda por serviço. */
   history?: ReactNode;
   /** Saldo de reposições do aluno. */
@@ -90,6 +92,7 @@ export const StudentForm = ({
   settings,
   students,
   weekly,
+  notice = null,
   history,
   credits,
   onSave,
@@ -319,6 +322,12 @@ export const StudentForm = ({
             </button>
           </div>
         </div>
+      ) : null}
+
+      {notice ? (
+        <p className="rounded-xl bg-warn-soft px-3.5 py-2.5 text-sm wrap-anywhere text-warn-soft-fg">
+          <strong>{notice.title}:</strong> {notice.text}
+        </p>
       ) : null}
 
       <fieldset className={SECTION}>

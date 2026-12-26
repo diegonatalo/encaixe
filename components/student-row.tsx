@@ -22,6 +22,8 @@ type Props = {
   plans: Plan[];
   /** Horários fixos da agenda por serviço, já em texto; na grade, vêm de `slots`. */
   weekly?: string[];
+  /** Passou do prazo de voltar e não tem nada marcado. */
+  due?: boolean;
   credits: number;
   status: PaymentStatus;
   /** O pagamento do mês mostrado, se já foi pago. */
@@ -55,6 +57,7 @@ export const StudentRow = ({
   slots,
   plans,
   weekly,
+  due = false,
   credits,
   status,
   payment,
@@ -118,6 +121,7 @@ export const StudentRow = ({
                 {credits} {credits === 1 ? "reposição" : "reposições"}
               </span>
             ) : null}
+            {due ? <span className={BADGE_WARN}>Hora de voltar</span> : null}
             {student.attention.trim() ? (
               <span className={BADGE_WARN}>Atenção</span>
             ) : null}

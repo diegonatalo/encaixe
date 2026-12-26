@@ -3,10 +3,12 @@
 import { useState } from "react";
 import { CARD, FOCUS_RING } from "@/components/form-styles";
 import {
+  busyRanges,
   fitText,
   formatRange,
   freeRanges,
   freeText,
+  gapRange,
   rangeOf,
   servicesThatFit,
   subtract,
@@ -49,8 +51,10 @@ const placed = ({ start, end }: Range, from: number) => ({
 
 const BLOCK = `absolute inset-x-1 overflow-hidden rounded-[10px] px-2.5 text-left text-xs`;
 
+/** Um atendimento, ou uma das duas partes dele quando o serviço tem pausa no meio. */
 const Visit = ({
   item,
+  range,
   from,
   now,
   past,
@@ -58,13 +62,14 @@ const Visit = ({
   onOpen,
 }: {
   item: Appointment;
+  range: Range;
   from: number;
   now: number | null;
   past: boolean;
   name: string;
   onOpen: () => void;
 }) => {
-  const range = rangeOf(item);
+  const first = range.start === rangeOf(item).start;
   const current = now !== null && range.start <= now && now < range.end && item.status !== "absent";
   const done = !current && (item.status !== "scheduled" || past || (now !== null && range.end <= now));
   const mark =
@@ -79,11 +84,12 @@ const Visit = ({
           : current
             ? "Agora"
             : null;
-  const oneLine = item.minutes < ONE_LINE_MINUTES;
+  const oneLine = range.end - range.start < ONE_LINE_MINUTES;
   return (
     <button
       type="button"
-      data-appointment={item.id}
+      // o foco volta para a primeira parte
+      data-appointment={first ? item.id : undefined}
       onClick={onOpen}
       style={placed(range, from)}
       className={cn(
@@ -99,14 +105,14 @@ const Visit = ({
       )}
     >
       <span className={cn("flex justify-between gap-1.5", !oneLine && "w-full")}>
-        <span>{oneLine ? item.start : formatRange(range)}</span>
+        <span>{oneLine ? minutesToTime(range.start) : formatRange(range)}</span>
         {mark && !oneLine ? <span className="font-semibold">{mark}</span> : null}
       </span>{" "}
       <span className={cn("truncate text-sm font-semibold", !oneLine && "w-full", !current && !done && "text-fg")}>
         {name}
       </span>{" "}
       <span className={cn("flex min-w-0 justify-between gap-1.5", !oneLine && "w-full")}>
-        <span className="truncate">{item.serviceName}</span>{" "}
+        <span className="truncate">{first ? item.serviceName : `Depois da pausa, ${item.serviceName}`}</span>{" "}
         {mark && oneLine ? <span className="font-semibold">{mark}</span> : null}
         {item.standingId && !oneLine ? (
           <span className="shrink-0 font-semibold">{weeklyLabel(weekdayOf(item.date))}</span>
@@ -211,7 +217,7 @@ export const DayTimeline = ({
           const total = free.reduce((sum, r) => sum + r.end - r.start, 0);
           const off = professional ? subtract([{ start: from, end: to }], [...working, ...own.map(rangeOf)]) : [];
           const blocks = [
-            ...own.map((item) => ({ kind: "visit" as const, start: rangeOf(item).start, item })),
+            ...own.flatMap((item) => busyRanges(item).map((range) => ({ kind: "visit" as const, start: range.start, range, item }))),
             ...free.map((range) => ({ kind: "free" as const, start: range.start, range })),
             ...off.map((range) => ({ kind: "off" as const, start: range.start, range })),
           ].sort((a, b) => a.start - b.start);
@@ -231,9 +237,10 @@ export const DayTimeline = ({
                 {blocks.map((block) => {
                   if (block.kind === "visit")
                     return (
-                      <li key={block.item.id}>
+                      <li key={`${block.item.id}/${block.start}`}>
                         <Visit
                           item={block.item}
+                          range={block.range}
                           from={from}
                           now={now}
                           past={past}
@@ -257,6 +264,11 @@ export const DayTimeline = ({
                   const fits = servicesThatFit(minutes, services).length > 0;
                   if (!fits && minutes < 15) return null;
                   const oneLine = minutes < ONE_LINE_MINUTES;
+                  // livre porque a cor de alguém está agindo
+                  const host = own.find((a) => {
+                    const gap = gapRange(a);
+                    return gap && gap.start <= range.start && range.end <= gap.end;
+                  });
                   return (
                     <li key={`free-${range.start}`}>
                       {fits ? (
@@ -275,6 +287,9 @@ export const DayTimeline = ({
                           <span className={cn("min-w-0", oneLine && "flex items-baseline gap-2 whitespace-nowrap")}>
                             <span className="block text-sm font-semibold text-primary">{freeText(minutes)}</span>{" "}
                             <span className="block truncate text-muted">{fitText(minutes, services)}</span>
+                            {host ? (
+                              <span className={oneLine ? "sr-only" : "block truncate text-muted"}>Pausa de {nameOf(host)}</span>
+                            ) : null}
                             <span className="sr-only">
                               , {formatRange(range)}. Marcar com {name}
                             </span>

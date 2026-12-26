@@ -36,8 +36,7 @@ describe("landing", () => {
     }
   });
 
-  it("todo ramo tem foto, e toda foto aparece em um ramo", () => {
-    for (const audience of AUDIENCES) expect(audience.photos.length, audience.type).toBeGreaterThan(0);
+  it("toda foto aparece em um ramo", () => {
     expect(AUDIENCES.flatMap((audience) => audience.photos).sort()).toEqual(Object.keys(PHOTOS).sort());
   });
 
