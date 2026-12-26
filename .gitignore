@@ -49,3 +49,7 @@ next-env.d.ts
 
 # e-mails do E2E (e2e/outbox.ts)
 /.e2e-outbox/
+
+# desktop (Tauri)
+/src-tauri/target/
+/src-tauri/gen/

@@ -123,6 +123,11 @@ pnpm dev        # http://localhost:3000
 | `pnpm test:watch` | Roda os testes e reexecuta ao salvar |
 | `pnpm test:coverage` | Roda os testes com relatório de cobertura |
 | `pnpm test:e2e` | Roda os testes de ponta a ponta (Playwright) |
+| `pnpm desktop:dev` | Abre a janela do app desktop, com o site publicado |
+| `pnpm desktop:build` | Gera o instalador para o sistema em que roda |
+| `pnpm desktop:lint` | Confere o código em Rust (rustfmt e clippy) |
+| `pnpm desktop:test` | Roda os testes em Rust |
+| `pnpm desktop:e2e` | Testa o app desktop gerado (só no Windows) |
 | `pnpm db:generate` | Gera uma migração a partir do `lib/db/schema.ts` |
 | `pnpm db:migrate` | Aplica as migrações no banco do `.env.local` |
 | `pnpm vercel-build` | Migrações e build, usado pela Vercel |
@@ -182,6 +187,7 @@ README_SHOTS=1 pnpm test:e2e e2e/readme-screenshots.spec.ts
 ```text
 app/              Apenas arquivos de rota: landing (/), uma landing por ramo (/para/...), o app em /app, /entrar, /cadastro, /recuperar-senha, /redefinir-senha, /confirmar-email, /privacidade, /termos e a API de login
 components/       Telas e componentes de interface
+desktop/          Tela sem conexão do app desktop, com os testes dele
 docs/             Fontes do README
 e2e/              Testes de ponta a ponta (Playwright); a11y.spec.ts passa o axe nas telas
 drizzle/          Migrações do banco (geradas pelo Drizzle)
@@ -189,6 +195,7 @@ hooks/            Estado da conta, do estúdio (use-studio), do dia (use-studio-
 lib/              Lógica sem React; lib/schema.ts (zod: o que as Server Actions recebem), lib/limits.ts (limites), lib/studio-store.ts (fila de salvamento), lib/account-rate-limit.ts (gravações por minuto), lib/business-landings.ts (textos das landings por ramo), lib/account-emails.ts, lib/email.ts e lib/email-templates.ts (e-mails da conta pelo Resend: confirmação e troca de senha), lib/db (schema e conexão) e lib/data (leitura e Server Actions)
 proxy.ts          Manda para o login quem abre /app sem sessão
 public/           Arquivos estáticos
+src-tauri/        Janela do app desktop (Tauri, em Rust)
 types/            Tipos compartilhados do domínio
 ```
 
@@ -204,6 +211,19 @@ Na Vercel, com o banco Postgres do Neon ligado pela integração da Vercel (ela 
 - As funções rodam em São Paulo (`gru1`), junto do banco: é escolhido em Settings > Functions > Function Regions, na Vercel, e vale a partir do deploy seguinte. Se mudar, atualize a política de privacidade.
 - `NEXT_PUBLIC_SITE_URL` é opcional e define o endereço usado em metadados e no sitemap; sem ela vale `https://dn-encaixe.vercel.app`.
 - A página inicial, as páginas legais e o termo de consentimento podem aparecer na busca e estão no `sitemap.xml`. O app logado (`/app`) e as telas da conta (entrar, criar conta, senha e confirmação) pedem `noindex`; o `robots.txt` também bloqueia `/app` e a API.
+
+## App desktop
+
+Uma janela em [Tauri 2](https://tauri.app) para Windows, macOS e Linux, que abre o site publicado. A conta e os dados são os mesmos do navegador, e ela precisa de internet.
+
+- **Sem conexão:** mostra uma tela própria com "Tentar de novo", e reconecta sozinha quando a rede volta.
+- **Links de fora:** WhatsApp, e-mail e outros sites abrem no navegador.
+- **Arquivos exportados:** vão para a pasta Downloads, sem substituir os que já existem.
+- **Segurança:** o site não recebe acesso ao computador. A única exceção é a impressão no macOS, que só funciona pelo Tauri.
+
+O `desktop.yml` gera os instaladores nas PRs que mexem no app desktop. Uma tag `desktop-v1.0.0` cria um rascunho de release com eles. Os instaladores não têm assinatura paga: o macOS e o Windows podem mostrar um aviso ao abrir.
+
+Para gerar na sua máquina, instale o [Rust](https://rustup.rs) e as [dependências do Tauri](https://tauri.app/start/prerequisites/).
 
 ## Próximos passos
 

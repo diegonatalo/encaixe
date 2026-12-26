@@ -1,0 +1,30 @@
+[package]
+name = "encaixe"
+version = "0.1.0"
+description = "Desktop window for Encaixe, the scheduling app."
+authors = ["Diego Natalo"]
+edition = "2024"
+publish = false
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-opener = "2"
+tauri-plugin-single-instance = "2"
+
+# The same versions wry uses, to notice a page that failed to load.
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+webkit2gtk = "3"
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+codegen-units = 1
+lto = true
+strip = true

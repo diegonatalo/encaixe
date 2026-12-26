@@ -1,0 +1,10 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "print",
+  "description": "The only command the site can call: on macOS, window.print() only works through Tauri. Windows and Linux get nothing.",
+  "windows": ["main"],
+  "local": false,
+  "remote": { "urls": ["https://dn-encaixe.vercel.app/*"] },
+  "platforms": ["macOS"],
+  "permissions": ["core:webview:allow-print"]
+}
