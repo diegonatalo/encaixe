@@ -54,24 +54,31 @@ test("uma página que não existe continua no site", async ({ app }) => {
   await expect(app.getByRole("heading", { name: "Página não encontrada" })).toBeVisible();
 });
 
-test("links de fora abrem no navegador", async ({ run, profile }) => {
-  await run(`document.querySelector('footer a[target="_blank"][href*="github.com"]').click()`);
+test("links de fora abrem no navegador", async ({ site, profile }) => {
+  await site.click('footer a[target="_blank"][href*="github.com"]');
   await expect.poll(() => opened(profile)).toBe("https://github.com/diegonatalo/encaixe");
-  await run(`location.href = "https://wa.me/5511999999999"`);
+  await site.run(`location.href = "https://wa.me/5511999999999"`);
   await expect.poll(() => opened(profile)).toBe("https://wa.me/5511999999999");
   // A janela continua no site.
-  expect(await run("location.href")).toBe(`${SITE_URL}/entrar`);
+  expect(await site.run("location.href")).toBe(`${SITE_URL}/entrar`);
 });
 
-test("baixa arquivos sem substituir os que existem", async ({ run, profile }) => {
+test("baixa arquivos sem substituir os que existem", async ({ site, profile }) => {
   // Do mesmo jeito que components/export-button.tsx.
-  const download = () =>
-    run(`{
+  await site.run(`{
+    const button = document.createElement("button");
+    button.id = "baixar";
+    button.textContent = "Baixar";
+    button.style.cssText = "position: fixed; inset: 0 auto auto 0; z-index: 9999; padding: 1rem";
+    button.onclick = () => {
       const link = document.createElement("a");
       link.href = URL.createObjectURL(new Blob(["dados"], { type: "application/json" }));
       link.download = "meus dados.json";
       link.click();
-    }`);
+    };
+    document.body.append(button);
+  }`);
+  const download = () => site.click("#baixar");
   const folder = path.join(profile, "downloads");
   const files = () => {
     try {

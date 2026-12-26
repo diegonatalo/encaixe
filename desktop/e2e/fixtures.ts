@@ -21,7 +21,11 @@ const freePort = () =>
 
 type Target = { type: string; url: string; webSocketDebuggerUrl: string };
 
-type Run = (expression: string) => Promise<unknown>;
+type Site = {
+  run: (expression: string) => Promise<unknown>;
+  /** Clique do mouse de verdade: o WebView2 segura downloads seguidos sem uma ação da pessoa. */
+  click: (selector: string) => Promise<void>;
+};
 
 /** Conecta à página do site, já carregada, para rodar código nela sem o Playwright no meio. */
 const connectToSite = async (port: number) => {
@@ -36,19 +40,33 @@ const connectToSite = async (port: number) => {
     socket.onopen = done;
     socket.onerror = fail;
   });
-  // Uma chamada por vez. `userGesture`: vale como um clique da pessoa.
-  const run: Run = async (expression) => {
+  // Uma chamada por vez.
+  const send = async (method: string, params: object) => {
     const answer = new Promise<string>((done) => {
       socket.onmessage = ({ data }) => done(String(data));
     });
-    const params = { expression, userGesture: true, returnByValue: true };
-    socket.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params }));
-    const { result } = JSON.parse(await answer);
-    expect(result.exceptionDetails).toBeUndefined();
-    return result.result.value;
+    socket.send(JSON.stringify({ id: 1, method, params }));
+    const { result, error } = JSON.parse(await answer);
+    expect(error).toBeUndefined();
+    return result;
+  };
+  const run: Site["run"] = async (expression) => {
+    const { result, exceptionDetails } = await send("Runtime.evaluate", { expression, returnByValue: true });
+    expect(exceptionDetails).toBeUndefined();
+    return result.value;
+  };
+  const click: Site["click"] = async (selector) => {
+    const [x, y] = (await run(`{
+      const element = document.querySelector(${JSON.stringify(selector)});
+      element.scrollIntoView({ block: "center", behavior: "instant" });
+      const { x, y, width, height } = element.getBoundingClientRect();
+      [x + width / 2, y + height / 2];
+    }`)) as [number, number];
+    for (const type of ["mousePressed", "mouseReleased"])
+      await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
   };
   await expect.poll(() => run("document.readyState"), { timeout: 30_000 }).toBe("complete");
-  return { run, close: () => socket.close() };
+  return { run, click, close: () => socket.close() };
 };
 
 type Fixtures = {
@@ -60,7 +78,7 @@ type Fixtures = {
    * A janela sem o Playwright, que ao conectar toma para si os downloads: com ele, o app nem
    * fica sabendo deles.
    */
-  run: Run;
+  site: Site;
 };
 
 /** Cada teste abre o app com um perfil descartável, controlado pela porta de depuração do WebView2. */
@@ -91,9 +109,9 @@ export const test = base.extend<Fixtures>({
     await provide(browser!.contexts()[0].pages()[0]);
     await browser!.close();
   },
-  run: async ({ port }, provide) => {
-    const { run, close } = await connectToSite(port);
-    await provide(run);
+  site: async ({ port }, provide) => {
+    const { close, ...site } = await connectToSite(port);
+    await provide(site);
     close();
   },
 });
