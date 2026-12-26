@@ -15,6 +15,7 @@ const initial: StudioState = {
   professionals: [],
   appointments: [],
   standings: [],
+  queue: [],
 };
 
 const slot = (id: string) => ({ id, weekday: 1 as const, startTime: "08:00" });

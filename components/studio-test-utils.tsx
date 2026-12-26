@@ -26,6 +26,7 @@ const empty = (): StudioState => ({
   professionals: [],
   appointments: [],
   standings: [],
+  queue: [],
 });
 
 let initial = empty();

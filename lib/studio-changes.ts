@@ -7,6 +7,7 @@ import type {
   MonthlyPayment,
   Plan,
   Professional,
+  QueueEntry,
   Service,
   Standing,
   Student,
@@ -26,6 +27,7 @@ export type StudioState = {
   professionals: Professional[];
   appointments: Appointment[];
   standings: Standing[];
+  queue: QueueEntry[];
 };
 
 /** Nada cadastrado ainda, além das configurações: a agenda do ramo ainda pode mudar. */
@@ -53,6 +55,7 @@ export type StudioChanges = {
     professionals: Professional[];
     appointments: Appointment[];
     standings: Standing[];
+    queue: QueueEntry[];
   };
   remove: {
     plans: string[];
@@ -65,6 +68,7 @@ export type StudioChanges = {
     professionals: string[];
     appointments: string[];
     standings: string[];
+    queue: string[];
   };
 };
 
@@ -81,6 +85,7 @@ export const LIST_KEYS: ListKey[] = [
   "professionals",
   "appointments",
   "standings",
+  "queue",
 ];
 
 export const paymentKey = (p: PaymentKey) => `${p.studentId}|${p.month}`;
@@ -101,6 +106,7 @@ const emptyLists = () => ({
   professionals: [],
   appointments: [],
   standings: [],
+  queue: [],
 });
 
 export const emptyChanges = (): StudioChanges => ({

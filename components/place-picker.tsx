@@ -2,7 +2,7 @@ import { useId, useState, type RefObject } from "react";
 import { Field } from "@/components/field";
 import { CARD, INPUT_CLASS } from "@/components/form-styles";
 import { Option } from "@/components/option";
-import { openingsFor } from "@/lib/appointments";
+import { openingsFor, type Opening } from "@/lib/appointments";
 import { formatMinutes } from "@/lib/settings";
 import { minutesToTime } from "@/lib/slots";
 import type { Appointment, DateKey, Professional } from "@/types/pilates";
@@ -21,12 +21,25 @@ type Search = {
   from: { professionalId: string; start: number } | null;
 };
 
+/**
+ * O lugar que já vem escolhido pode ficar no meio de um espaço livre (quem é o segundo da
+ * fila, a hora atual de quem vai mudar). `null` se não cabe nele ou se já é o começo.
+ */
+const middleOpening = ({ professionalId, start }: { professionalId: string; start: number }, found: Opening[]) => {
+  const around = found.find(
+    (o) => o.professional.id === professionalId && o.start < start && start <= o.start + o.rest,
+  );
+  return around ? { professional: around.professional, start, rest: around.start + around.rest - start } : null;
+};
+
 /** O lugar escolhido para um atendimento: um espaço livre do dia ou outro horário. */
 export const usePlace = ({ minutes, date, items, professionals, now, from }: Search) => {
   const [place, setPlace] = useState<string | null>(from ? `${from.start}/${from.professionalId}` : null);
   const [otherPro, setOtherPro] = useState(from?.professionalId ?? professionals[0]?.id ?? "");
   const [otherStart, setOtherStart] = useState(from ? minutesToTime(from.start) : "");
-  const openings = openingsFor(minutes, date, professionals, items, now ?? 0).map((o) => ({
+  const found = openingsFor(minutes, date, professionals, items, now ?? 0);
+  const middle = from ? middleOpening(from, found) : null;
+  const openings = (middle ? [...found, middle].sort((a, b) => a.start - b.start) : found).map((o) => ({
     ...o,
     key: `${o.start}/${o.professional.id}`,
   }));

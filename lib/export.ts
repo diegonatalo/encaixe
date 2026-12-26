@@ -46,6 +46,7 @@ export const accountExport = (
   professionals: state.professionals,
   appointments: state.appointments,
   standings: state.standings,
+  queue: state.queue,
 });
 
 /** Nome de arquivo sem acento nem espaço: "ficha-ana-souza-2026-12-10.txt". */

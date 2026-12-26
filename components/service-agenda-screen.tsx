@@ -10,20 +10,27 @@ import { AppointmentMove } from "@/components/appointment-move";
 import { DayTimeline } from "@/components/day-timeline";
 import { EmptyState } from "@/components/empty-state";
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, LINK_BUTTON } from "@/components/form-styles";
+import { QueueForm } from "@/components/queue-form";
+import { QueueSection } from "@/components/queue-section";
 import { useHoldReload, useStudio } from "@/hooks/use-studio";
 import { useStudioMinutes, useStudioToday } from "@/hooks/use-studio-today";
 import { appointmentsOn, blockOn, cancelledOn, formatRange, rangeOf, workingRanges } from "@/lib/appointments";
-import type { Appointment } from "@/types/pilates";
+import { hasModule } from "@/lib/business";
+import { estimateQueue, queueOn, waitText } from "@/lib/queue";
+import type { Appointment, QueueEntry } from "@/types/pilates";
 
 type Opened =
   | { view: "new"; from: { professionalId: string; start: number } | null }
   /** Só o id: a presença marcada em outro aparelho aparece aqui também. */
-  | { view: "visit" | "move"; id: string };
+  | { view: "visit" | "move"; id: string }
+  | { view: "queue" }
+  /** Encaixar da fila: o lugar previsto na hora do toque já vem escolhido. */
+  | { view: "seat"; id: string; from: { professionalId: string; start: number } | null };
 
 /** Agenda por serviço: o dia de cada profissional, com o tempo livre à vista. */
 export const ServiceAgendaScreen = () => {
   const studio = useStudio();
-  const { students, services, professionals, appointments, standings, blockedPeriods, settings, business } = studio;
+  const { students, services, professionals, appointments, standings, queue, blockedPeriods, settings, business } = studio;
   const today = useStudioToday(settings.timeZone);
   const minutes = useStudioMinutes(settings.timeZone);
   const [picked, setPicked] = useState<string | null>(null);
@@ -51,7 +58,14 @@ export const ServiceAgendaScreen = () => {
   const past = selected < today;
   const nameOf = (a: Appointment) =>
     a.guestName ?? students.find((s) => s.id === a.studentId)?.name ?? business.client.One;
-  const visit = opened && opened.view !== "new" ? items.find((a) => a.id === opened.id) : undefined;
+  const visit = opened?.view === "visit" || opened?.view === "move" ? items.find((a) => a.id === opened.id) : undefined;
+
+  const ready = services.length > 0 && professionals.length > 0;
+  const waiting = queueOn(today, queue);
+  const day = { date: today, professionals, services, items: appointmentsOn(today, data), now: minutes };
+  const queueName = (q: QueueEntry) =>
+    q.guestName ?? students.find((s) => s.id === q.studentId)?.name ?? business.client.One;
+  const seat = opened?.view === "seat" ? waiting.find((q) => q.id === opened.id) : undefined;
 
   /** Volta para a agenda: o foco vai para o atendimento que estava aberto ou para o título do dia. */
   const close = (message = "", focusId: string | null = null) => {
@@ -94,6 +108,50 @@ export const ServiceAgendaScreen = () => {
           onSave={(draft) => {
             const problem = studio.addAppointment(draft);
             if (!problem) close("Atendimento marcado.");
+            return problem;
+          }}
+          onCancel={() => close()}
+        />
+      </main>
+    );
+  }
+
+  if (opened?.view === "queue" && ready) {
+    return (
+      <main>
+        {status}
+        <QueueForm
+          professionals={professionals}
+          services={services}
+          students={students}
+          waitFor={(choice) => waitText(estimateQueue([...waiting, { id: "new", ...choice }], day).get("new") ?? null)}
+          onSave={(draft) => {
+            const problem = studio.joinQueue(draft);
+            if (!problem) close("Entrou na fila.");
+            return problem;
+          }}
+          onCancel={() => close()}
+        />
+      </main>
+    );
+  }
+
+  if (seat && ready && opened?.view === "seat") {
+    return (
+      <main>
+        {status}
+        <AppointmentForm
+          date={today}
+          from={opened.from}
+          items={day.items}
+          professionals={professionals}
+          services={services}
+          students={students}
+          now={minutes}
+          queued={{ entry: seat, name: queueName(seat) }}
+          onSave={(draft) => {
+            const problem = studio.addAppointment(draft, seat.id);
+            if (!problem) close(`${queueName(seat)} encaixado às ${draft.start}.`, seat.id);
             return problem;
           }}
           onCancel={() => close()}
@@ -149,7 +207,6 @@ export const ServiceAgendaScreen = () => {
     );
   }
 
-  const ready = services.length > 0 && professionals.length > 0;
   const working = items.length > 0 || professionals.some((p) => workingRanges(p, selected).length > 0);
 
   return (
@@ -182,6 +239,28 @@ export const ServiceAgendaScreen = () => {
           De quem tem horário fixo, só a presença, a falta ou o recebimento fica no histórico. Quem ficou sem marcar aparece
           aqui enquanto o horário fixo existir.
         </p>
+      ) : null}
+
+      {hasModule(business, "queue") && selected === today && ready && !block && (working || waiting.length > 0) ? (
+        <QueueSection
+          entries={waiting}
+          estimates={estimateQueue(waiting, day)}
+          services={services}
+          nameOf={queueName}
+          onAdd={() => setOpened({ view: "queue" })}
+          onSeat={(entry) => {
+            const place = estimateQueue(waiting, day).get(entry.id);
+            setOpened({
+              view: "seat",
+              id: entry.id,
+              from: place ? { professionalId: place.professional.id, start: place.start } : null,
+            });
+          }}
+          onRemove={(entry) => {
+            studio.leaveQueue(entry.id);
+            setNotice(`${queueName(entry)} saiu da fila.`);
+          }}
+        />
       ) : null}
 
       {!ready && items.length === 0 ? (

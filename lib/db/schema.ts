@@ -223,6 +223,23 @@ export const standings = pgTable(
   (t) => [primaryKey({ columns: [t.userId, t.id] })],
 );
 
+/** Walk-ins waiting today, in the agenda by service. Rows of past days are deleted. */
+export const queue = pgTable(
+  "queue",
+  {
+    userId: owner(),
+    id: text("id").notNull(),
+    date: date("date").notNull(),
+    /** Seconds since midnight, in the time zone of the account. */
+    arrived: integer("arrived").notNull(),
+    serviceId: text("service_id").notNull(),
+    professionalId: text("professional_id"),
+    studentId: text("student_id"),
+    guestName: text("guest_name"),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.id] })],
+);
+
 export const slots = pgTable(
   "slots",
   {

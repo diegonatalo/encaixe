@@ -49,6 +49,10 @@ export const minutesNow = (timeZone: string = DEFAULT_TIME_ZONE, now: Date = new
   return hours * 60 + minutes;
 };
 
+/** Segundos desde a meia-noite no fuso do estúdio (todo fuso tem os mesmos segundos). */
+export const secondsNow = (timeZone: string = DEFAULT_TIME_ZONE, now: Date = new Date()): number =>
+  minutesNow(timeZone, now) * 60 + now.getSeconds();
+
 /** Data local à meia-noite. */
 export const parseDateKey = (key: DateKey): Date => {
   const [year, month, day] = key.split("-").map(Number);

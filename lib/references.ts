@@ -42,6 +42,13 @@ export const newReferences = ({ upsert, before }: StudioChanges) => {
     if (s.professionalId !== was?.professionalId) professionalIds.add(s.professionalId);
     if (s.serviceId !== was?.serviceId) serviceIds.add(s.serviceId);
   }
+  const queueBefore = new Map(before.queue.map((q) => [q.id, q]));
+  for (const q of upsert.queue) {
+    const was = queueBefore.get(q.id);
+    if (q.studentId && q.studentId !== was?.studentId) studentIds.add(q.studentId);
+    if (q.professionalId && q.professionalId !== was?.professionalId) professionalIds.add(q.professionalId);
+    if (q.serviceId !== was?.serviceId) serviceIds.add(q.serviceId);
+  }
   const plansBefore = new Map(before.plans.map((p) => [p.id, p]));
   for (const { id, club } of upsert.plans)
     if (club && club.serviceId !== plansBefore.get(id)?.club?.serviceId) serviceIds.add(club.serviceId);

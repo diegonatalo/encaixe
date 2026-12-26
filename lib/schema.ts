@@ -5,6 +5,7 @@ import { LEGACY_LIMITS, LIMITS } from "@/lib/limits";
 import { validatePlanFields } from "@/lib/plans";
 import { validateBlockedPeriod, validateGuestName } from "@/lib/schedule";
 import { validateServiceFields } from "@/lib/services";
+import { validateQueueEntry } from "@/lib/queue";
 import { validateSettingsRanges } from "@/lib/settings";
 import { isValidTime } from "@/lib/slots";
 import { keyOf, LIST_KEYS, type ListKey, type StudioChanges } from "@/lib/studio-changes";
@@ -16,6 +17,7 @@ import type {
   Booking,
   Plan,
   Professional,
+  QueueEntry,
   Service,
   Standing,
   Student,
@@ -95,6 +97,16 @@ const standingShape = z.object({
   weekday: intIn(0, 6),
   start: timeSchema,
   since: dateSchema,
+});
+
+const queueShape = z.object({
+  id: idSchema,
+  date: dateSchema,
+  arrived: z.number(),
+  serviceId: idSchema,
+  professionalId: idSchema.nullable(),
+  studentId: idSchema.nullable(),
+  guestName: text(LIMITS.shortText).nullable(),
 });
 
 const slotShape = z.object({
@@ -204,6 +216,9 @@ export const isAppointment = (v: unknown): boolean =>
 export const isStanding = (v: unknown): boolean =>
   fits(standingShape, v) && validateStanding(v as Standing) === null;
 
+export const isQueueEntry = (v: unknown): boolean =>
+  fits(queueShape, v) && validateQueueEntry(v as QueueEntry) === null;
+
 export const isSlot = (v: unknown): boolean => fits(slotShape, v);
 
 export const isStudent = (v: unknown, saved?: unknown): boolean =>
@@ -253,6 +268,7 @@ export const SHAPE_GUARDS = {
   professionals: isProfessional,
   appointments: isAppointment,
   standings: isStanding,
+  queue: isQueueEntry,
 } as const;
 
 export const isSavedSettings = (v: unknown): boolean => isSettings(v, v);
@@ -268,6 +284,7 @@ const UPSERT_GUARDS: Record<ListKey, (value: unknown, saved?: unknown) => boolea
   professionals: isProfessional,
   appointments: isAppointment,
   standings: isStanding,
+  queue: isQueueEntry,
 };
 
 const recordShape = z.record(z.string(), z.unknown());
@@ -282,7 +299,7 @@ const changesShape = z.object({
  * Lists created after the app was live: a tab opened before them sends a batch
  * without the key, and its save still has to go through.
  */
-const LATER_LISTS: ReadonlySet<ListKey> = new Set(["services", "professionals", "appointments", "standings"]);
+const LATER_LISTS: ReadonlySet<ListKey> = new Set(["services", "professionals", "appointments", "standings", "queue"]);
 
 const withLaterLists = (lists: Record<string, unknown>) => ({
   ...Object.fromEntries([...LATER_LISTS].map((list) => [list, []])),

@@ -25,8 +25,9 @@ export type RecordField = { label: string; hint?: string } | null;
  * A part of the app that a business can have on or off:
  * - `healthRecord`: health fields in the record, with consent and the LGPD notice.
  * - `makeup`: the credit of who cancelled a visit, and booking with it.
+ * - `queue`: walk-ins waiting for free time today, in the agenda by service.
  */
-export type BusinessModule = "healthRecord" | "makeup";
+export type BusinessModule = "healthRecord" | "makeup" | "queue";
 
 export type BusinessConfig = {
   type: BusinessType;
@@ -152,7 +153,7 @@ export const BUSINESSES: Record<BusinessType, BusinessConfig> = {
   },
   barber: {
     type: "barber",
-    modules: ["makeup"],
+    modules: ["makeup", "queue"],
     agenda: "service",
     label: "Barbearia",
     description: "Atendimentos com a duração de cada serviço, clientes fixos e avulsos.",
@@ -173,15 +174,15 @@ export const BUSINESS_ORDER: BusinessType[] = ["pilates", "personal", "tutor", "
 
 /**
  * Accounts from before the choice existed were all pilates studios. The makeup credit
- * is about the seats of the grid: the agenda by service has none.
+ * is about the seats of the grid: the agenda by service has none. The queue is about the
+ * free time of the agenda by service, which the grid does not have.
  */
 export const businessOf = (
   settings: Pick<StudioSettings, "businessType"> & Partial<Pick<StudioSettings, "agenda">>,
 ): BusinessConfig => {
   const business = BUSINESSES[settings.businessType ?? "pilates"];
-  return settings.agenda === "service"
-    ? { ...business, modules: business.modules.filter((module) => module !== "makeup") }
-    : business;
+  const off: BusinessModule = settings.agenda === "service" ? "makeup" : "queue";
+  return { ...business, modules: business.modules.filter((module) => module !== off) };
 };
 
 export const hasModule = (business: Pick<BusinessConfig, "modules">, module: BusinessModule): boolean =>

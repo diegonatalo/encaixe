@@ -20,6 +20,7 @@ const base: StudioState = {
   professionals: [],
   appointments: [],
   standings: [],
+  queue: [],
 };
 
 describe("diffStudio", () => {
