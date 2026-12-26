@@ -21,8 +21,10 @@ const freePort = () =>
 
 type Target = { type: string; url: string; webSocketDebuggerUrl: string };
 
-/** Roda `expression` na página do site, como num clique da pessoa, sem o Playwright conectado. */
-const runInSite = async (port: number, expression: string) => {
+type Run = (expression: string) => Promise<unknown>;
+
+/** Conecta à página do site, já carregada, para rodar código nela sem o Playwright no meio. */
+const connectToSite = async (port: number) => {
   let target: Target | undefined;
   await expect(async () => {
     const targets: Target[] = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
@@ -30,22 +32,23 @@ const runInSite = async (port: number, expression: string) => {
     expect(target).toBeDefined();
   }).toPass({ timeout: 30_000 });
   const socket = new WebSocket(target!.webSocketDebuggerUrl);
-  try {
-    await new Promise((done, fail) => {
-      socket.onopen = done;
-      socket.onerror = fail;
-    });
+  await new Promise((done, fail) => {
+    socket.onopen = done;
+    socket.onerror = fail;
+  });
+  // Uma chamada por vez. `userGesture`: vale como um clique da pessoa.
+  const run: Run = async (expression) => {
     const answer = new Promise<string>((done) => {
       socket.onmessage = ({ data }) => done(String(data));
     });
-    const params = { expression, userGesture: true, awaitPromise: true, returnByValue: true };
+    const params = { expression, userGesture: true, returnByValue: true };
     socket.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params }));
     const { result } = JSON.parse(await answer);
     expect(result.exceptionDetails).toBeUndefined();
-    return result.result.value as unknown;
-  } finally {
-    socket.close();
-  }
+    return result.result.value;
+  };
+  await expect.poll(() => run("document.readyState"), { timeout: 30_000 }).toBe("complete");
+  return { run, close: () => socket.close() };
 };
 
 type Fixtures = {
@@ -54,10 +57,10 @@ type Fixtures = {
   /** A janela controlada pelo Playwright. */
   app: Page;
   /**
-   * A janela sem o Playwright, que ao conectar toma para si os downloads e pausa as janelas
-   * novas: com ele, o app nem fica sabendo dos dois.
+   * A janela sem o Playwright, que ao conectar toma para si os downloads: com ele, o app nem
+   * fica sabendo deles.
    */
-  run: (expression: string) => Promise<unknown>;
+  run: Run;
 };
 
 /** Cada teste abre o app com um perfil descartável, controlado pela porta de depuração do WebView2. */
@@ -88,7 +91,11 @@ export const test = base.extend<Fixtures>({
     await provide(browser!.contexts()[0].pages()[0]);
     await browser!.close();
   },
-  run: async ({ port }, provide) => provide((expression) => runInSite(port, expression)),
+  run: async ({ port }, provide) => {
+    const { run, close } = await connectToSite(port);
+    await provide(run);
+    close();
+  },
 });
 
 export { expect };

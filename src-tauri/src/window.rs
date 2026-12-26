@@ -4,7 +4,6 @@ use std::path::PathBuf;
 
 use tauri::webview::{NewWindowResponse, PageLoadEvent};
 use tauri::{AppHandle, Url, WebviewUrl, WebviewWindowBuilder};
-use tauri_plugin_opener::OpenerExt;
 
 use crate::{downloads, offline};
 
@@ -14,15 +13,6 @@ pub const SITE: &str = "https://dn-encaixe.vercel.app";
 /// Throwaway profile of the tests, so they never touch the user's session.
 pub fn test_profile() -> Option<PathBuf> {
     std::env::var_os("ENCAIXE_USER_DATA_DIR").filter(|v| !v.is_empty()).map(PathBuf::from)
-}
-
-pub fn trace(line: String) {
-    use std::io::Write;
-    if let Some(profile) = test_profile() {
-        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(profile.join("trace.txt")) {
-            let _ = writeln!(f, "{line}");
-        }
-    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -53,13 +43,17 @@ fn destination(url: &Url) -> Destination {
     }
 }
 
-fn open_outside(app: &AppHandle, url: &Url) {
+/// The opener is used as a library, never registered as a plugin: the plugin takes over the clicks
+/// on links to a new tab, and asks for a command the site is not allowed to call.
+fn open_outside(url: &Url) {
     // The tests read what would open, instead of opening the browser.
     let opened = match test_profile() {
         Some(profile) => {
             std::fs::write(profile.join("opened.txt"), url.as_str()).map_err(|e| e.to_string())
         }
-        None => app.opener().open_url(url.as_str(), None::<&str>).map_err(|e| e.to_string()),
+        None => {
+            tauri_plugin_opener::open_url(url.as_str(), None::<&str>).map_err(|e| e.to_string())
+        }
     };
     if let Err(e) = opened {
         eprintln!("could not open the link: {e}");
@@ -82,22 +76,19 @@ pub fn open(app: &AppHandle) -> tauri::Result<()> {
         })
         .on_download(downloads::handle);
 
-    let handle = app.clone();
-    builder = builder.on_navigation(move |url| match { trace(format!("nav {url}")); destination(url) } {
+    builder = builder.on_navigation(|url| match destination(url) {
         Destination::Window => true,
         Destination::Outside => {
-            open_outside(&handle, url);
+            open_outside(url);
             false
         }
         Destination::Nowhere => false,
     });
 
     // One window only: what the site opens in a new tab goes to the browser.
-    let handle = app.clone();
-    builder = builder.on_new_window(move |url, _| {
-        trace(format!("new window {url}"));
+    builder = builder.on_new_window(|url, _| {
         if is_site(&url) || destination(&url) == Destination::Outside {
-            open_outside(&handle, &url);
+            open_outside(&url);
         }
         NewWindowResponse::Deny
     });

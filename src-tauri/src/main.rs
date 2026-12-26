@@ -21,7 +21,6 @@ fn main() {
         }));
     }
     builder
-        .plugin(tauri_plugin_opener::init())
         .setup(|app| Ok(window::open(app.handle())?))
         .run(tauri::generate_context!())
         .expect("error while running Encaixe");

@@ -6,7 +6,6 @@ use std::sync::Mutex;
 
 use tauri::webview::DownloadEvent;
 use tauri::{Manager, Webview, Wry};
-use tauri_plugin_opener::OpenerExt;
 
 use crate::window::test_profile;
 
@@ -33,11 +32,6 @@ fn folder(webview: &Webview) -> Option<PathBuf> {
 }
 
 pub fn handle(webview: Webview<Wry>, event: DownloadEvent<'_>) -> bool {
-    crate::window::trace(match &event {
-        DownloadEvent::Requested { url, destination } => format!("download requested {url} {}", destination.display()),
-        DownloadEvent::Finished { url, path, success } => format!("download finished {url} {path:?} {success}"),
-        _ => "download ?".into(),
-    });
     match event {
         DownloadEvent::Requested { destination, .. } => {
             let Some(folder) = folder(&webview) else { return false };
@@ -51,7 +45,7 @@ pub fn handle(webview: Webview<Wry>, event: DownloadEvent<'_>) -> bool {
         DownloadEvent::Finished { path, success: true, .. } => {
             let saved = path.or_else(|| LAST.lock().unwrap().clone());
             if let (Some(saved), None) = (saved, test_profile()) {
-                let _ = webview.opener().reveal_item_in_dir(saved);
+                let _ = tauri_plugin_opener::reveal_item_in_dir(saved);
             }
         }
         _ => {}

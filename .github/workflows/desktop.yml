@@ -28,8 +28,21 @@ jobs:
         include:
           - name: Windows
             os: windows-latest
-            args: --no-bundle
+            args: --bundles nsis
             output: src-tauri/target/release/bundle/nsis/*.exe
+          # Um instalador só, para os Macs com Intel e com Apple Silicon.
+          - name: macOS
+            os: macos-latest
+            args: --bundles dmg --target universal-apple-darwin
+            targets: aarch64-apple-darwin x86_64-apple-darwin
+            output: src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+          # A versão mais antiga com o WebKitGTK 4.1: o que é compilado nela abre nas mais novas.
+          - name: Linux
+            os: ubuntu-22.04
+            args: --bundles deb,appimage
+            output: |
+              src-tauri/target/release/bundle/deb/*.deb
+              src-tauri/target/release/bundle/appimage/*.AppImage
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -48,10 +61,12 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri
+      - run: pnpm desktop:lint
+      - run: pnpm desktop:test
       - run: pnpm desktop:build ${{ matrix.args }}
       # No Windows a janela é um Chromium: o Playwright controla o app de verdade.
       - if: runner.os == 'Windows'
-        run: node desktop/diag.mjs
+        run: pnpm desktop:e2e
       # Nos outros, confere que o app abre e continua aberto.
       - if: runner.os == 'Linux'
         run: xvfb-run -a bash desktop/smoke.sh src-tauri/target/release/encaixe
