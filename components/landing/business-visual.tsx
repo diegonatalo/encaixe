@@ -21,14 +21,11 @@ const recordPreview = (business: BusinessConfig) =>
     .filter((label): label is string => Boolean(label))
     .slice(0, 3);
 
-/** Um pedaço da ficha: por cima da foto a partir de `md`, ou sozinho no cartão sem foto. */
-const RecordCard = ({ business, alone }: { business: BusinessConfig; alone: boolean }) => (
+/** Um pedaço da ficha, por cima da foto a partir de `md`. */
+const RecordCard = ({ business }: { business: BusinessConfig }) => (
   <div
     aria-hidden="true"
-    className={cn(
-      "w-60 max-w-[calc(100%-2rem)] rounded-2xl bg-white p-4 text-forest shadow-xl",
-      alone ? "place-self-center" : "absolute bottom-4 left-4 hidden md:block",
-    )}
+    className="absolute bottom-4 left-4 hidden w-60 max-w-[calc(100%-2rem)] rounded-2xl bg-white p-4 text-forest shadow-xl md:block"
   >
     <p className="text-sm font-semibold">Novo {business.client.one}</p>
     <ul className="mt-2 divide-y divide-forest/10">
@@ -43,21 +40,14 @@ const RecordCard = ({ business, alone }: { business: BusinessConfig; alone: bool
 
 type Props = { business: BusinessConfig; photos: PhotoKey[]; eager?: boolean; className?: string };
 
-/** As fotos do ramo com um pedaço da ficha; sem foto, só a ficha sobre a cor do ramo. */
+/** As fotos do ramo com um pedaço da ficha. */
 export const BusinessVisual = ({ business, photos, eager = false, className }: Props) => (
-  <div
-    className={cn(
-      "relative grid gap-1",
-      photos.length > 1 ? "grid-cols-2" : "grid-cols-1",
-      photos.length ? "h-64 sm:h-80" : "bg-current/10 py-10",
-      className,
-    )}
-  >
+  <div className={cn("relative grid h-64 gap-1 sm:h-80", photos.length > 1 ? "grid-cols-2" : "grid-cols-1", className)}>
     {photos.map((name) => (
       <div key={name} className="relative overflow-hidden">
         <Photo name={name} eager={eager} sizes="(min-width: 1152px) 620px, (min-width: 768px) 55vw, 100vw" />
       </div>
     ))}
-    <RecordCard business={business} alone={photos.length === 0} />
+    <RecordCard business={business} />
   </div>
 );

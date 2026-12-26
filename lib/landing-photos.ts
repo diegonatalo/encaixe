@@ -1,4 +1,4 @@
-export type PhotoKey = "pilates" | "personal" | "languages" | "music" | "psychology" | "barber";
+export type PhotoKey = "pilates" | "personal" | "languages" | "music" | "psychology" | "barber" | "manicure" | "salon";
 
 export type Photo = {
   src: string;
@@ -57,5 +57,19 @@ export const PHOTOS: Record<PhotoKey, Photo> = {
     focus: "50% 30%",
     author: "Obi",
     source: "https://unsplash.com/photos/-sRVfY0f2d8",
+  },
+  manicure: {
+    src: "/landing/photos/manicure.webp",
+    alt: "Manicure passando esmalte rosa-claro nas unhas de uma cliente.",
+    focus: "48% 55%",
+    author: "Stefan Lehner",
+    source: "https://unsplash.com/photos/IYa5Dnj9qWE",
+  },
+  salon: {
+    src: "/landing/photos/salao.webp",
+    alt: "Profissional aplicando a cor em mechas separadas com papel-alumínio.",
+    focus: "50% 50%",
+    author: "Ionela Mat",
+    source: "https://unsplash.com/photos/lps3FolQ6Ro",
   },
 };

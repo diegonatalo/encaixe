@@ -45,12 +45,12 @@ export const AUDIENCES: Audience[] = [
   },
   {
     type: "manicure",
-    photos: [],
+    photos: ["manicure"],
     text: "Alongamento, manutenção ou esmaltação, cada um com o seu tempo. O app avisa quem já passou do prazo de voltar.",
   },
   {
     type: "salon",
-    photos: [],
+    photos: ["salon"],
     text: "A agenda de cada profissional e a pausa da coloração livre: enquanto a cor age, dá para encaixar outra pessoa.",
   },
 ];
