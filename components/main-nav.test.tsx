@@ -16,11 +16,11 @@ describe("MainNav", () => {
     expect(names).toEqual(["Agenda", "Alunos", "Planos", "Horários", "Conta"]);
   });
 
-  it("na agenda por serviço, Serviços entra no lugar de Planos e Horários", () => {
+  it("na agenda por serviço, Serviços e Caixa entram no lugar de Planos e Horários", () => {
     seed("settings", { ...DEFAULT_SETTINGS, businessType: "barber", agenda: "service" });
     renderStudio(<MainNav />);
     const names = screen.getAllByRole("link").map((l) => l.textContent);
-    expect(names).toEqual(["Agenda", "Clientes", "Serviços", "Conta"]);
+    expect(names).toEqual(["Agenda", "Clientes", "Serviços", "Caixa", "Conta"]);
   });
 
   it("marca só a seção atual", () => {

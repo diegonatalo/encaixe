@@ -6,6 +6,7 @@ import { flushSync } from "react-dom";
 import { AgendaHeader } from "@/components/agenda-header";
 import { AppointmentDetails } from "@/components/appointment-details";
 import { AppointmentForm } from "@/components/appointment-form";
+import { AppointmentMove } from "@/components/appointment-move";
 import { DayTimeline } from "@/components/day-timeline";
 import { EmptyState } from "@/components/empty-state";
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, LINK_BUTTON } from "@/components/form-styles";
@@ -17,7 +18,7 @@ import type { Appointment } from "@/types/pilates";
 type Opened =
   | { view: "new"; from: { professionalId: string; start: number } | null }
   /** Só o id: a presença marcada em outro aparelho aparece aqui também. */
-  | { view: "visit"; id: string };
+  | { view: "visit" | "move"; id: string };
 
 /** Agenda por serviço: o dia de cada profissional, com o tempo livre à vista. */
 export const ServiceAgendaScreen = () => {
@@ -31,7 +32,7 @@ export const ServiceAgendaScreen = () => {
   const [notice, setNotice] = useState("");
   const [error, setError] = useState<string | null>(null);
   const dayRef = useRef<HTMLHeadingElement>(null);
-  useHoldReload("appointment", opened?.view === "new");
+  useHoldReload("appointment", opened !== null);
   const selected = picked ?? today;
 
   if (!selected || !today) {
@@ -50,7 +51,7 @@ export const ServiceAgendaScreen = () => {
   const past = selected < today;
   const nameOf = (a: Appointment) =>
     a.guestName ?? students.find((s) => s.id === a.studentId)?.name ?? business.client.One;
-  const visit = opened?.view === "visit" ? items.find((a) => a.id === opened.id) : undefined;
+  const visit = opened && opened.view !== "new" ? items.find((a) => a.id === opened.id) : undefined;
 
   /** Volta para a agenda: o foco vai para o atendimento que estava aberto ou para o título do dia. */
   const close = (message = "", focusId: string | null = null) => {
@@ -101,6 +102,26 @@ export const ServiceAgendaScreen = () => {
     );
   }
 
+  if (visit && opened?.view === "move") {
+    return (
+      <main>
+        {status}
+        <AppointmentMove
+          appointment={visit}
+          name={nameOf(visit)}
+          weekly={standings.some((s) => s.id === visit.standingId)}
+          today={today}
+          minutesNow={minutes}
+          onMoved={(date) => {
+            setPicked(date);
+            close(`Horário de ${nameOf(visit)} mudado.`);
+          }}
+          onCancel={() => setOpened({ view: "visit", id: visit.id })}
+        />
+      </main>
+    );
+  }
+
   if (visit) {
     return (
       <main>
@@ -111,6 +132,8 @@ export const ServiceAgendaScreen = () => {
           professionalName={professionals.find((p) => p.id === visit.professionalId)?.name ?? "quem saiu da equipe"}
           student={students.find((s) => s.id === visit.studentId) ?? null}
           weekly={standings.some((s) => s.id === visit.standingId)}
+          today={today}
+          onMove={() => setOpened({ view: "move", id: visit.id })}
           onStatus={(next) => studio.markAppointment(visit, next)}
           onCancelVisit={() => {
             studio.cancelAppointment(visit);
@@ -156,7 +179,7 @@ export const ServiceAgendaScreen = () => {
       ) : null}
       {past && standings.length > 0 ? (
         <p className="text-sm text-muted">
-          De quem tem horário fixo, só a presença ou a falta marcada fica no histórico. Quem ficou sem marcar aparece
+          De quem tem horário fixo, só a presença, a falta ou o recebimento fica no histórico. Quem ficou sem marcar aparece
           aqui enquanto o horário fixo existir.
         </p>
       ) : null}

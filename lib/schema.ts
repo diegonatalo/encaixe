@@ -60,6 +60,7 @@ const planShape = z.object({
   name: text(LIMITS.shortText),
   weeklyClasses: intIn(0, 100),
   amount: amountSchema,
+  club: z.object({ serviceId: idSchema, visits: z.number() }).optional(),
 });
 
 const serviceShape = z.object({
@@ -81,6 +82,7 @@ const professionalShape = z.object({
   start: timeSchema,
   end: timeSchema,
   pause: z.object({ start: timeSchema, end: timeSchema }).nullable(),
+  commission: z.number().optional(),
 });
 
 const standingShape = z.object({
@@ -154,6 +156,14 @@ const appointmentShape = z.object({
   guestName: text(LIMITS.shortText).nullable(),
   status: statusSchema,
   standingId: idSchema.nullable(),
+  payment: z
+    .object({
+      method: z.enum(["pix", "card", "cash", "club"]),
+      amount: amountSchema,
+      paidAt: dateSchema,
+      commission: z.number(),
+    })
+    .optional(),
 });
 
 const blockedShape = z.object({

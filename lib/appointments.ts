@@ -1,3 +1,4 @@
+import { validateVisitPayment } from "@/lib/cash";
 import { weekdayOf } from "@/lib/dates";
 import { validateGuestName } from "@/lib/schedule";
 import { SERVICE_MINUTES } from "@/lib/services";
@@ -312,7 +313,7 @@ export const validateAppointment = (a: Appointment): string | null => {
     if (a.status === "cancelled") return "Só o atendimento de um cliente fixo fica desmarcado.";
   } else if (a.studentId === null || a.id !== occurrenceId(a.standingId, a.date))
     return "Este atendimento não é do cliente fixo.";
-  return null;
+  return a.payment ? validateVisitPayment(a.payment, a) : null;
 };
 
 export const validateStanding = (s: Standing): string | null => validateTime(s);
@@ -320,7 +321,7 @@ export const validateStanding = (s: Standing): string | null => validateTime(s);
 /** O que um cliente fixo encerrado deixa para trás: some o que ainda não aconteceu, fica o histórico. */
 export const withoutStanding = (appointments: Appointment[], standingId: string, today: DateKey): Appointment[] =>
   appointments.filter(
-    (a) => a.standingId !== standingId || a.date < today || a.status === "present" || a.status === "absent",
+    (a) => a.standingId !== standingId || a.date < today || a.status === "present" || a.status === "absent" || a.payment !== undefined,
   );
 
 /** Atendimentos ainda por acontecer deste profissional: os marcados e os fixos. */

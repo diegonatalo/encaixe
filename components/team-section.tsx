@@ -10,7 +10,7 @@ import { WeekdayPicker } from "@/components/weekday-picker";
 import { useHoldReload, useStudio } from "@/hooks/use-studio";
 import { fieldOfError } from "@/lib/field-error";
 import { LIMITS } from "@/lib/limits";
-import { formatWorkHours, type ProfessionalDraft } from "@/lib/team";
+import { formatProfessional, type ProfessionalDraft } from "@/lib/team";
 
 const PAUSE_DEFAULT = { start: "12:00", end: "13:00" };
 
@@ -20,11 +20,13 @@ const EMPTY: ProfessionalDraft = {
   start: "09:00",
   end: "18:00",
   pause: PAUSE_DEFAULT,
+  commission: 0,
 };
 
 /** Campo de cada erro de `saveProfessional`, para o erro aparecer junto dele. */
 const ERROR_FIELDS = {
   name: ["Informe o nome do profissional"],
+  commission: ["A comissão deve"],
   weekdays: ["Escolha pelo menos um dia"],
   end: ["Informe o início e o fim do expediente", "O fim do expediente"],
   pause: ["Informe o início e o fim da pausa", "O fim da pausa", "A pausa deve"],
@@ -64,8 +66,8 @@ export const TeamSection = () => {
   const startEditing = (professionalId: string) => {
     const found = professionals.find((p) => p.id === professionalId);
     if (!found) return;
-    const { name, weekdays, start, end, pause } = found;
-    openForm(professionalId, { name, weekdays, start, end, pause });
+    const { name, weekdays, start, end, pause, commission = 0 } = found;
+    openForm(professionalId, { name, weekdays, start, end, pause, commission });
   };
 
   /** Fecha o formulário e devolve o foco a quem o abriu. */
@@ -201,6 +203,25 @@ export const TeamSection = () => {
               </Field>
             </div>
           ) : null}
+          <div className="sm:max-w-sm">
+            <Field
+              label="Comissão (%)"
+              hint="Parte de cada atendimento que fica com o profissional. Deixe 0 se não houver."
+              error={errorField === "commission" ? error : null}
+            >
+              <input
+                type="number"
+                data-field="commission"
+                min="0"
+                max="100"
+                step="0.01"
+                inputMode="decimal"
+                className={INPUT_CLASS}
+                value={Number.isNaN(draft.commission) ? "" : draft.commission}
+                onChange={(e) => setDraft({ ...draft, commission: e.target.valueAsNumber })}
+              />
+            </Field>
+          </div>
           <div className="flex flex-wrap gap-2">
             <button type="submit" className={BUTTON_PRIMARY}>
               Salvar profissional
@@ -233,7 +254,7 @@ export const TeamSection = () => {
       ) : (
         <RecordList
           noun="profissional"
-          items={professionals.map((p) => ({ id: p.id, name: p.name, detail: formatWorkHours(p) }))}
+          items={professionals.map((p) => ({ id: p.id, name: p.name, detail: formatProfessional(p) }))}
           onEdit={startEditing}
           onRemove={handleRemove}
           headingRef={headingRef}

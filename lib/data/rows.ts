@@ -46,6 +46,7 @@ export const planToRow = (userId: string, p: Plan): Insert<typeof schema.plans> 
   name: p.name,
   weeklyClasses: p.weeklyClasses,
   amount: p.amount,
+  club: p.club ? { serviceId: p.club.serviceId, visits: p.club.visits } : null,
 });
 
 export const planFromRow = (r: Select<typeof schema.plans>): Plan => ({
@@ -53,6 +54,8 @@ export const planFromRow = (r: Select<typeof schema.plans>): Plan => ({
   name: r.name,
   weeklyClasses: r.weeklyClasses,
   amount: Number(r.amount),
+  // absent rather than null: a tab from before the field compares rows without it
+  ...(r.club ? { club: r.club } : {}),
 });
 
 export const serviceToRow = (userId: string, s: Service): Insert<typeof schema.services> => ({
@@ -78,6 +81,7 @@ export const professionalToRow = (userId: string, p: Professional): Insert<typeo
   startTime: p.start,
   endTime: p.end,
   pause: p.pause ? { start: p.pause.start, end: p.pause.end } : null,
+  commission: p.commission ? String(p.commission) : null,
 });
 
 export const professionalFromRow = (r: Select<typeof schema.professionals>): Professional => ({
@@ -87,6 +91,7 @@ export const professionalFromRow = (r: Select<typeof schema.professionals>): Pro
   start: r.startTime,
   end: r.endTime,
   pause: r.pause,
+  ...(r.commission ? { commission: Number(r.commission) } : {}),
 });
 
 export const appointmentToRow = (userId: string, a: Appointment): Insert<typeof schema.appointments> => ({
@@ -103,6 +108,9 @@ export const appointmentToRow = (userId: string, a: Appointment): Insert<typeof 
   guestName: a.guestName,
   status: a.status,
   standingId: a.standingId,
+  payment: a.payment
+    ? { method: a.payment.method, amount: a.payment.amount, paidAt: a.payment.paidAt, commission: a.payment.commission }
+    : null,
 });
 
 export const appointmentFromRow = (r: Select<typeof schema.appointments>): Appointment => ({
@@ -118,6 +126,7 @@ export const appointmentFromRow = (r: Select<typeof schema.appointments>): Appoi
   guestName: r.guestName,
   status: r.status,
   standingId: r.standingId,
+  ...(r.payment ? { payment: r.payment } : {}),
 });
 
 export const standingToRow = (userId: string, s: Standing): Insert<typeof schema.standings> => ({

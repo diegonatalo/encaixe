@@ -27,7 +27,7 @@
 
 Encaixe é um sistema de agendamento para quem atende com hora marcada e tem clientes que voltam toda semana: estúdio de pilates, personal com academia particular, professor particular (idiomas, música, reforço), psicólogo e barbearia. Cada conta escolhe o seu ramo, e o app passa a falar em alunos, pacientes ou clientes, com os campos de ficha que fazem sentido para aquele negócio.
 
-Há duas agendas: a grade semanal, com vagas por horário, e a agenda por serviço (barbearia), em que cada atendimento dura o que o serviço dura e cada profissional tem o seu dia. Na grade, quem atende define a duração e as vagas de cada horário e controla a agenda, a presença, as reposições, os atendimentos avulsos e a mensalidade.
+Há duas agendas: a grade semanal, com vagas por horário, e a agenda por serviço (barbearia), em que cada atendimento dura o que o serviço dura e cada profissional tem o seu dia, com recebimento por atendimento, comissão e clube mensal. Na grade, quem atende define a duração e as vagas de cada horário e controla a agenda, a presença, as reposições, os atendimentos avulsos e a mensalidade.
 
 Os clientes não acessam o sistema. Cada conta tem os próprios dados, num banco Postgres.
 
@@ -45,6 +45,7 @@ Os clientes não acessam o sistema. Cada conta tem os próprios dados, num banco
 
 - **Agenda por horário.** Grade semanal com vagas e duração definidas por você, e encaixe de reposição ou avulso.
 - **Agenda por serviço.** Na barbearia, cada serviço dura o que dura: o dia de cada profissional, com o tempo livre e o que cabe nele.
+- **Caixa, comissão e clube.** O que entrou no dia e no mês, a parte de cada profissional e o clube mensal com atendimentos incluídos.
 - **Ficha por ramo.** Aluno, paciente ou cliente: nomes e campos da ficha mudam conforme o seu negócio.
 - **Reposição.** Cada desmarcação vira crédito, sem expiração.
 - **Mensalidade.** Indicador de pago ou pendente por mês.
@@ -84,6 +85,8 @@ Os clientes não acessam o sistema. Cada conta tem os próprios dados, num banco
 | **Horário** | Dia da semana e hora de início; duração e vagas definidas pela conta; sem sobreposição. O servidor confere as vagas e os créditos de novo ao salvar: dois aparelhos não ocupam a mesma última vaga. Um aluno fixo novo (ou que volta de inativo) também não entra num horário lotado nem numa aula futura que uma reposição ou um avulso já completou; a ficha diz qual é a data, e começar depois dela resolve. Excluir um horário apaga só as aulas que ainda não aconteceram: as reposições marcadas nele devolvem o crédito, e a aula desmarcada fica se o crédito dela já foi usado. |
 | **Agenda por serviço** | É a das contas novas de barbearia; as que já existiam continuam na grade. O tipo de agenda só muda enquanto a conta está vazia. Cada serviço tem duração e preço, e cada profissional tem dias, expediente e pausa. O dia mostra o tempo livre de cada um e quais serviços cabem nele. O servidor recusa dois atendimentos do mesmo profissional na mesma hora, mesmo vindos de dois aparelhos. O atendimento guarda o nome, a duração e o preço do serviço no dia em que foi marcado. |
 | **Cliente fixo** | Na agenda por serviço, é uma regra ("toda sexta às 10:40 com Caio"), e não uma lista de atendimentos gravados: o dia só vira registro com presença, falta ou "desmarcar só neste dia". Encerrar libera as próximas semanas e mantém as presenças e faltas. Um serviço ou profissional em uso não é excluído. |
+| **Caixa e comissão** | Cada atendimento é recebido em Pix, cartão, dinheiro ou pelo clube. O caixa soma o dia ou o mês pela data em que o dinheiro entrou, com as mensalidades. O percentual do profissional fica gravado no recebimento: mudar a comissão não muda o passado. |
+| **Clube** | Um plano mensal que inclui alguns atendimentos de um serviço. O dinheiro entra uma vez, na mensalidade; cada uso vale, para a comissão, a mensalidade dividida pelos atendimentos incluídos. O que não foi usado no mês não acumula. |
 | **Fuso** | O dia de hoje (agenda, mensalidade em atraso, data das anotações) segue o fuso do estúdio, escolhido nas configurações entre os quatro do Brasil, e não o do aparelho. O padrão é o horário de Brasília. |
 | **Atendimento** | Um horário em uma data, com a presença de cada pessoa. É a aula, o treino ou a sessão, conforme o ramo. Só a presença marcada (veio, faltou ou desmarcou) fica no histórico: numa semana passada, quem ficou sem marcar aparece conforme a ficha de hoje, e some se trocou de horário ou ficou inativo. A agenda avisa isso nas datas que já passaram. |
 | **Reposição** | Desmarcar gera 1 crédito, sem expiração; encaixar em uma vaga livre consome 1; cancelar a reposição devolve. Trocar o horário fixo na ficha tira o crédito das aulas futuras que a pessoa tinha desmarcado no horário antigo, se ainda não usou. Desfazer o "Desmarcou" só vale se a vaga e o crédito daquela aula ainda estiverem livres. |

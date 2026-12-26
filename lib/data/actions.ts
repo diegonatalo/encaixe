@@ -302,12 +302,16 @@ async function loadBusy(tx: Tx, userId: string, { dates, from }: AgendaTouch): P
 
 /**
  * The screen refuses to delete a professional with visits to come and a service of a
- * weekly client; another device may have added one since it loaded.
+ * weekly client or a club; another device may have added one since it loaded.
  */
 async function leavesOrphans(tx: Tx, userId: string, { professionals: team, services: gone }: StudioChanges["remove"], today: DateKey) {
   if (!team.length && !gone.length) return false;
   const saved = (await tx.select().from(standings).where(eq(standings.userId, userId))).map(standingFromRow);
   if (saved.some((s) => gone.includes(s.serviceId))) return true;
+  if (gone.length) {
+    const clubs = await tx.select().from(plans).where(eq(plans.userId, userId));
+    if (clubs.some((p) => p.club && gone.includes(p.club.serviceId))) return true;
+  }
   if (!team.length) return false;
   const rows = await tx.select().from(appointments).where(and(eq(appointments.userId, userId), gte(appointments.date, today)));
   const data = { appointments: rows.map(appointmentFromRow), standings: saved, students: [] };
@@ -627,7 +631,7 @@ export async function saveChanges(owner: unknown, input: unknown): Promise<SaveR
       await tx
         .insert(plans)
         .values(part)
-        .onConflictDoUpdate({ target: [plans.userId, plans.id], set: excluded(plans, ["name", "weeklyClasses", "amount"]) });
+        .onConflictDoUpdate({ target: [plans.userId, plans.id], set: excluded(plans, ["name", "weeklyClasses", "amount", "club"]) });
     for (const part of chunks(upsert.services.map((s) => serviceToRow(userId, s))))
       await tx
         .insert(services)
@@ -642,7 +646,7 @@ export async function saveChanges(owner: unknown, input: unknown): Promise<SaveR
         .values(part)
         .onConflictDoUpdate({
           target: [professionals.userId, professionals.id],
-          set: excluded(professionals, ["name", "weekdays", "startTime", "endTime", "pause"]),
+          set: excluded(professionals, ["name", "weekdays", "startTime", "endTime", "pause", "commission"]),
         });
     for (const part of chunks(upsert.standings.map((s) => standingToRow(userId, s))))
       await tx
@@ -670,6 +674,7 @@ export async function saveChanges(owner: unknown, input: unknown): Promise<SaveR
             "guestName",
             "status",
             "standingId",
+            "payment",
           ]),
         });
     for (const part of chunks(upsert.slots.map((s) => slotToRow(userId, s))))

@@ -88,6 +88,6 @@ describe("rows", () => {
   });
 
   it("o banco devolve dinheiro como texto às vezes; vira número", () => {
-    expect(planFromRow({ userId: "u", id: "p", name: "x", weeklyClasses: 1, amount: "199.90" as unknown as number }).amount).toBe(199.9);
+    expect(planFromRow({ userId: "u", id: "p", name: "x", weeklyClasses: 1, amount: "199.90" as unknown as number, club: null }).amount).toBe(199.9);
   });
 });

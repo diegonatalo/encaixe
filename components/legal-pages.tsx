@@ -104,7 +104,8 @@ export const PrivacyPage = () => (
                 </li>
                 <li>
                   <strong>Presenças, faltas e pagamentos</strong> de cada cliente e, na agenda por serviço, o que foi
-                  marcado: serviço, preço, dia, hora, profissional e horário fixo.
+                  marcado: serviço, preço, dia, hora, profissional, horário fixo e como foi pago (Pix, cartão, dinheiro ou
+                  clube). O app não recebe nem guarda número de cartão ou chave Pix.
                 </li>
                 <li>
                   <strong>O nome de quem faz aula experimental ou vem avulso</strong>, que não tem ficha.
@@ -112,7 +113,7 @@ export const PrivacyPage = () => (
                 <li>A grade de horários, os bloqueios (feriados e férias, com o motivo), os planos, o ramo e o fuso.</li>
                 <li>
                   <strong>Os serviços e a equipe</strong>, se cadastrados: nome, duração e preço de cada serviço; nome,
-                  dias e horário de trabalho de cada profissional.
+                  dias, horário de trabalho e comissão de cada profissional.
                 </li>
               </ul>
               <p>

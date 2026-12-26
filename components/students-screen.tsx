@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { ClientVisits } from "@/components/client-visits";
 import { EmptyState } from "@/components/empty-state";
 import { InactiveStudents } from "@/components/inactive-students";
 import { Field } from "@/components/field";
@@ -147,6 +148,7 @@ export const StudentsScreen = () => {
           settings={settings}
           students={students}
           weekly={weeklyOf(current.id)}
+          history={settings.agenda === "service" && !creating ? <ClientVisits student={current} /> : null}
           credits={creditBalance(current.id, bookings)}
           onSave={(student) => {
             const problem = saveStudent(student);

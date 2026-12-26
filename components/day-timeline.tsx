@@ -68,7 +68,17 @@ const Visit = ({
   const current = now !== null && range.start <= now && now < range.end && item.status !== "absent";
   const done = !current && (item.status !== "scheduled" || past || (now !== null && range.end <= now));
   const mark =
-    item.status === "present" ? "Presente" : item.status === "absent" ? "Faltou" : current ? "Agora" : null;
+    item.status === "absent"
+      ? "Faltou"
+      : item.payment
+        ? item.payment.method === "club"
+          ? "Clube"
+          : "Pago"
+        : item.status === "present"
+          ? "Presente"
+          : current
+            ? "Agora"
+            : null;
   const oneLine = item.minutes < ONE_LINE_MINUTES;
   return (
     <button

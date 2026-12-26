@@ -541,6 +541,43 @@ describe("saveChanges", () => {
       expect(await saveChanges("u1", work)).toBe("conflict");
     });
 
+    it("grava o recebimento, e recusa clube sem ficha ou percentual impossível", async () => {
+      const payment = { method: "pix" as const, amount: 50, paidAt: "2027-01-08", commission: 50 };
+      const tables = account({ visits: [visit("v", "10:00")] });
+      const paying = (more: object) => {
+        const changes = adding(visit("v", "10:00", { status: "present", payment: { ...payment, ...more } }));
+        changes.before.appointments.push(visit("v", "10:00"));
+        return changes;
+      };
+      expect(await saveChanges("u1", paying({ method: "club" }))).toBe("invalid");
+      expect(await saveChanges("u1", paying({ commission: 101 }))).toBe("invalid");
+      expect(await saveChanges("u1", paying({}))).toBe("saved");
+      expect(tables.get(appointments)).toEqual([expect.objectContaining({ payment })]);
+    });
+
+    it("uma aba aberta antes do recebimento muda o resto sem apagar o que foi pago", async () => {
+      const payment = { method: "pix" as const, amount: 50, paidAt: "2027-01-08", commission: 50 };
+      const tables = account({ visits: [visit("v", "10:00", { payment })] });
+      const changes = adding(visit("v", "10:00", { status: "present" }));
+      changes.before.appointments.push(visit("v", "10:00"));
+      expect(await saveChanges("u1", changes)).toBe("saved");
+      expect(tables.get(appointments)).toEqual([expect.objectContaining({ status: "present", payment })]);
+    });
+
+    it("não exclui o serviço de um clube, nem cria clube de um serviço excluído", async () => {
+      const club: Plan = { id: "p", name: "Clube", weeklyClasses: 1, amount: 160, club: { serviceId: "s", visits: 4 } };
+      const tables = account();
+      tables.set(plans, [planToRow("u1", club)]);
+      const work = emptyChanges();
+      work.remove.services.push("s");
+      work.before.services.push(corte);
+      expect(await saveChanges("u1", work)).toBe("conflict");
+      account({ services: [] });
+      const creating = emptyChanges();
+      creating.upsert.plans.push(club);
+      expect(await saveChanges("u1", creating)).toBe("conflict");
+    });
+
     it("não troca o tipo de agenda de uma conta com dados", async () => {
       account();
       const settings = { ...DEFAULT_SETTINGS, businessType: "barber" as const, agenda: "service" as const };

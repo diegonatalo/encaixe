@@ -13,6 +13,8 @@ import {
   timestamp,
 } from "drizzle-orm/pg-core";
 import type {
+  ClubPlan,
+  VisitPayment,
   AgendaKind,
   BookingKind,
   BusinessType,
@@ -145,6 +147,8 @@ export const plans = pgTable(
     name: text("name").notNull(),
     weeklyClasses: integer("weekly_classes").notNull(),
     amount: money("amount").notNull(),
+    /** Visits included per month, in the club of the agenda by service. */
+    club: jsonb("club").$type<ClubPlan>(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.id] })],
 );
@@ -173,6 +177,8 @@ export const professionals = pgTable(
     startTime: text("start_time").notNull(),
     endTime: text("end_time").notNull(),
     pause: jsonb("pause").$type<Professional["pause"]>(),
+    /** Percent of each visit; null means no commission. */
+    commission: numeric("commission", { precision: 5, scale: 2 }),
   },
   (t) => [primaryKey({ columns: [t.userId, t.id] })],
 );
@@ -194,6 +200,8 @@ export const appointments = pgTable(
     guestName: text("guest_name"),
     status: text("status").$type<BookingStatus>().notNull(),
     standingId: text("standing_id"),
+    /** How it was paid; null while it was not. */
+    payment: jsonb("payment").$type<VisitPayment>(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.id] }), index("appointments_user_id_date_idx").on(t.userId, t.date)],
 );
