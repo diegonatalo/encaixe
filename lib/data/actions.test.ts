@@ -16,11 +16,11 @@ vi.mock("@/lib/account-rate-limit", () => ({ consumeRateLimit }));
 import { reloadStudio, saveChanges } from "./actions";
 import { DEFAULT_SETTINGS } from "@/lib/constants";
 import { creditTotal } from "@/lib/credits";
-import { appointments, blockedPeriods, bookings, payments, plans, professionals, services, slots, standings, students, studioSettings } from "@/lib/db/schema";
+import { appointments, blockedPeriods, bookings, payments, plans, professionals, services, slots, queue, standings, students, studioSettings } from "@/lib/db/schema";
 import { ACCOUNT_LIMITS, SAVE_RATE } from "@/lib/limits";
 import { removeUpcomingBookingsOfSlot } from "@/lib/schedule";
 import { diffStudio, type StudioState } from "@/lib/studio-changes";
-import type { Appointment, Booking, ClassSlot, Plan, Professional, Service, Standing, Student } from "@/types/pilates";
+import type { Appointment, Booking, ClassSlot, Plan, Professional, QueueEntry, Service, Standing, Student } from "@/types/pilates";
 import { appointmentToRow, bookingFromRow, bookingToRow, planToRow, professionalToRow, serviceToRow, settingsToRow, slotToRow, standingToRow, studentToRow } from "./rows";
 
 const base = { ...createEmptyStudent("a", "2026-01-01"), name: "Ana" };
@@ -284,7 +284,7 @@ describe("saveChanges", () => {
     /** O que a tela mostra, e o banco com isso mais o que o outro aparelho gravou depois. */
     const studio = (screen: Booking[], otherDevice: Booking[] = [], others: Student[] = []) => {
       const state: StudioState = {
-        settings: DEFAULT_SETTINGS, plans: [], slots: grid, students: [ana, ...others], bookings: screen, blockedPeriods: [], payments: [], services: [], professionals: [], appointments: [], standings: [],
+        settings: DEFAULT_SETTINGS, plans: [], slots: grid, students: [ana, ...others], bookings: screen, blockedPeriods: [], payments: [], services: [], professionals: [], appointments: [], standings: [], queue: [],
       };
       const tables = new Map<unknown, Record<string, unknown>[]>([
         [studioSettings, [settingsRow(3)]],
@@ -539,6 +539,42 @@ describe("saveChanges", () => {
       work.remove.services.push("s");
       work.before.services.push(corte);
       expect(await saveChanges("u1", work)).toBe("conflict");
+    });
+
+    const waiting: QueueEntry = {
+      id: "q", date: "2027-01-08", arrived: 36_000, serviceId: "s", professionalId: null, studentId: null, guestName: "Ana",
+    };
+    const seating = (start: string) => {
+      const changes = adding(visit("q", start, { guestName: "Ana" }));
+      changes.remove.queue.push("q");
+      changes.before.queue.push(waiting);
+      return changes;
+    };
+
+    it("entra na fila e é encaixado; o segundo aparelho não encaixa a mesma pessoa de novo", async () => {
+      const tables = account();
+      const joining = emptyChanges();
+      joining.upsert.queue.push(waiting);
+      expect(await saveChanges("u1", joining)).toBe("saved");
+      expect(tables.get(queue)).toHaveLength(1);
+      expect(await saveChanges("u1", seating("10:00"))).toBe("saved");
+      expect(tables.get(queue)).toEqual([]);
+      expect(await saveChanges("u1", seating("11:00"))).toBe("conflict");
+      expect(tables.get(appointments)).toHaveLength(1);
+    });
+
+    it("recusa na fila quem não tem nome, um serviço excluído e mais gente que o limite", async () => {
+      const joining = (...list: QueueEntry[]) => {
+        const changes = emptyChanges();
+        changes.upsert.queue.push(...list);
+        return changes;
+      };
+      account();
+      expect(await saveChanges("u1", joining({ ...waiting, guestName: null }))).toBe("invalid");
+      const many = Array.from({ length: 101 }, (_, i) => ({ ...waiting, id: `q${i}` }));
+      expect(await saveChanges("u1", joining(...many))).toBe("limit");
+      account({ services: [] });
+      expect(await saveChanges("u1", joining(waiting))).toBe("conflict");
     });
 
     it("grava o recebimento, e recusa clube sem ficha ou percentual impossível", async () => {

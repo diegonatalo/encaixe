@@ -13,6 +13,7 @@ import {
   services,
   slots,
   standings,
+  queue,
   students,
   studioSettings,
 } from "@/lib/db/schema";
@@ -29,6 +30,7 @@ import {
   settingsToRow,
   slotFromRow,
   standingFromRow,
+  queueFromRow,
   studentFromRow,
 } from "./rows";
 import { anonymizeOldGuests } from "./retention";
@@ -72,6 +74,7 @@ export async function loadStudio(userId: string): Promise<StudioState> {
       professionals: await tx.select().from(professionals).where(eq(professionals.userId, userId)),
       appointments: await tx.select().from(appointments).where(eq(appointments.userId, userId)),
       standings: await tx.select().from(standings).where(eq(standings.userId, userId)),
+      queue: await tx.select().from(queue).where(eq(queue.userId, userId)),
     }),
     { isolationLevel: "repeatable read", accessMode: "read only" },
   );
@@ -93,5 +96,6 @@ export async function loadStudio(userId: string): Promise<StudioState> {
     professionals: snapshot.professionals.map(professionalFromRow),
     appointments: snapshot.appointments.map(appointmentFromRow),
     standings: snapshot.standings.map(standingFromRow),
+    queue: snapshot.queue.map(queueFromRow),
   };
 }

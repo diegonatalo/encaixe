@@ -19,6 +19,7 @@ const initial: StudioState = {
   professionals: [],
   appointments: [],
   standings: [],
+  queue: [],
 };
 
 const Slots = () => {

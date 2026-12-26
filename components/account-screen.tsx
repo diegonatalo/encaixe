@@ -18,7 +18,7 @@ import { SITE_NAME } from "@/lib/site";
 export const AccountScreen = () => {
   const id = useId();
   const account = useAccount();
-  const { settings, slots, chooseBusiness, plans, students, bookings, blockedPeriods, payments, services, professionals, appointments, standings, business } = useStudio();
+  const { settings, slots, chooseBusiness, plans, students, bookings, blockedPeriods, payments, services, professionals, appointments, standings, queue, business } = useStudio();
 
   // uma conta que trocou de ramo pode ter fichas de saúde do ramo anterior
   const sensitive = hasModule(business, "healthRecord") || students.some(hasHealthData);
@@ -26,7 +26,7 @@ export const AccountScreen = () => {
   /** Os dados do app e da conta, num arquivo JSON (portabilidade, LGPD art. 18, V). */
   const makeFile = () => {
     const exportedAt = todayKey(settings.timeZone);
-    const data = accountExport(account, { settings, plans, slots, students, bookings, blockedPeriods, payments, services, professionals, appointments, standings }, exportedAt);
+    const data = accountExport(account, { settings, plans, slots, students, bookings, blockedPeriods, payments, services, professionals, appointments, standings, queue }, exportedAt);
     return {
       name: exportFileName([SITE_NAME, "dados"], exportedAt, "json"),
       content: `${JSON.stringify(data, null, 2)}\n`,

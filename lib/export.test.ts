@@ -47,6 +47,7 @@ const state: StudioState = {
   standings: [
     { id: "f1", studentId: "ana", professionalId: "pr1", serviceId: "sv1", minutes: 40, weekday: 2, start: "10:40", since: "2025-03-11" },
   ],
+  queue: [],
 };
 
 describe("accountExport", () => {

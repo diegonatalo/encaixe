@@ -51,6 +51,8 @@ export const ACCOUNT_LIMITS = {
   professionals: 50,
   /** Weekly clients of the agenda by service. */
   standings: 1000,
+  /** Walk-ins waiting: only the day's, the past ones are deleted. */
+  queue: 100,
   /** Attendance, makeups and one-off visits dated in one calendar year. */
   bookingsPerYear: 20_000,
   /** Visits of the agenda by service dated in one calendar year. */
@@ -87,6 +89,7 @@ export const exceedsAccountLimits = (before: AccountCounts, after: AccountCounts
     grew(after.services, before.services, ACCOUNT_LIMITS.services) ||
     grew(after.professionals, before.professionals, ACCOUNT_LIMITS.professionals) ||
     grew(after.standings, before.standings, ACCOUNT_LIMITS.standings) ||
+    grew(after.queue, before.queue, ACCOUNT_LIMITS.queue) ||
     perYear(after.appointmentsByYear, before.appointmentsByYear, ACCOUNT_LIMITS.appointmentsPerYear) ||
     perYear(after.bookingsByYear, before.bookingsByYear, ACCOUNT_LIMITS.bookingsPerYear) ||
     perYear(after.paymentsByYear, before.paymentsByYear, ACCOUNT_LIMITS.paymentsPerYear)

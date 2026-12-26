@@ -1,21 +1,20 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { flushSync } from "react-dom";
-import { Field } from "@/components/field";
-import { BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, INPUT_CLASS } from "@/components/form-styles";
-import { Option } from "@/components/option";
+import { Avatar } from "@/components/avatar";
+import { BUTTON_PRIMARY, BUTTON_SECONDARY, CARD } from "@/components/form-styles";
 import { PlacePicker, usePlace } from "@/components/place-picker";
-import { useBusiness, type AppointmentDraft } from "@/hooks/use-studio";
+import { ServicePicker } from "@/components/service-picker";
+import { useWho, WhoPicker } from "@/components/who-picker";
+import type { AppointmentDraft } from "@/hooks/use-studio";
 import { openingsFor, weeklyLabel } from "@/lib/appointments";
 import { cn } from "@/lib/cn";
 import { formatDateBr, weekdayOf } from "@/lib/dates";
 import { fieldOfError } from "@/lib/field-error";
-import { LIMITS } from "@/lib/limits";
-import { validateGuestName } from "@/lib/schedule";
-import { formatService } from "@/lib/services";
+import { arrivedAt } from "@/lib/queue";
 import { isValidTime, minutesToTime, timeToMinutes, WEEKDAY_LABELS } from "@/lib/slots";
-import type { Appointment, DateKey, Professional, Service, Student } from "@/types/pilates";
+import type { Appointment, DateKey, Professional, QueueEntry, Service, Student } from "@/types/pilates";
 
 type Props = {
   date: DateKey;
@@ -27,6 +26,8 @@ type Props = {
   students: Student[];
   /** Minutos de agora quando o dia é hoje: não oferece hora que já passou. */
   now: number | null;
+  /** Quem está sendo encaixado da fila: a pessoa já vem escolhida. */
+  queued?: { entry: QueueEntry; name: string };
   /** Devolve a mensagem de erro, ou `null` quando marcou. */
   onSave: (draft: AppointmentDraft) => string | null;
   onCancel: () => void;
@@ -47,17 +48,14 @@ export const AppointmentForm = ({
   services,
   students,
   now,
+  queued,
   onSave,
   onCancel,
 }: Props) => {
-  const id = useId();
-  const { client, oneOff } = useBusiness();
-  const active = students.filter((s) => s.active);
-  const [guest, setGuest] = useState(active.length === 0);
-  const [studentId, setStudentId] = useState(active[0]?.id ?? "");
-  const [guestName, setGuestName] = useState("");
+  const who = useWho(students);
   // veio de um espaço livre: começa por um serviço que cabe nele
   const [serviceId, setServiceId] = useState(() => {
+    if (queued) return queued.entry.serviceId;
     if (!from) return services[0].id;
     const fits = (s: Service) =>
       openingsFor(s.minutes, date, professionals, items, now ?? 0).some(
@@ -91,28 +89,27 @@ export const AppointmentForm = ({
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
     const problem =
-      (guest ? validateGuestName(guestName) : null) ??
+      (queued ? null : who.problem) ??
       onSave({
         date,
         start,
         professionalId,
         serviceId: service.id,
-        studentId: guest ? null : studentId,
-        guestName: guest ? guestName.trim() : null,
-        weekly: weekly && !guest,
+        ...(queued ? { studentId: queued.entry.studentId, guestName: queued.entry.guestName } : who.person),
+        weekly: weekly && !queued && !who.guest,
       });
     if (problem) showError(problem);
   };
 
   const end = isValidTime(start) ? minutesToTime(timeToMinutes(start) + service.minutes) : null;
-  const SECTION = `${CARD} flex flex-col gap-3 p-4 sm:p-5`;
+  const professional = professionals.find((p) => p.id === professionalId);
 
   return (
     <form onSubmit={handleSubmit} className="mx-auto flex w-full max-w-2xl flex-col gap-5" noValidate>
       <div className="flex items-start justify-between gap-3">
         <div>
           <h1 ref={headingRef} tabIndex={-1} className="text-2xl font-semibold focus:outline-none">
-            Novo atendimento
+            {queued ? "Encaixar da fila" : "Novo atendimento"}
           </h1>
           <p className="text-muted">
             {day}, {formatDateBr(date)}
@@ -123,60 +120,21 @@ export const AppointmentForm = ({
         </button>
       </div>
 
-      <fieldset className={SECTION}>
-        <legend className="px-1 font-display text-lg font-semibold">Quem vem</legend>
-        {active.length > 0 ? (
-          <div className="grid gap-2 sm:grid-cols-2">
-            <Option
-              name={`${id}-who`}
-              checked={!guest}
-              onChange={() => setGuest(false)}
-              label={`${client.One} com ficha`}
-            />
-            <Option name={`${id}-who`} checked={guest} onChange={() => setGuest(true)} label={oneOff.label} />
+      {queued ? (
+        <div className={`${CARD} flex items-center gap-3 p-4 sm:p-5`}>
+          <Avatar name={queued.name} />
+          <div className="min-w-0">
+            <p className="font-semibold wrap-anywhere">{queued.name}</p>
+            <p className="text-sm text-muted">Chegou às {arrivedAt(queued.entry)}</p>
           </div>
-        ) : null}
-        {guest ? (
-          <Field label={oneOff.nameLabel} required error={errorField === "guest" ? error : null}>
-            <input
-              ref={guestRef}
-              className={INPUT_CLASS}
-              value={guestName}
-              maxLength={LIMITS.shortText}
-              onChange={(e) => setGuestName(e.target.value)}
-              autoComplete="off"
-            />
-          </Field>
-        ) : (
-          <Field label={client.One}>
-            <select className={INPUT_CLASS} value={studentId} onChange={(e) => setStudentId(e.target.value)}>
-              {active.map((student) => (
-                <option key={student.id} value={student.id}>
-                  {student.name}
-                </option>
-              ))}
-            </select>
-          </Field>
-        )}
-      </fieldset>
-
-      <fieldset className={SECTION}>
-        <legend className="px-1 font-display text-lg font-semibold">Serviço</legend>
-        {services.map((s) => (
-          <Option
-            key={s.id}
-            name={`${id}-service`}
-            checked={s.id === service.id}
-            onChange={() => setServiceId(s.id)}
-            label={s.name}
-            detail={formatService(s)}
-          />
-        ))}
-      </fieldset>
-
+        </div>
+      ) : (
+        <WhoPicker who={who} error={errorField === "guest" ? error : null} guestRef={guestRef} />
+      )}
+      <ServicePicker services={services} value={service.id} onChange={setServiceId} />
       <PlacePicker place={place} error={errorField === "start" ? error : null} startRef={startRef} />
 
-      {guest ? null : (
+      {queued || who.guest ? null : (
         <label className="flex items-start gap-3 text-sm font-medium">
           <input
             type="checkbox"
@@ -198,7 +156,13 @@ export const AppointmentForm = ({
         {error && !errorField ? error : ""}
       </p>
       <button type="submit" className={cn(BUTTON_PRIMARY, "min-h-12")}>
-        {end ? `Marcar das ${start} às ${end}` : "Marcar atendimento"}
+        {end && queued
+          ? `Encaixar às ${start}${professional ? ` com ${professional.name}` : ""}`
+          : end
+            ? `Marcar das ${start} às ${end}`
+            : queued
+              ? "Encaixar"
+              : "Marcar atendimento"}
       </button>
     </form>
   );

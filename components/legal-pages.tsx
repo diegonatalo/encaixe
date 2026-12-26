@@ -110,6 +110,10 @@ export const PrivacyPage = () => (
                 <li>
                   <strong>O nome de quem faz aula experimental ou vem avulso</strong>, que não tem ficha.
                 </li>
+                <li>
+                  <strong>A fila do dia</strong>, se usada: o nome de quem chegou sem hora, o serviço, com quem quer ser
+                  atendido e a hora de chegada.
+                </li>
                 <li>A grade de horários, os bloqueios (feriados e férias, com o motivo), os planos, o ramo e o fuso.</li>
                 <li>
                   <strong>Os serviços e a equipe</strong>, se cadastrados: nome, duração e preço de cada serviço; nome,
@@ -122,7 +126,7 @@ export const PrivacyPage = () => (
                 do profissional; mas, na aba dos clientes, ele avisa quem está marcado como inativo e não tem
                 presença nem pagamento há mais de 12 meses, com um botão para apagar. O nome de quem veio uma vez (experimental ou avulso) é
                 trocado por &quot;Anônimo&quot; 90 dias depois do horário, na próxima vez que o profissional abrir o app ou
-                que alguém entrar no Encaixe.
+                que alguém entrar no Encaixe. A fila é apagada do mesmo jeito, a partir de dois dias depois.
               </p>
             </>
           ),

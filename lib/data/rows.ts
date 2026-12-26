@@ -7,6 +7,7 @@ import type {
   MonthlyPayment,
   Plan,
   Professional,
+  QueueEntry,
   Service,
   Standing,
   Student,
@@ -150,6 +151,27 @@ export const standingFromRow = (r: Select<typeof schema.standings>): Standing =>
   weekday: r.weekday,
   start: r.startTime,
   since: r.since,
+});
+
+export const queueToRow = (userId: string, q: QueueEntry): Insert<typeof schema.queue> => ({
+  userId,
+  id: q.id,
+  date: q.date,
+  arrived: q.arrived,
+  serviceId: q.serviceId,
+  professionalId: q.professionalId,
+  studentId: q.studentId,
+  guestName: q.guestName,
+});
+
+export const queueFromRow = (r: Select<typeof schema.queue>): QueueEntry => ({
+  id: r.id,
+  date: r.date,
+  arrived: r.arrived,
+  serviceId: r.serviceId,
+  professionalId: r.professionalId,
+  studentId: r.studentId,
+  guestName: r.guestName,
 });
 
 export const slotToRow = (userId: string, s: ClassSlot): Insert<typeof schema.slots> => ({

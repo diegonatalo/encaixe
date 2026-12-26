@@ -13,9 +13,10 @@ import {
 import { clubOf, validateVisitPayment } from "@/lib/cash";
 import { businessOf, countOf, pickBusiness } from "@/lib/business";
 import { fullFixedSlot, type CapacityData } from "@/lib/capacity";
-import { formatDateBr, todayKey, weekdayOf } from "@/lib/dates";
+import { formatDateBr, secondsNow, todayKey, weekdayOf } from "@/lib/dates";
 import { newId } from "@/lib/ids";
 import { ACCOUNT_LIMITS, accountLimitText } from "@/lib/limits";
+import { validateQueueEntry } from "@/lib/queue";
 import { formatMonth, monthOf, removePaymentsOfStudent, setPayment } from "@/lib/payments";
 import {
   feeAmount,
@@ -56,6 +57,7 @@ import type {
   ClassSlot,
   DateKey,
   MonthKey,
+  QueueEntry,
   Standing,
   Student,
   StudioSettings,
@@ -102,6 +104,8 @@ export type AppointmentDraft = Pick<
   /** Repete toda semana: cria um cliente fixo, em vez de um atendimento só. */
   weekly: boolean;
 };
+
+export type QueueDraft = Pick<QueueEntry, "serviceId" | "professionalId" | "studentId" | "guestName">;
 
 /** Dados do estúdio e as operações que mantêm tudo coerente. */
 export const useStudio = () => {
@@ -175,11 +179,14 @@ export const useStudio = () => {
     return null;
   };
 
-  /** Só exclui um serviço que nenhum cliente fixo nem clube usa. Devolve a mensagem de erro, ou `null`. */
+  /** Só exclui um serviço que nenhum cliente fixo, clube ou pessoa na fila usa. Devolve a mensagem de erro, ou `null`. */
   const removeService = (serviceId: string) => {
     const using = current().standings.filter((x) => x.serviceId === serviceId).length;
     if (using > 0)
       return `Este serviço está em ${using} ${using === 1 ? "horário fixo" : "horários fixos"}. Encerre ${using === 1 ? "ele" : "eles"} na agenda antes de excluir.`;
+    const today = todayKey(current().settings.timeZone);
+    if (current().queue.some((q) => q.serviceId === serviceId && q.date === today))
+      return "Alguém na fila espera por este serviço. Encaixe ou tire da fila antes de excluir.";
     const club = current().plans.find((p) => p.club?.serviceId === serviceId);
     if (club) return `Este serviço está no clube ${club.name}. Troque o serviço do clube antes de excluir.`;
     update((s) => ({ ...s, services: s.services.filter((x) => x.id !== serviceId) }));
@@ -225,9 +232,13 @@ export const useStudio = () => {
     return `Horário ocupado: ${professional} atende ${who} das ${formatRange(clash)} ${when}.`;
   };
 
-  /** Marca um atendimento ou um cliente fixo. Devolve a mensagem de erro, ou `null` quando marcou. */
-  const addAppointment = ({ weekly, ...draft }: AppointmentDraft): string | null => {
+  /**
+   * Marca um atendimento ou um cliente fixo. Com `queueId`, encaixa quem estava na fila e
+   * tira a pessoa dela. Devolve a mensagem de erro, ou `null` quando marcou.
+   */
+  const addAppointment = ({ weekly, ...draft }: AppointmentDraft, queueId?: string): string | null => {
     const s = current();
+    if (queueId && !s.queue.some((q) => q.id === queueId)) return "Esta pessoa já saiu da fila.";
     const service = s.services.find((x) => x.id === draft.serviceId);
     if (!service || !s.professionals.some((x) => x.id === draft.professionalId))
       return "O serviço ou o profissional não existe mais. Volte e escolha de novo.";
@@ -252,7 +263,8 @@ export const useStudio = () => {
       return null;
     }
     const appointment: Appointment = {
-      id: newId(),
+      // o id de quem estava na fila: dois aparelhos não encaixam a mesma pessoa duas vezes
+      id: queueId ?? newId(),
       ...draft,
       minutes: service.minutes,
       serviceName: service.name,
@@ -264,9 +276,35 @@ export const useStudio = () => {
     if (error) return error;
     const clash = clashOfAppointment(appointment, s);
     if (clash) return clashText(clash, appointment.professionalId);
-    update((latest) => ({ ...latest, appointments: [...latest.appointments, appointment] }));
+    update((latest) => ({
+      ...latest,
+      appointments: [...latest.appointments, appointment],
+      queue: queueId ? latest.queue.filter((q) => q.id !== queueId) : latest.queue,
+    }));
     return null;
   };
+
+  /** Põe na fila de hoje quem chegou agora. Devolve a mensagem de erro, ou `null`. */
+  const joinQueue = (draft: QueueDraft): string | null => {
+    const s = current();
+    const { timeZone } = s.settings;
+    const date = todayKey(timeZone);
+    // a fila vale só no dia: a de ontem sai junto
+    const waiting = s.queue.filter((q) => q.date === date);
+    if (waiting.length >= ACCOUNT_LIMITS.queue) return `A fila chegou ao limite de ${ACCOUNT_LIMITS.queue} pessoas.`;
+    if (draft.studentId && waiting.some((q) => q.studentId === draft.studentId)) return "Esta pessoa já está na fila.";
+    // no mesmo segundo (ou com o relógio atrasado), quem entra depois continua atrás
+    const last = Math.max(-1, ...waiting.map((q) => q.arrived));
+    const arrived = Math.min(Math.max(secondsNow(timeZone), last + 1), 24 * 60 * 60 - 1);
+    const entry: QueueEntry = { id: newId(), date, arrived, ...draft };
+    const error = validateQueueEntry(entry);
+    if (error) return error;
+    update((latest) => ({ ...latest, queue: [...latest.queue.filter((q) => q.date === date), entry] }));
+    return null;
+  };
+
+  const leaveQueue = (entryId: string) =>
+    update((s) => ({ ...s, queue: s.queue.filter((q) => q.id !== entryId) }));
 
   /** Grava o atendimento com a situação nova; o de um cliente fixo só vira registro aqui. */
   const markAppointment = (appointment: Appointment, status: BookingStatus) =>
@@ -462,6 +500,7 @@ export const useStudio = () => {
       payments: removePaymentsOfStudent(s.payments, studentId),
       appointments: s.appointments.filter((a) => a.studentId !== studentId),
       standings: s.standings.filter((x) => x.studentId !== studentId),
+      queue: s.queue.filter((q) => q.studentId !== studentId),
     }));
 
   /** Ao marcar como pago, grava o valor atual da mensalidade do aluno. */
@@ -547,6 +586,9 @@ export const useStudio = () => {
     removeProfessional,
     appointments: state.appointments,
     standings: state.standings,
+    queue: state.queue,
+    joinQueue,
+    leaveQueue,
     addAppointment,
     markAppointment,
     cancelAppointment,

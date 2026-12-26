@@ -18,6 +18,7 @@ import {
   services,
   slots,
   standings,
+  queue,
   students,
   studioSettings,
 } from "@/lib/db/schema";
@@ -55,6 +56,8 @@ import {
   slotToRow,
   standingFromRow,
   standingToRow,
+  queueFromRow,
+  queueToRow,
   studentFromRow,
   studentToRow,
 } from "./rows";
@@ -129,6 +132,10 @@ async function mergeOthers(tx: Tx, userId: string, { upsert, before }: StudioCha
     const saved = await tx.select().from(standings).where(eq(standings.userId, userId));
     merged.standings = orConflict(mergeRows(upsert.standings, before.standings, saved.map(standingFromRow), (s) => s.id));
     if (!merged.standings.every(isStanding)) throw new ConflictError();
+  }
+  if (upsert.queue.length) {
+    const saved = await tx.select().from(queue).where(eq(queue.userId, userId));
+    merged.queue = orConflict(mergeRows(upsert.queue, before.queue, saved.map(queueFromRow), (q) => q.id));
   }
   if (upsert.appointments.length) {
     const saved = [];
@@ -252,11 +259,12 @@ type OwnedTable =
   | typeof blockedPeriods
   | typeof services
   | typeof professionals
-  | typeof standings;
+  | typeof standings
+  | typeof queue;
 
 /** Whether the account already holds anything that belongs to one of the two agendas. */
 async function hasRecords(tx: Tx, userId: string): Promise<boolean> {
-  for (const table of [slots, students, services, professionals, appointments, standings]) {
+  for (const table of [slots, students, services, professionals, appointments, standings, queue]) {
     const [row] = await tx.select({ n: count() }).from(table).where(eq(table.userId, userId));
     if (Number(row?.n ?? 0) > 0) return true;
   }
@@ -346,6 +354,7 @@ async function countRecords(tx: Tx, userId: string, upsert: StudioChanges["upser
     }
   }
   if (upsert.standings.length) counts.standings = await total(standings);
+  if (upsert.queue.length) counts.queue = await total(queue);
   if (upsert.appointments.length) {
     counts.appointmentsByYear = {};
     for (const year of yearsOf(upsert.appointments.map((a) => a.date))) {
@@ -398,6 +407,7 @@ async function removalsAreStale(tx: Tx, userId: string, { remove, before }: Stud
   if (await stale(professionals, remove.professionals, before.professionals, professionalFromRow)) return true;
   if (await stale(appointments, remove.appointments, before.appointments, appointmentFromRow)) return true;
   if (await stale(standings, remove.standings, before.standings, standingFromRow)) return true;
+  if (await stale(queue, remove.queue, before.queue, queueFromRow)) return true;
   if (await stale(slots, remove.slots, before.slots, slotFromRow)) return true;
   if (await stale(students, remove.students, before.students, studentFromRow)) return true;
   if (await stale(bookings, remove.bookings, before.bookings, bookingFromRow)) return true;
@@ -486,6 +496,7 @@ async function removeDependents(tx: Tx, userId: string, remove: StudioChanges["r
     await tx.delete(payments).where(and(eq(payments.userId, userId), inArray(payments.studentId, part)));
     await tx.delete(appointments).where(and(eq(appointments.userId, userId), inArray(appointments.studentId, part)));
     await tx.delete(standings).where(and(eq(standings.userId, userId), inArray(standings.studentId, part)));
+    await tx.delete(queue).where(and(eq(queue.userId, userId), inArray(queue.studentId, part)));
   }
   for (const part of chunks(remove.standings)) {
     const rows = await tx
@@ -615,6 +626,7 @@ export async function saveChanges(owner: unknown, input: unknown): Promise<SaveR
       [professionals, remove.professionals],
       [appointments, remove.appointments],
       [standings, remove.standings],
+      [queue, remove.queue],
     ] as const) {
       for (const part of chunks(ids))
         await tx.delete(table).where(and(eq(table.userId, userId), inArray(table.id, part)));
@@ -655,6 +667,14 @@ export async function saveChanges(owner: unknown, input: unknown): Promise<SaveR
         .onConflictDoUpdate({
           target: [standings.userId, standings.id],
           set: excluded(standings, ["studentId", "professionalId", "serviceId", "minutes", "weekday", "startTime", "since"]),
+        });
+    for (const part of chunks(upsert.queue.map((q) => queueToRow(userId, q))))
+      await tx
+        .insert(queue)
+        .values(part)
+        .onConflictDoUpdate({
+          target: [queue.userId, queue.id],
+          set: excluded(queue, ["date", "arrived", "serviceId", "professionalId", "studentId", "guestName"]),
         });
     for (const part of chunks(upsert.appointments.map((a) => appointmentToRow(userId, a))))
       await tx

@@ -134,6 +134,19 @@ export type Booking = {
   guestName: string | null;
 };
 
+/** Quem chegou sem hora marcada e espera, na agenda por serviço. Vale só no dia. */
+export type QueueEntry = {
+  id: string;
+  date: DateKey;
+  /** Segundos desde a meia-noite: dá a ordem de quem chegou no mesmo minuto. */
+  arrived: number;
+  serviceId: string;
+  /** Com quem quer ser atendido, ou `null` se tanto faz. */
+  professionalId: string | null;
+  studentId: string | null;
+  guestName: string | null;
+};
+
 /** Um atendimento marcado na agenda por serviço. */
 export type Appointment = {
   id: string;

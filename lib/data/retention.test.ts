@@ -6,10 +6,10 @@ vi.mock("server-only", () => ({}));
 const background = vi.hoisted(() => [] as Promise<unknown>[]);
 vi.mock("@vercel/functions", () => ({ waitUntil: (task: Promise<unknown>) => void background.push(task) }));
 const calls = vi.hoisted(() => ({ set: [] as unknown[], where: [] as unknown[] }));
-const db = vi.hoisted(() => ({ update: vi.fn() }));
+const db = vi.hoisted(() => ({ update: vi.fn(), delete: vi.fn() }));
 vi.mock("@/lib/db", () => ({ db }));
 
-import { appointments, bookings } from "@/lib/db/schema";
+import { appointments, bookings, queue } from "@/lib/db/schema";
 import { ANONYMOUS_GUEST } from "@/lib/retention";
 import { anonymizeOldGuests, scheduleGuestCleanup } from "./retention";
 
@@ -17,6 +17,10 @@ beforeEach(() => {
   calls.set.length = 0;
   calls.where.length = 0;
   db.update.mockReset();
+  db.delete.mockImplementation((table: unknown) => {
+    expect(table).toBe(queue);
+    return { where: async (where: unknown) => void calls.where.push(where) };
+  });
   db.update.mockImplementation((table: unknown) => {
     expect([bookings, appointments]).toContain(table);
     return {
@@ -44,6 +48,10 @@ describe("anonymizeOldGuests", () => {
       '("appointments"."user_id" = $1 and "appointments"."student_id" is null and "appointments"."date" < $2 and "appointments"."guest_name" <> $3)',
     );
     expect(visits.params).toEqual(["u1", "2026-09-11", ANONYMOUS_GUEST]);
+    // a fila de ontem ainda pode ser a de hoje em outro fuso
+    const old = new PgDialect().sqlToQuery(calls.where[2] as SQL);
+    expect(old.sql).toBe('("queue"."user_id" = $1 and "queue"."date" < $2)');
+    expect(old.params).toEqual(["u1", "2026-12-09"]);
   });
 });
 
@@ -55,7 +63,7 @@ describe("scheduleGuestCleanup", () => {
     scheduleGuestCleanup(start);
     scheduleGuestCleanup(start + HOUR - 1);
     await Promise.all(background);
-    expect(calls.where).toHaveLength(2);
+    expect(calls.where).toHaveLength(3);
     const { sql, params } = new PgDialect().sqlToQuery(calls.where[0] as SQL);
     expect(sql).toBe('("bookings"."kind" = $1 and "bookings"."date" < $2 and "bookings"."guest_name" <> $3)');
     expect(params).toEqual(["trial", "2026-09-11", ANONYMOUS_GUEST]);
