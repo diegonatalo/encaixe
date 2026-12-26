@@ -33,6 +33,11 @@ fn folder(webview: &Webview) -> Option<PathBuf> {
 }
 
 pub fn handle(webview: Webview<Wry>, event: DownloadEvent<'_>) -> bool {
+    crate::window::trace(match &event {
+        DownloadEvent::Requested { url, destination } => format!("download requested {url} {}", destination.display()),
+        DownloadEvent::Finished { url, path, success } => format!("download finished {url} {path:?} {success}"),
+        _ => "download ?".into(),
+    });
     match event {
         DownloadEvent::Requested { destination, .. } => {
             let Some(folder) = folder(&webview) else { return false };

@@ -16,6 +16,15 @@ pub fn test_profile() -> Option<PathBuf> {
     std::env::var_os("ENCAIXE_USER_DATA_DIR").filter(|v| !v.is_empty()).map(PathBuf::from)
 }
 
+pub fn trace(line: String) {
+    use std::io::Write;
+    if let Some(profile) = test_profile() {
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(profile.join("trace.txt")) {
+            let _ = writeln!(f, "{line}");
+        }
+    }
+}
+
 #[derive(Debug, PartialEq)]
 enum Destination {
     /// Stays in the window.
@@ -74,7 +83,7 @@ pub fn open(app: &AppHandle) -> tauri::Result<()> {
         .on_download(downloads::handle);
 
     let handle = app.clone();
-    builder = builder.on_navigation(move |url| match destination(url) {
+    builder = builder.on_navigation(move |url| match { trace(format!("nav {url}")); destination(url) } {
         Destination::Window => true,
         Destination::Outside => {
             open_outside(&handle, url);
@@ -86,6 +95,7 @@ pub fn open(app: &AppHandle) -> tauri::Result<()> {
     // One window only: what the site opens in a new tab goes to the browser.
     let handle = app.clone();
     builder = builder.on_new_window(move |url, _| {
+        trace(format!("new window {url}"));
         if is_site(&url) || destination(&url) == Destination::Outside {
             open_outside(&handle, &url);
         }
