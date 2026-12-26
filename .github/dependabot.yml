@@ -34,3 +34,18 @@ updates:
         patterns: ["*"]
     commit-message:
       prefix: ci
+
+  # O app desktop (Tauri).
+  - package-ecosystem: cargo
+    directory: /src-tauri
+    schedule:
+      interval: monthly
+      timezone: America/Sao_Paulo
+    cooldown:
+      default-days: 7
+    groups:
+      rust:
+        patterns: ["*"]
+    commit-message:
+      prefix: chore
+      include: scope
