@@ -1,3 +1,4 @@
+import { formatStanding } from "@/lib/appointments";
 import { recordFieldsOf, type BusinessConfig } from "@/lib/business";
 import { formatDateBr } from "@/lib/dates";
 import { formatCurrency, formatMonth } from "@/lib/payments";
@@ -42,6 +43,8 @@ export const accountExport = (
   payments: state.payments,
   services: state.services,
   professionals: state.professionals,
+  appointments: state.appointments,
+  standings: state.standings,
 });
 
 /** Nome de arquivo sem acento nem espaço: "ficha-ana-souza-2026-12-10.txt". */
@@ -59,11 +62,14 @@ const STATUS_LABELS: Record<BookingStatus, string> = {
   cancelled: "desmarcada",
 };
 
+const VISIT_LABELS: Record<BookingStatus, string> = { ...STATUS_LABELS, scheduled: "marcado", cancelled: "desmarcado" };
+
 const KIND_LABELS: Record<Booking["kind"], string> = { regular: "", makeup: " (reposição)", trial: "" };
 
 export type StudentRecordContext = {
   business: BusinessConfig;
-  state: Pick<StudioState, "slots" | "plans" | "bookings" | "payments" | "settings">;
+  state: Pick<StudioState, "slots" | "plans" | "bookings" | "payments" | "settings"> &
+    Partial<Pick<StudioState, "services" | "professionals" | "appointments" | "standings">>;
   exportedAt: DateKey;
   siteName: string;
 };
@@ -91,8 +97,11 @@ export const studentRecordText = (student: Student, { business, state, exportedA
 
   section("Horários fixos");
   const slots = state.slots.filter((slot) => student.slotIds.includes(slot.id));
-  if (slots.length === 0) lines.push("Nenhum");
+  const standings = (state.standings ?? []).filter((s) => s.studentId === student.id);
+  if (slots.length + standings.length === 0) lines.push("Nenhum");
   for (const slot of slots) lines.push(`- ${formatSlot(slot, state.settings.sessionMinutes)}`);
+  for (const s of standings)
+    lines.push(`- ${formatStanding(s, state.professionals ?? [], state.services ?? [])}, desde ${formatDateBr(s.since)}`);
 
   if (record) {
     section(record.legend);
@@ -137,8 +146,15 @@ export const studentRecordText = (student: Student, { business, state, exportedA
   const bookings = state.bookings
     .filter((b) => b.studentId === student.id)
     .sort((a, b) => a.date.localeCompare(b.date));
-  if (bookings.length === 0) lines.push("Nenhuma");
+  const visits = (state.appointments ?? [])
+    .filter((a) => a.studentId === student.id)
+    .sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start));
+  if (bookings.length + visits.length === 0) lines.push("Nenhuma");
   for (const b of bookings) lines.push(`- ${formatDateBr(b.date)}: ${STATUS_LABELS[b.status]}${KIND_LABELS[b.kind]}`);
+  for (const a of visits)
+    lines.push(
+      `- ${formatDateBr(a.date)} às ${a.start}: ${a.serviceName} (${formatCurrency(a.price)}), ${VISIT_LABELS[a.status]}`,
+    );
 
   return `${lines.join("\n")}\n`;
 };

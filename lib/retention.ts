@@ -19,8 +19,11 @@ export const guestNameCutoff = (today: DateKey): DateKey => addDays(today, -GUES
 
 const latest = (dates: DateKey[]): DateKey | null => dates.reduce<DateKey | null>((a, b) => (a && a > b ? a : b), null);
 
+/** Uma presença da grade ou um atendimento da agenda por serviço. */
+export type Visit = Pick<Booking, "studentId" | "status" | "date">;
+
 /** A última presença marcada, ou `null`: marcar presença é opcional, então o app pode não saber. */
-export const lastVisitOf = (student: Pick<Student, "id">, bookings: Booking[]): DateKey | null =>
+export const lastVisitOf = (student: Pick<Student, "id">, bookings: Visit[]): DateKey | null =>
   latest(bookings.filter((b) => b.studentId === student.id && b.status === "present").map((b) => b.date));
 
 const lastPaymentOf = (student: Pick<Student, "id">, payments: MonthlyPayment[]): DateKey | null =>
@@ -44,7 +47,7 @@ export type InactiveStudent = { student: Student; lastVisit: DateKey | null };
  */
 export const inactiveStudents = (
   students: Student[],
-  bookings: Booking[],
+  bookings: Visit[],
   payments: MonthlyPayment[],
   today: DateKey,
 ): InactiveStudent[] => {

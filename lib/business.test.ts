@@ -29,8 +29,9 @@ describe("business", () => {
   });
 
   it("ao escolher o ramo com a grade vazia, aplica a duração e as vagas sugeridas", () => {
-    expect(pickBusiness(DEFAULT_SETTINGS, "psychology", false)).toEqual({
+    expect(pickBusiness(DEFAULT_SETTINGS, "psychology", { hasSlots: false, empty: true })).toEqual({
       businessType: "psychology",
+      agenda: "grid",
       sessionMinutes: 50,
       breakMinutes: 10,
       capacity: 1,
@@ -40,12 +41,27 @@ describe("business", () => {
 
   it("mantém o fuso escolhido ao trocar de ramo", () => {
     const current = { ...DEFAULT_SETTINGS, timeZone: "America/Manaus" };
-    expect(pickBusiness(current, "barber", false).timeZone).toBe("America/Manaus");
+    expect(pickBusiness(current, "barber", { hasSlots: false, empty: true }).timeZone).toBe("America/Manaus");
   });
 
   it("com horários já criados, só troca o ramo", () => {
     const current = { ...DEFAULT_SETTINGS, businessType: "pilates" as const };
-    expect(pickBusiness(current, "barber", true)).toEqual({ ...current, businessType: "barber" });
+    expect(pickBusiness(current, "barber", { hasSlots: true, empty: false })).toEqual({ ...current, businessType: "barber" });
+  });
+});
+
+describe("agenda do ramo", () => {
+  it("a barbearia nova começa na agenda por serviço, sem crédito de reposição", () => {
+    const settings = pickBusiness(DEFAULT_SETTINGS, "barber", { hasSlots: false, empty: true });
+    expect(settings.agenda).toBe("service");
+    expect(hasModule(businessOf(settings), "makeup")).toBe(false);
+  });
+
+  it("com algo cadastrado, a agenda fica como está", () => {
+    const grid = { ...DEFAULT_SETTINGS, businessType: "pilates" as const };
+    expect(pickBusiness(grid, "barber", { hasSlots: false, empty: false }).agenda).toBe("grid");
+    const service = { ...DEFAULT_SETTINGS, businessType: "barber" as const, agenda: "service" as const };
+    expect(pickBusiness(service, "pilates", { hasSlots: false, empty: false }).agenda).toBe("service");
   });
 });
 

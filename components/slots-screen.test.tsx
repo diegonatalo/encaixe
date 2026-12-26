@@ -119,6 +119,7 @@ describe("SlotsScreen", () => {
         stored("settings"),
       ).toEqual({
         businessType: "pilates",
+        agenda: "grid",
         sessionMinutes: 50,
         breakMinutes: 10,
         capacity: 4,

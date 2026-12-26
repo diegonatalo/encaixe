@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { AgendaScreen } from "@/components/agenda-screen";
+import { AgendaByKind } from "@/components/agenda-by-kind";
 
 export const metadata: Metadata = { title: "Agenda" };
 
@@ -7,5 +7,5 @@ export const metadata: Metadata = { title: "Agenda" };
 export const instant = false;
 
 export default function Page() {
-  return <AgendaScreen />;
+  return <AgendaByKind />;
 }

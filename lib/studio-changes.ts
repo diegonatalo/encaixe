@@ -1,4 +1,5 @@
 import type {
+  Appointment,
   BlockedPeriod,
   Booking,
   ClassSlot,
@@ -7,6 +8,7 @@ import type {
   Plan,
   Professional,
   Service,
+  Standing,
   Student,
   StudioSettings,
 } from "@/types/pilates";
@@ -22,7 +24,13 @@ export type StudioState = {
   payments: MonthlyPayment[];
   services: Service[];
   professionals: Professional[];
+  appointments: Appointment[];
+  standings: Standing[];
 };
+
+/** Nada cadastrado ainda, além das configurações: a agenda do ramo ainda pode mudar. */
+export const isEmptyStudio = (state: StudioState): boolean =>
+  LIST_KEYS.every((key) => state[key].length === 0);
 
 export type PaymentKey = { studentId: string; month: MonthKey };
 
@@ -43,6 +51,8 @@ export type StudioChanges = {
     payments: MonthlyPayment[];
     services: Service[];
     professionals: Professional[];
+    appointments: Appointment[];
+    standings: Standing[];
   };
   remove: {
     plans: string[];
@@ -53,6 +63,8 @@ export type StudioChanges = {
     payments: PaymentKey[];
     services: string[];
     professionals: string[];
+    appointments: string[];
+    standings: string[];
   };
 };
 
@@ -67,6 +79,8 @@ export const LIST_KEYS: ListKey[] = [
   "payments",
   "services",
   "professionals",
+  "appointments",
+  "standings",
 ];
 
 export const paymentKey = (p: PaymentKey) => `${p.studentId}|${p.month}`;
@@ -85,6 +99,8 @@ const emptyLists = () => ({
   payments: [],
   services: [],
   professionals: [],
+  appointments: [],
+  standings: [],
 });
 
 export const emptyChanges = (): StudioChanges => ({

@@ -36,7 +36,16 @@ const state: StudioState = {
   ],
   services: [{ id: "sv1", name: "Corte", minutes: 40, price: 50 }],
   professionals: [
-    { id: "pr1", name: "Caio", weekdays: [2, 3], start: "09:00", end: "19:00", pause: { start: "13:20", end: "14:00" } },
+    { id: "pr1", name: "Duda", weekdays: [2, 3], start: "09:00", end: "19:00", pause: { start: "13:20", end: "14:00" } },
+  ],
+  appointments: [
+    {
+      id: "f1:2025-03-18", date: "2025-03-18", start: "10:40", minutes: 40, professionalId: "pr1", serviceId: "sv1",
+      serviceName: "Corte", price: 50, studentId: "ana", guestName: null, status: "present", standingId: "f1",
+    },
+  ],
+  standings: [
+    { id: "f1", studentId: "ana", professionalId: "pr1", serviceId: "sv1", minutes: 40, weekday: 2, start: "10:40", since: "2025-03-11" },
   ],
 };
 

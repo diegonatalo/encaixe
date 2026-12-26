@@ -105,6 +105,10 @@
       "desc": "Grade semanal com vagas e duração definidas por você, e encaixe de reposição ou avulso."
     },
     {
+      "title": "Agenda por serviço",
+      "desc": "Na barbearia, cada serviço dura o que dura: o dia de cada profissional, com o tempo livre e o que cabe nele."
+    },
+    {
       "title": "Ficha por ramo",
       "desc": "Aluno, paciente ou cliente: nomes e campos da ficha mudam conforme o seu negócio."
     },

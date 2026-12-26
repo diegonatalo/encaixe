@@ -47,6 +47,8 @@ type Props = {
   settings: StudioSettings;
   /** Todos os alunos cadastrados, para calcular as vagas dos horários. */
   students: Student[];
+  /** Horários fixos da agenda por serviço, já em texto; `undefined` na grade. */
+  weekly?: string[];
   /** Saldo de reposições do aluno. */
   credits: number;
   /** Devolve a mensagem de erro se um horário fixo não tem vaga, ou `null` quando salvou. */
@@ -85,6 +87,7 @@ export const StudentForm = ({
   plans,
   settings,
   students,
+  weekly,
   credits,
   onSave,
   onCancel,
@@ -406,7 +409,22 @@ export const StudentForm = ({
             Créditos de reposição: <strong>{credits}</strong>
           </p>
         ) : null}
-        {slots.length === 0 ? (
+        {weekly ? (
+          <>
+            {weekly.length > 0 ? (
+              <ul className="flex flex-col gap-1">
+                {weekly.map((text) => (
+                  <li key={text}>{text}</li>
+                ))}
+              </ul>
+            ) : null}
+            <p className="text-sm text-muted">
+              {weekly.length > 0
+                ? "Para encerrar, abra o atendimento na agenda."
+                : "Nenhum. Para criar, marque um atendimento na agenda com a opção de repetir toda semana."}
+            </p>
+          </>
+        ) : slots.length === 0 ? (
           <p className="text-sm text-muted">
             Cadastre horários na aba Horários para marcar os horários fixos do {client.one}.
           </p>
@@ -565,7 +583,7 @@ export const StudentForm = ({
         </label>
         {fee ? (
           <>
-            {plans.length === 0 ? (
+            {plans.length === 0 && weekly ? null : plans.length === 0 ? (
               <p className="text-sm text-muted">
                 Nenhum plano cadastrado. Cadastre os planos na aba Planos ou
                 informe um valor combinado abaixo.

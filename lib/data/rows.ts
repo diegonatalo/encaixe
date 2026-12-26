@@ -1,5 +1,6 @@
 import type * as schema from "@/lib/db/schema";
 import type {
+  Appointment,
   BlockedPeriod,
   Booking,
   ClassSlot,
@@ -7,6 +8,7 @@ import type {
   Plan,
   Professional,
   Service,
+  Standing,
   Student,
   StudioSettings,
 } from "@/types/pilates";
@@ -22,6 +24,7 @@ type Select<T extends { $inferSelect: unknown }> = T["$inferSelect"];
 export const settingsToRow = (userId: string, s: StudioSettings) => ({
   userId,
   businessType: s.businessType,
+  agenda: s.agenda,
   sessionMinutes: s.sessionMinutes,
   breakMinutes: s.breakMinutes,
   capacity: s.capacity,
@@ -30,6 +33,7 @@ export const settingsToRow = (userId: string, s: StudioSettings) => ({
 
 export const settingsFromRow = (r: Select<typeof schema.studioSettings>): StudioSettings => ({
   businessType: r.businessType,
+  agenda: r.agenda,
   sessionMinutes: r.sessionMinutes,
   breakMinutes: r.breakMinutes,
   capacity: r.capacity,
@@ -83,6 +87,60 @@ export const professionalFromRow = (r: Select<typeof schema.professionals>): Pro
   start: r.startTime,
   end: r.endTime,
   pause: r.pause,
+});
+
+export const appointmentToRow = (userId: string, a: Appointment): Insert<typeof schema.appointments> => ({
+  userId,
+  id: a.id,
+  date: a.date,
+  startTime: a.start,
+  minutes: a.minutes,
+  professionalId: a.professionalId,
+  serviceId: a.serviceId,
+  serviceName: a.serviceName,
+  price: a.price,
+  studentId: a.studentId,
+  guestName: a.guestName,
+  status: a.status,
+  standingId: a.standingId,
+});
+
+export const appointmentFromRow = (r: Select<typeof schema.appointments>): Appointment => ({
+  id: r.id,
+  date: r.date,
+  start: r.startTime,
+  minutes: r.minutes,
+  professionalId: r.professionalId,
+  serviceId: r.serviceId,
+  serviceName: r.serviceName,
+  price: Number(r.price),
+  studentId: r.studentId,
+  guestName: r.guestName,
+  status: r.status,
+  standingId: r.standingId,
+});
+
+export const standingToRow = (userId: string, s: Standing): Insert<typeof schema.standings> => ({
+  userId,
+  id: s.id,
+  studentId: s.studentId,
+  professionalId: s.professionalId,
+  serviceId: s.serviceId,
+  minutes: s.minutes,
+  weekday: s.weekday,
+  startTime: s.start,
+  since: s.since,
+});
+
+export const standingFromRow = (r: Select<typeof schema.standings>): Standing => ({
+  id: r.id,
+  studentId: r.studentId,
+  professionalId: r.professionalId,
+  serviceId: r.serviceId,
+  minutes: r.minutes,
+  weekday: r.weekday,
+  start: r.startTime,
+  since: r.since,
 });
 
 export const slotToRow = (userId: string, s: ClassSlot): Insert<typeof schema.slots> => ({

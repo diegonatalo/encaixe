@@ -11,6 +11,9 @@ import { paymentKey, type StudioChanges } from "@/lib/studio-changes";
 export const newReferences = ({ upsert, before }: StudioChanges) => {
   const studentIds = new Set<string>();
   const slotIds = new Set<string>();
+  const professionalIds = new Set<string>();
+  const serviceIds = new Set<string>();
+  const standingIds = new Set<string>();
   const bookingsBefore = new Map(before.bookings.map((b) => [b.id, b]));
   for (const booking of upsert.bookings) {
     const was = bookingsBefore.get(booking.id);
@@ -25,8 +28,31 @@ export const newReferences = ({ upsert, before }: StudioChanges) => {
     const had = new Set(studentsBefore.get(student.id)?.slotIds ?? []);
     for (const id of student.slotIds) if (!had.has(id)) slotIds.add(id);
   }
+  const appointmentsBefore = new Map(before.appointments.map((a) => [a.id, a]));
+  for (const a of upsert.appointments) {
+    const was = appointmentsBefore.get(a.id);
+    if (a.studentId && a.studentId !== was?.studentId) studentIds.add(a.studentId);
+    if (a.professionalId !== was?.professionalId) professionalIds.add(a.professionalId);
+    if (a.standingId && a.standingId !== was?.standingId) standingIds.add(a.standingId);
+  }
+  const standingsBefore = new Map(before.standings.map((s) => [s.id, s]));
+  for (const s of upsert.standings) {
+    const was = standingsBefore.get(s.id);
+    if (s.studentId !== was?.studentId) studentIds.add(s.studentId);
+    if (s.professionalId !== was?.professionalId) professionalIds.add(s.professionalId);
+    if (s.serviceId !== was?.serviceId) serviceIds.add(s.serviceId);
+  }
   // what the batch itself creates exists after it
   for (const student of upsert.students) studentIds.delete(student.id);
   for (const slot of upsert.slots) slotIds.delete(slot.id);
-  return { studentIds: [...studentIds], slotIds: [...slotIds] };
+  for (const professional of upsert.professionals) professionalIds.delete(professional.id);
+  for (const service of upsert.services) serviceIds.delete(service.id);
+  for (const standing of upsert.standings) standingIds.delete(standing.id);
+  return {
+    studentIds: [...studentIds],
+    slotIds: [...slotIds],
+    professionalIds: [...professionalIds],
+    serviceIds: [...serviceIds],
+    standingIds: [...standingIds],
+  };
 };

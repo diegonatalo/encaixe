@@ -55,7 +55,7 @@ export const StudioProvider = ({ initialData, account: initialAccount, save, loa
 const REFUSALS: Record<Refusal, string> = {
   conflict: "Este dado mudou em outro aparelho, e a sua última alteração não foi salva. Copie o que você escreveu.",
   full:
-    "Não havia vaga ou crédito de reposição para a sua última alteração, e ela não foi salva. A agenda pode ter mudado em outro aparelho.",
+    "Não havia vaga, horário livre ou crédito de reposição para a sua última alteração, e ela não foi salva. A agenda pode ter mudado em outro aparelho.",
   limit:
     "A conta chegou ao limite de registros, e a sua última alteração não foi salva. Exclua o que não usa mais para liberar espaço.",
   invalid: "O servidor não aceitou a sua última alteração, e ela não foi salva. Copie o que você escreveu.",

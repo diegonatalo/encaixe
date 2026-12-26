@@ -16,12 +16,12 @@ vi.mock("@/lib/account-rate-limit", () => ({ consumeRateLimit }));
 import { reloadStudio, saveChanges } from "./actions";
 import { DEFAULT_SETTINGS } from "@/lib/constants";
 import { creditTotal } from "@/lib/credits";
-import { blockedPeriods, bookings, payments, plans, professionals, services, slots, students, studioSettings } from "@/lib/db/schema";
+import { appointments, blockedPeriods, bookings, payments, plans, professionals, services, slots, standings, students, studioSettings } from "@/lib/db/schema";
 import { ACCOUNT_LIMITS, SAVE_RATE } from "@/lib/limits";
 import { removeUpcomingBookingsOfSlot } from "@/lib/schedule";
 import { diffStudio, type StudioState } from "@/lib/studio-changes";
-import type { Booking, ClassSlot, Plan, Professional, Service, Student } from "@/types/pilates";
-import { bookingFromRow, bookingToRow, planToRow, professionalToRow, serviceToRow, settingsToRow, slotToRow, studentToRow } from "./rows";
+import type { Appointment, Booking, ClassSlot, Plan, Professional, Service, Standing, Student } from "@/types/pilates";
+import { appointmentToRow, bookingFromRow, bookingToRow, planToRow, professionalToRow, serviceToRow, settingsToRow, slotToRow, standingToRow, studentToRow } from "./rows";
 
 const base = { ...createEmptyStudent("a", "2026-01-01"), name: "Ana" };
 
@@ -284,7 +284,7 @@ describe("saveChanges", () => {
     /** O que a tela mostra, e o banco com isso mais o que o outro aparelho gravou depois. */
     const studio = (screen: Booking[], otherDevice: Booking[] = [], others: Student[] = []) => {
       const state: StudioState = {
-        settings: DEFAULT_SETTINGS, plans: [], slots: grid, students: [ana, ...others], bookings: screen, blockedPeriods: [], payments: [], services: [], professionals: [],
+        settings: DEFAULT_SETTINGS, plans: [], slots: grid, students: [ana, ...others], bookings: screen, blockedPeriods: [], payments: [], services: [], professionals: [], appointments: [], standings: [],
       };
       const tables = new Map<unknown, Record<string, unknown>[]>([
         [studioSettings, [settingsRow(3)]],
@@ -446,6 +446,108 @@ describe("saveChanges", () => {
       const changes = emptyChanges();
       changes.upsert.professionals.push(caio);
       expect(await saveChanges("u1", changes)).toBe("limit");
+    });
+  });
+
+  describe("agenda por serviço", () => {
+    const corte: Service = { id: "s", name: "Corte", minutes: 40, price: 50 };
+    const caio: Professional = { id: "c", name: "Caio", weekdays: [5], start: "09:00", end: "19:00", pause: null };
+    // 08/01/2027 é sexta
+    const visit = (id: string, start: string, more: Partial<Appointment> = {}): Appointment => ({
+      id, date: "2027-01-08", start, minutes: 40, professionalId: "c", serviceId: "s", serviceName: "Corte", price: 50,
+      studentId: null, guestName: "Rui", status: "scheduled", standingId: null, ...more,
+    });
+    const weekly: Standing = {
+      id: "f", studentId: "a", professionalId: "c", serviceId: "s", minutes: 40, weekday: 5, start: "10:00", since: "2027-01-01",
+    };
+    const account = (saved: { visits?: Appointment[]; weekly?: Standing[]; active?: boolean; services?: Service[] } = {}) => {
+      const tables = new Map<unknown, Record<string, unknown>[]>([
+        [studioSettings, [settingsToRow("u1", { ...DEFAULT_SETTINGS, businessType: "barber", agenda: "service" })]],
+        [services, (saved.services ?? [corte]).map((x) => serviceToRow("u1", x))],
+        [professionals, [professionalToRow("u1", caio)]],
+        [students, [studentToRow("u1", { ...base, active: saved.active ?? true })]],
+        [appointments, (saved.visits ?? []).map((x) => appointmentToRow("u1", x))],
+        [standings, (saved.weekly ?? []).map((x) => standingToRow("u1", x))],
+      ]);
+      memoryTx(tables);
+      return tables;
+    };
+    const adding = (...list: Appointment[]) => {
+      const changes = emptyChanges();
+      changes.upsert.appointments.push(...list);
+      return changes;
+    };
+
+    it("grava dois atendimentos seguidos", async () => {
+      const tables = account({ visits: [visit("v1", "10:00")] });
+      expect(await saveChanges("u1", adding(visit("v2", "10:40")))).toBe("saved");
+      expect(tables.get(appointments)).toHaveLength(2);
+    });
+
+    it("recusa o segundo atendimento do profissional na mesma hora", async () => {
+      account({ visits: [visit("v1", "10:00")] });
+      expect(await saveChanges("u1", adding(visit("v2", "10:20")))).toBe("full");
+    });
+
+    it("recusa o atendimento em cima de um cliente fixo, e aceita se ele desmarcou o dia", async () => {
+      account({ weekly: [weekly] });
+      expect(await saveChanges("u1", adding(visit("v", "10:20")))).toBe("full");
+      const off = visit("f:2027-01-08", "10:00", { studentId: "a", guestName: null, status: "cancelled", standingId: "f" });
+      account({ weekly: [weekly], visits: [off] });
+      expect(await saveChanges("u1", adding(visit("v", "10:20")))).toBe("saved");
+    });
+
+    it("recusa marcar de novo o dia do cliente fixo que já foi ocupado", async () => {
+      const off = visit("f:2027-01-08", "10:00", { studentId: "a", guestName: null, status: "cancelled", standingId: "f" });
+      account({ weekly: [weekly], visits: [off, visit("v", "10:20")] });
+      const changes = emptyChanges();
+      changes.remove.appointments.push(off.id);
+      changes.before.appointments.push(off);
+      expect(await saveChanges("u1", changes)).toBe("full");
+    });
+
+    it("recusa reativar a ficha cujo horário fixo foi ocupado", async () => {
+      account({ active: false, weekly: [weekly], visits: [visit("v", "10:20")] });
+      const changes = emptyChanges();
+      changes.upsert.students.push({ ...base, active: true });
+      changes.before.students.push({ ...base, active: false });
+      expect(await saveChanges("u1", changes)).toBe("full");
+    });
+
+    it("um conflito que já estava salvo não impede de marcar a presença", async () => {
+      const old = [visit("v1", "10:00"), visit("v2", "10:20")];
+      account({ visits: old });
+      const changes = adding({ ...old[0], status: "present" });
+      changes.before.appointments.push(old[0]);
+      expect(await saveChanges("u1", changes)).toBe("saved");
+    });
+
+    it("recusa o cliente fixo de um serviço que outro aparelho excluiu", async () => {
+      account({ services: [] });
+      const changes = emptyChanges();
+      changes.upsert.standings.push(weekly);
+      expect(await saveChanges("u1", changes)).toBe("conflict");
+    });
+
+    it("não exclui o profissional nem o serviço que ganhou um cliente fixo em outro aparelho", async () => {
+      account({ weekly: [weekly] });
+      const team = emptyChanges();
+      team.remove.professionals.push("c");
+      team.before.professionals.push(caio);
+      expect(await saveChanges("u1", team)).toBe("conflict");
+      const work = emptyChanges();
+      work.remove.services.push("s");
+      work.before.services.push(corte);
+      expect(await saveChanges("u1", work)).toBe("conflict");
+    });
+
+    it("não troca o tipo de agenda de uma conta com dados", async () => {
+      account();
+      const settings = { ...DEFAULT_SETTINGS, businessType: "barber" as const, agenda: "service" as const };
+      const changes = emptyChanges();
+      changes.settings = { ...settings, businessType: "pilates", agenda: "grid" };
+      changes.before.settings = settings;
+      expect(await saveChanges("u1", changes)).toBe("conflict");
     });
   });
 

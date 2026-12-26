@@ -13,6 +13,7 @@ import {
   timestamp,
 } from "drizzle-orm/pg-core";
 import type {
+  AgendaKind,
   BookingKind,
   BusinessType,
   BookingStatus,
@@ -125,6 +126,8 @@ export const studioSettings = pgTable("studio_settings", {
   userId: owner().primaryKey(),
   /** null until the account picks its business on the first visit */
   businessType: text("business_type").$type<BusinessType>(),
+  /** Accounts from before the agenda by service stay on the grid. */
+  agenda: text("agenda").$type<AgendaKind>().notNull().default("grid"),
   sessionMinutes: integer("session_minutes").notNull(),
   breakMinutes: integer("break_minutes").notNull(),
   capacity: integer("capacity").notNull(),
@@ -170,6 +173,44 @@ export const professionals = pgTable(
     startTime: text("start_time").notNull(),
     endTime: text("end_time").notNull(),
     pause: jsonb("pause").$type<Professional["pause"]>(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.id] })],
+);
+
+/** Visits of the agenda by service. No foreign keys: the past stays when a professional leaves. */
+export const appointments = pgTable(
+  "appointments",
+  {
+    userId: owner(),
+    id: text("id").notNull(),
+    date: date("date").notNull(),
+    startTime: text("start_time").notNull(),
+    minutes: integer("minutes").notNull(),
+    professionalId: text("professional_id").notNull(),
+    serviceId: text("service_id").notNull(),
+    serviceName: text("service_name").notNull(),
+    price: money("price").notNull(),
+    studentId: text("student_id"),
+    guestName: text("guest_name"),
+    status: text("status").$type<BookingStatus>().notNull(),
+    standingId: text("standing_id"),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.id] }), index("appointments_user_id_date_idx").on(t.userId, t.date)],
+);
+
+/** Who comes every week at the same time, in the agenda by service. */
+export const standings = pgTable(
+  "standings",
+  {
+    userId: owner(),
+    id: text("id").notNull(),
+    studentId: text("student_id").notNull(),
+    professionalId: text("professional_id").notNull(),
+    serviceId: text("service_id").notNull(),
+    minutes: integer("minutes").notNull(),
+    weekday: smallint("weekday").$type<Weekday>().notNull(),
+    startTime: text("start_time").notNull(),
+    since: date("since").notNull(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.id] })],
 );

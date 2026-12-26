@@ -217,7 +217,7 @@ describe("serviços e equipe", () => {
   it("aceita o lote de uma aba aberta antes de as duas listas existirem", () => {
     const { before, upsert, remove } = emptyChanges();
     const old = <T extends object>(lists: T) =>
-      Object.fromEntries(Object.entries(lists).filter(([key]) => key !== "services" && key !== "professionals"));
+      Object.fromEntries(Object.entries(lists).filter(([key]) => !["services", "professionals", "appointments", "standings"].includes(key)));
     upsert.slots.push({ id: "s1", weekday: 1, startTime: "08:00" });
     const parsed = parseChanges({ before: old(before), upsert: old(upsert), remove: old(remove) });
     expect(parsed).toEqual({ before, upsert, remove });

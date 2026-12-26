@@ -103,7 +103,8 @@ export const PrivacyPage = () => (
                   outra pessoa, informado pelo cliente).
                 </li>
                 <li>
-                  <strong>Presenças, faltas e pagamentos</strong> de cada cliente.
+                  <strong>Presenças, faltas e pagamentos</strong> de cada cliente e, na agenda por serviço, o que foi
+                  marcado: serviço, preço, dia, hora, profissional e horário fixo.
                 </li>
                 <li>
                   <strong>O nome de quem faz aula experimental ou vem avulso</strong>, que não tem ficha.

@@ -18,7 +18,7 @@ import { SITE_NAME } from "@/lib/site";
 export const AccountScreen = () => {
   const id = useId();
   const account = useAccount();
-  const { settings, slots, chooseBusiness, plans, students, bookings, blockedPeriods, payments, services, professionals, business } = useStudio();
+  const { settings, slots, chooseBusiness, plans, students, bookings, blockedPeriods, payments, services, professionals, appointments, standings, business } = useStudio();
 
   // uma conta que trocou de ramo pode ter fichas de saúde do ramo anterior
   const sensitive = hasModule(business, "healthRecord") || students.some(hasHealthData);
@@ -26,7 +26,7 @@ export const AccountScreen = () => {
   /** Os dados do app e da conta, num arquivo JSON (portabilidade, LGPD art. 18, V). */
   const makeFile = () => {
     const exportedAt = todayKey(settings.timeZone);
-    const data = accountExport(account, { settings, plans, slots, students, bookings, blockedPeriods, payments, services, professionals }, exportedAt);
+    const data = accountExport(account, { settings, plans, slots, students, bookings, blockedPeriods, payments, services, professionals, appointments, standings }, exportedAt);
     return {
       name: exportFileName([SITE_NAME, "dados"], exportedAt, "json"),
       content: `${JSON.stringify(data, null, 2)}\n`,
@@ -43,8 +43,8 @@ export const AccountScreen = () => {
           Seus dados
         </h2>
         <p className="text-sm text-muted">
-          Um arquivo com os dados do app e da conta: nome e e-mail, configurações, horários, planos, fichas, agenda,
-          datas bloqueadas e pagamentos. Para entregar a ficha de um {business.client.one}, use &quot;Baixar ficha&quot; na ficha dele.
+          Um arquivo com os dados do app e da conta: nome e e-mail, configurações, horários, planos, serviços, equipe,
+          fichas, agenda, datas bloqueadas e pagamentos. Para entregar a ficha de um {business.client.one}, use &quot;Baixar ficha&quot; na ficha dele.
           Veja também a{" "}
           <Link href="/privacidade" className="font-medium text-fg underline underline-offset-2">
             política de privacidade
@@ -72,6 +72,7 @@ export const AccountScreen = () => {
           Muda os nomes no app e os campos da ficha. Nada do que já foi cadastrado é apagado: o que o novo tipo não
           usa, como os dados de saúde, continua na ficha de quem já tinha, e dá para apagar por lá.
           {slots.length > 0 ? " A duração e as vagas dos horários continuam como estão." : ""}
+          {" "}O tipo de agenda, com vagas por horário ou com a duração de cada serviço, só muda enquanto a conta está vazia.
         </p>
         <BusinessPicker
           legend="Ramo"

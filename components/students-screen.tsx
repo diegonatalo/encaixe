@@ -10,6 +10,7 @@ import { BUTTON_PRIMARY, CARD, INPUT_CLASS } from "@/components/form-styles";
 import { PaymentToolbar } from "@/components/payment-toolbar";
 import { StudentForm } from "@/components/student-form";
 import { StudentRow } from "@/components/student-row";
+import { formatStanding } from "@/lib/appointments";
 import { countOf, hasModule } from "@/lib/business";
 import { cn } from "@/lib/cn";
 import { useHoldReload, useStudio } from "@/hooks/use-studio";
@@ -39,7 +40,16 @@ export const StudentsScreen = () => {
     plans,
     settings,
     business,
+    services,
+    professionals,
+    appointments,
+    standings,
   } = useStudio();
+  /** Os horários fixos de alguém na agenda por serviço, em texto; `undefined` na grade. */
+  const weeklyOf = (studentId: string) =>
+    settings.agenda === "service"
+      ? standings.filter((s) => s.studentId === studentId).map((s) => formatStanding(s, professionals, services))
+      : undefined;
   const today = useStudioToday(settings.timeZone);
   const [creating, setCreating] = useState<Student | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -48,7 +58,7 @@ export const StudentsScreen = () => {
   const [onlyUnpaid, setOnlyUnpaid] = useState(false);
   /** O aviso de inativos fica na tela depois de apagar a última ficha dele, para o foco não se perder. */
   const [cleaningUp, setCleaningUp] = useState(false);
-  const inactive = today ? inactiveStudents(students, bookings, payments, today) : [];
+  const inactive = today ? inactiveStudents(students, [...bookings, ...appointments], payments, today) : [];
 
   const month = pickedMonth ?? (today ? monthOf(today) : null);
   const current =
@@ -136,6 +146,7 @@ export const StudentsScreen = () => {
           plans={plans}
           settings={settings}
           students={students}
+          weekly={weeklyOf(current.id)}
           credits={creditBalance(current.id, bookings)}
           onSave={(student) => {
             const problem = saveStudent(student);
@@ -153,7 +164,7 @@ export const StudentsScreen = () => {
               name: exportFileName(["ficha", student.name], exportedAt, "txt"),
               content: studentRecordText(student, {
                 business,
-                state: { slots, plans, bookings, payments, settings },
+                state: { slots, plans, bookings, payments, settings, services, professionals, appointments, standings },
                 exportedAt,
                 siteName: SITE_NAME,
               }),
@@ -256,6 +267,7 @@ export const StudentsScreen = () => {
                 student={student}
                 slots={slots}
                 plans={plans}
+                weekly={weeklyOf(student.id)}
                 credits={hasModule(business, "makeup") ? creditBalance(student.id, bookings) : 0}
                 status={status}
                 payment={month ? findPayment(payments, student.id, month) : null}

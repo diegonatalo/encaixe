@@ -4,7 +4,7 @@ import { createEmptyStudent } from "@/lib/students";
 import type { Booking, ClassSlot, MonthlyPayment, Plan, Student, StudioSettings } from "@/types/pilates";
 
 const plan: Plan = { id: "p", name: "2x", weeklyClasses: 2, amount: 200 };
-const settings: StudioSettings = { businessType: "pilates", sessionMinutes: 50, breakMinutes: 10, capacity: 3, timeZone: "America/Sao_Paulo" };
+const settings: StudioSettings = { businessType: "pilates", agenda: "grid", sessionMinutes: 50, breakMinutes: 10, capacity: 3, timeZone: "America/Sao_Paulo" };
 const payment: MonthlyPayment = { studentId: "a", month: "2026-11", paid: true, paidAt: "2026-11-05", amount: 200 };
 const booking: Booking = {
   id: "b1",

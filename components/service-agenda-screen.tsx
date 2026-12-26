@@ -1,0 +1,224 @@
+"use client";
+
+import Link from "next/link";
+import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { AgendaHeader } from "@/components/agenda-header";
+import { AppointmentDetails } from "@/components/appointment-details";
+import { AppointmentForm } from "@/components/appointment-form";
+import { DayTimeline } from "@/components/day-timeline";
+import { EmptyState } from "@/components/empty-state";
+import { BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, LINK_BUTTON } from "@/components/form-styles";
+import { useHoldReload, useStudio } from "@/hooks/use-studio";
+import { useStudioMinutes, useStudioToday } from "@/hooks/use-studio-today";
+import { appointmentsOn, blockOn, cancelledOn, formatRange, rangeOf, workingRanges } from "@/lib/appointments";
+import type { Appointment } from "@/types/pilates";
+
+type Opened =
+  | { view: "new"; from: { professionalId: string; start: number } | null }
+  /** Só o id: a presença marcada em outro aparelho aparece aqui também. */
+  | { view: "visit"; id: string };
+
+/** Agenda por serviço: o dia de cada profissional, com o tempo livre à vista. */
+export const ServiceAgendaScreen = () => {
+  const studio = useStudio();
+  const { students, services, professionals, appointments, standings, blockedPeriods, settings, business } = studio;
+  const today = useStudioToday(settings.timeZone);
+  const minutes = useStudioMinutes(settings.timeZone);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [opened, setOpened] = useState<Opened | null>(null);
+  /** Aviso do que acabou de acontecer, lido pelo leitor de tela. */
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const dayRef = useRef<HTMLHeadingElement>(null);
+  useHoldReload("appointment", opened?.view === "new");
+  const selected = picked ?? today;
+
+  if (!selected || !today) {
+    return (
+      <main>
+        <h1 className="text-3xl font-semibold">Agenda</h1>
+      </main>
+    );
+  }
+
+  const data = { appointments, standings, services, students, blockedPeriods };
+  const items = appointmentsOn(selected, data);
+  const cancelled = cancelledOn(selected, appointments);
+  const block = blockOn(selected, blockedPeriods);
+  const now = selected === today ? minutes : null;
+  const past = selected < today;
+  const nameOf = (a: Appointment) =>
+    a.guestName ?? students.find((s) => s.id === a.studentId)?.name ?? business.client.One;
+  const visit = opened?.view === "visit" ? items.find((a) => a.id === opened.id) : undefined;
+
+  /** Volta para a agenda: o foco vai para o atendimento que estava aberto ou para o título do dia. */
+  const close = (message = "", focusId: string | null = null) => {
+    flushSync(() => {
+      setOpened(null);
+      setNotice(message);
+      setError(null);
+    });
+    const target = focusId ? document.querySelector<HTMLElement>(`[data-appointment="${CSS.escape(focusId)}"]`) : null;
+    // no celular a coluna dele pode estar escondida
+    if (target?.offsetParent) target.focus();
+    else dayRef.current?.focus();
+  };
+
+  const pickDate = (date: string | null) => {
+    setPicked(date);
+    setNotice("");
+    setError(null);
+  };
+
+  // a região existe nas três telas, para o aviso ser lido ao voltar
+  const status = (
+    <p role="status" className="sr-only">
+      {notice}
+    </p>
+  );
+
+  if (opened?.view === "new") {
+    return (
+      <main>
+        {status}
+        <AppointmentForm
+          date={selected}
+          from={opened.from}
+          items={items}
+          professionals={professionals}
+          services={services}
+          students={students}
+          now={now}
+          onSave={(draft) => {
+            const problem = studio.addAppointment(draft);
+            if (!problem) close("Atendimento marcado.");
+            return problem;
+          }}
+          onCancel={() => close()}
+        />
+      </main>
+    );
+  }
+
+  if (visit) {
+    return (
+      <main>
+        {status}
+        <AppointmentDetails
+          appointment={visit}
+          name={nameOf(visit)}
+          professionalName={professionals.find((p) => p.id === visit.professionalId)?.name ?? "quem saiu da equipe"}
+          student={students.find((s) => s.id === visit.studentId) ?? null}
+          weekly={standings.some((s) => s.id === visit.standingId)}
+          onStatus={(next) => studio.markAppointment(visit, next)}
+          onCancelVisit={() => {
+            studio.cancelAppointment(visit);
+            close(`${nameOf(visit)} desmarcado.`);
+          }}
+          onEndWeekly={() => {
+            if (visit.standingId) studio.endStanding(visit.standingId);
+            close(`Horário fixo de ${nameOf(visit)} encerrado.`);
+          }}
+          onClose={() => close("", visit.id)}
+        />
+      </main>
+    );
+  }
+
+  const ready = services.length > 0 && professionals.length > 0;
+  const working = items.length > 0 || professionals.some((p) => workingRanges(p, selected).length > 0);
+
+  return (
+    <main className="flex flex-col gap-6">
+      {status}
+      <AgendaHeader
+        subtitle="O dia de cada profissional e o tempo que sobra."
+        selected={selected}
+        today={today}
+        countFor={(date) => appointmentsOn(date, data).length}
+        onPick={pickDate}
+        dayRef={dayRef}
+        action={
+          ready && !block ? (
+            <button type="button" className={BUTTON_PRIMARY} onClick={() => setOpened({ view: "new", from: null })}>
+              Novo atendimento
+            </button>
+          ) : null
+        }
+      />
+
+      {block ? (
+        <p className="rounded-xl bg-warn-soft px-3.5 py-2.5 text-sm text-warn-soft-fg">
+          Dia bloqueado{block.reason ? `: ${block.reason}` : ""}. Quem tem horário fixo não aparece
+          {items.length > 0 ? ", e quem já estava marcado precisa ser avisado" : ""}.
+        </p>
+      ) : null}
+      {past && standings.length > 0 ? (
+        <p className="text-sm text-muted">
+          De quem tem horário fixo, só a presença ou a falta marcada fica no histórico. Quem ficou sem marcar aparece
+          aqui enquanto o horário fixo existir.
+        </p>
+      ) : null}
+
+      {!ready && items.length === 0 ? (
+        <EmptyState title="Falta pouco para abrir a agenda">
+          Cadastre os serviços, com a duração de cada um, e quem atende na aba{" "}
+          <Link href="/app/servicos" className={LINK_BUTTON}>
+            Serviços
+          </Link>
+          .
+        </EmptyState>
+      ) : !working || (block && items.length === 0) ? (
+        <EmptyState title={block ? "Sem atendimentos neste dia" : "Ninguém atende neste dia"}>
+          Aproveite para descansar.
+        </EmptyState>
+      ) : (
+        <DayTimeline
+          date={selected}
+          items={items}
+          professionals={professionals}
+          services={services}
+          nameOf={nameOf}
+          now={now}
+          past={past}
+          closed={past || block !== null}
+          onOpen={(a) => setOpened({ view: "visit", id: a.id })}
+          onFree={(professionalId, start) => setOpened({ view: "new", from: { professionalId, start } })}
+        />
+      )}
+
+      {cancelled.length > 0 ? (
+        <section aria-label="Desmarcados neste dia" className={`${CARD} flex flex-col gap-2 p-4 sm:p-5`}>
+          <h3 className="text-lg font-semibold">Desmarcados neste dia</h3>
+          <ul className="flex flex-col divide-y divide-line">
+            {cancelled.map((a) => (
+              <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <p className="min-w-0 wrap-break-word">
+                  <span className="font-semibold">{nameOf(a)}</span>{" "}
+                  <span className="text-sm text-muted">
+                    {formatRange(rangeOf(a))}, {a.serviceName}
+                  </span>
+                </p>
+                <button
+                  type="button"
+                  className={BUTTON_SECONDARY}
+                  onClick={() => {
+                    const problem = studio.restoreAppointment(a);
+                    if (problem) setError(problem);
+                    else close(`${nameOf(a)} marcado de novo.`, a.id);
+                  }}
+                >
+                  Marcar de novo <span className="sr-only">{nameOf(a)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <p role="alert" className="text-sm font-medium text-danger empty:hidden">
+            {error ?? ""}
+          </p>
+        </section>
+      ) : null}
+    </main>
+  );
+};

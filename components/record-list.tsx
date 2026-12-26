@@ -9,7 +9,8 @@ type Props = {
   /** O que cada linha é, para o leitor de tela e a pergunta: "serviço", "profissional". */
   noun: string;
   onEdit: (id: string) => void;
-  onRemove: (id: string) => void;
+  /** Devolve `false` quando não excluiu: a linha continua, e o foco volta para ela. */
+  onRemove: (id: string) => boolean;
   /** Recebe o foco quando a lista fica vazia. */
   headingRef: RefObject<HTMLElement | null>;
   listRef: RefObject<HTMLUListElement | null>;
@@ -37,11 +38,13 @@ export const RecordList = ({ items, noun, onEdit, onRemove, headingRef, listRef 
     const index = items.findIndex((item) => item.id === id);
     // o foco vai para a linha seguinte (ou a anterior, se era a última)
     const neighbor = items.filter((item) => item.id !== id)[Math.min(index, items.length - 2)];
+    let removed = false;
     flushSync(() => {
       setConfirmingId(null);
-      onRemove(id);
+      removed = onRemove(id);
     });
-    if (neighbor) focusRecord(listRef.current, neighbor.id, "edit");
+    if (!removed) focusRecord(listRef.current, id, "delete");
+    else if (neighbor) focusRecord(listRef.current, neighbor.id, "edit");
     else headingRef.current?.focus();
   };
 

@@ -20,6 +20,8 @@ type Props = {
   student: Student;
   slots: ClassSlot[];
   plans: Plan[];
+  /** Horários fixos da agenda por serviço, já em texto; na grade, vêm de `slots`. */
+  weekly?: string[];
   credits: number;
   status: PaymentStatus;
   /** O pagamento do mês mostrado, se já foi pago. */
@@ -52,6 +54,7 @@ export const StudentRow = ({
   student,
   slots,
   plans,
+  weekly,
   credits,
   status,
   payment,
@@ -79,7 +82,7 @@ export const StudentRow = ({
     badgeRef.current?.focus();
   };
 
-  const studentSlots = slots.filter((slot) => student.slotIds.includes(slot.id));
+  const fixed = weekly ?? slots.filter((slot) => student.slotIds.includes(slot.id)).map(formatSlotShort);
   const fee = student.monthlyFee;
   const badge =
     status === "not-billed" ? null : (
@@ -120,9 +123,7 @@ export const StudentRow = ({
             ) : null}
           </span>
           <span className="text-sm text-muted">
-            {studentSlots.length > 0
-              ? studentSlots.map(formatSlotShort).join(" · ")
-              : "Sem horário fixo"}
+            {fixed.length > 0 ? fixed.join(" · ") : "Sem horário fixo"}
           </span>
           {fee ? (
             <span className="text-sm text-muted">

@@ -49,8 +49,12 @@ export const ACCOUNT_LIMITS = {
   blockedPeriods: 500,
   services: 200,
   professionals: 50,
+  /** Weekly clients of the agenda by service. */
+  standings: 1000,
   /** Attendance, makeups and one-off visits dated in one calendar year. */
   bookingsPerYear: 20_000,
+  /** Visits of the agenda by service dated in one calendar year. */
+  appointmentsPerYear: 20_000,
   /** Payments of the months of one calendar year. */
   paymentsPerYear: 12_000,
 } as const;
@@ -59,6 +63,7 @@ export type AccountCounts = Partial<Record<keyof typeof ACCOUNT_LIMITS, number>>
   /** By year (`2026`). */
   bookingsByYear?: Record<string, number>;
   paymentsByYear?: Record<string, number>;
+  appointmentsByYear?: Record<string, number>;
 };
 
 /**
@@ -81,6 +86,8 @@ export const exceedsAccountLimits = (before: AccountCounts, after: AccountCounts
     grew(after.blockedPeriods, before.blockedPeriods, ACCOUNT_LIMITS.blockedPeriods) ||
     grew(after.services, before.services, ACCOUNT_LIMITS.services) ||
     grew(after.professionals, before.professionals, ACCOUNT_LIMITS.professionals) ||
+    grew(after.standings, before.standings, ACCOUNT_LIMITS.standings) ||
+    perYear(after.appointmentsByYear, before.appointmentsByYear, ACCOUNT_LIMITS.appointmentsPerYear) ||
     perYear(after.bookingsByYear, before.bookingsByYear, ACCOUNT_LIMITS.bookingsPerYear) ||
     perYear(after.paymentsByYear, before.paymentsByYear, ACCOUNT_LIMITS.paymentsPerYear)
   );

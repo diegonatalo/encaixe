@@ -4,6 +4,7 @@ import { DEFAULT_SETTINGS } from "@/lib/constants";
 import { todayKey } from "@/lib/dates";
 import { db } from "@/lib/db";
 import {
+  appointments,
   blockedPeriods,
   bookings,
   payments,
@@ -11,11 +12,13 @@ import {
   professionals,
   services,
   slots,
+  standings,
   students,
   studioSettings,
 } from "@/lib/db/schema";
 import type { StudioState } from "@/lib/studio-changes";
 import {
+  appointmentFromRow,
   blockedFromRow,
   bookingFromRow,
   paymentFromRow,
@@ -25,6 +28,7 @@ import {
   settingsFromRow,
   settingsToRow,
   slotFromRow,
+  standingFromRow,
   studentFromRow,
 } from "./rows";
 import { anonymizeOldGuests } from "./retention";
@@ -66,6 +70,8 @@ export async function loadStudio(userId: string): Promise<StudioState> {
       payments: await tx.select().from(payments).where(eq(payments.userId, userId)),
       services: await tx.select().from(services).where(eq(services.userId, userId)),
       professionals: await tx.select().from(professionals).where(eq(professionals.userId, userId)),
+      appointments: await tx.select().from(appointments).where(eq(appointments.userId, userId)),
+      standings: await tx.select().from(standings).where(eq(standings.userId, userId)),
     }),
     { isolationLevel: "repeatable read", accessMode: "read only" },
   );
@@ -85,5 +91,7 @@ export async function loadStudio(userId: string): Promise<StudioState> {
     payments: snapshot.payments.map(paymentFromRow),
     services: snapshot.services.map(serviceFromRow),
     professionals: snapshot.professionals.map(professionalFromRow),
+    appointments: snapshot.appointments.map(appointmentFromRow),
+    standings: snapshot.standings.map(standingFromRow),
   };
 }
