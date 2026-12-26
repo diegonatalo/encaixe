@@ -1,12 +1,20 @@
+import { isValidCommission } from "@/lib/cash";
 import { validateWorkHours, type WorkHours } from "@/lib/slot-generator";
 import { WEEKDAY_LABELS, WEEKDAY_ORDER } from "@/lib/slots";
 import type { Professional, Weekday } from "@/types/pilates";
 
-export type ProfessionalDraft = WorkHours & Pick<Professional, "name">;
+export type ProfessionalDraft = WorkHours & Pick<Professional, "name" | "commission">;
 
 /** Devolve a mensagem de erro, ou `null` se o profissional pode ser salvo. */
-export const validateProfessional = (draft: ProfessionalDraft): string | null =>
-  draft.name.trim() ? validateWorkHours(draft) : "Informe o nome do profissional.";
+export const validateProfessional = (draft: ProfessionalDraft): string | null => {
+  if (!draft.name.trim()) return "Informe o nome do profissional.";
+  if (!isValidCommission(draft.commission ?? 0)) return "A comissão deve ficar entre 0 e 100%, com até duas casas.";
+  return validateWorkHours(draft);
+};
+
+/** O horário de trabalho e, se houver, `· comissão de 50%`. */
+export const formatProfessional = (professional: Professional): string =>
+  `${formatWorkHours(professional)}${professional.commission ? ` · comissão de ${professional.commission.toLocaleString("pt-BR")}%` : ""}`;
 
 /** Os dias de segunda a domingo: a mesma escolha é sempre gravada igual. */
 export const sortWeekdays = (days: Weekday[]): Weekday[] => WEEKDAY_ORDER.filter((day) => days.includes(day));

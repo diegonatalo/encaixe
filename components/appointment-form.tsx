@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { flushSync } from "react-dom";
 import { Field } from "@/components/field";
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, INPUT_CLASS } from "@/components/form-styles";
+import { Option } from "@/components/option";
+import { PlacePicker, usePlace } from "@/components/place-picker";
 import { useBusiness, type AppointmentDraft } from "@/hooks/use-studio";
 import { openingsFor, weeklyLabel } from "@/lib/appointments";
 import { cn } from "@/lib/cn";
@@ -12,7 +14,6 @@ import { fieldOfError } from "@/lib/field-error";
 import { LIMITS } from "@/lib/limits";
 import { validateGuestName } from "@/lib/schedule";
 import { formatService } from "@/lib/services";
-import { formatMinutes } from "@/lib/settings";
 import { isValidTime, minutesToTime, timeToMinutes, WEEKDAY_LABELS } from "@/lib/slots";
 import type { Appointment, DateKey, Professional, Service, Student } from "@/types/pilates";
 
@@ -31,47 +32,11 @@ type Props = {
   onCancel: () => void;
 };
 
-const MAX_OPENINGS = 8;
-const OTHER = "other";
-
 /** Campo de cada erro, para o erro aparecer junto dele e o foco ir até ele. */
 const ERROR_FIELDS = {
   guest: ["Informe o nome de quem vem"],
   start: ["Informe a hora", "O atendimento precisa terminar"],
 } as const;
-
-const Option = ({
-  name,
-  checked,
-  onChange,
-  label,
-  detail,
-}: {
-  name: string;
-  checked: boolean;
-  onChange: () => void;
-  label: string;
-  detail?: ReactNode;
-}) => (
-  <label
-    className={cn(
-      "flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border px-3.5 py-2 has-focus-visible:outline-2 has-focus-visible:outline-primary",
-      checked ? "border-primary bg-primary-soft text-primary-soft-fg" : "border-line bg-surface hover:bg-surface-2",
-    )}
-  >
-    <input
-      type="radio"
-      name={name}
-      checked={checked}
-      onChange={onChange}
-      className="size-4 shrink-0 accent-[var(--primary)]"
-    />
-    <span className="flex min-w-0 flex-1 flex-wrap justify-between gap-x-3">
-      <span className="min-w-0 font-semibold wrap-break-word">{label}</span>{" "}
-      {detail ? <span className="text-sm">{detail}</span> : null}
-    </span>
-  </label>
-);
 
 /** Marca um atendimento: quem vem, o serviço e um dos lugares em que ele cabe no dia. */
 export const AppointmentForm = ({
@@ -100,9 +65,6 @@ export const AppointmentForm = ({
       );
     return (services.find(fits) ?? services[0]).id;
   });
-  const [place, setPlace] = useState<string | null>(from ? `${from.start}/${from.professionalId}` : null);
-  const [otherPro, setOtherPro] = useState(from?.professionalId ?? professionals[0].id);
-  const [otherStart, setOtherStart] = useState("");
   const [weekly, setWeekly] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const errorField = fieldOfError(error, ERROR_FIELDS);
@@ -116,24 +78,9 @@ export const AppointmentForm = ({
   }, []);
 
   const service = services.find((s) => s.id === serviceId) ?? services[0];
-  const openings = openingsFor(service.minutes, date, professionals, items, now ?? 0).map((o) => ({
-    ...o,
-    key: `${o.start}/${o.professional.id}`,
-  }));
-  const chosen = place === OTHER ? null : (openings.find((o) => o.key === place) ?? openings[0] ?? null);
-  // o espaço tocado na agenda aparece mesmo que haja muitos antes dele
-  const listed = openings.filter((o, index) => index < MAX_OPENINGS || o === chosen);
-  const professionalId = chosen?.professional.id ?? otherPro;
-  const start = chosen ? minutesToTime(chosen.start) : otherStart;
+  const place = usePlace({ minutes: service.minutes, date, items, professionals, now, from });
+  const { professionalId, start } = place;
   const day = WEEKDAY_LABELS[weekdayOf(date)];
-
-  /** Abre os campos já com o lugar que estava escolhido, para mudar só a hora. */
-  const pickOther = () => {
-    setPlace(OTHER);
-    if (!chosen) return;
-    setOtherPro(chosen.professional.id);
-    setOtherStart(minutesToTime(chosen.start));
-  };
 
   const showError = (problem: string) => {
     flushSync(() => setError(problem));
@@ -227,48 +174,7 @@ export const AppointmentForm = ({
         ))}
       </fieldset>
 
-      <fieldset className={SECTION}>
-        <legend className="px-1 font-display text-lg font-semibold">Onde cabe</legend>
-        {openings.length === 0 ? (
-          <p className="text-sm text-muted">
-            Nenhum espaço livre de {formatMinutes(service.minutes)} neste dia. Dá para marcar fora do expediente
-            informando a hora.
-          </p>
-        ) : null}
-        {listed.map((o) => (
-          <Option
-            key={o.key}
-            name={`${id}-place`}
-            checked={o === chosen}
-            onChange={() => setPlace(o.key)}
-            label={`${minutesToTime(o.start)} com ${o.professional.name}`}
-            detail={o.rest ? `sobram ${formatMinutes(o.rest)}` : "encaixe exato"}
-          />
-        ))}
-        <Option name={`${id}-place`} checked={!chosen} onChange={pickOther} label="Outro horário" />
-        {!chosen ? (
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Profissional">
-              <select className={INPUT_CLASS} value={otherPro} onChange={(e) => setOtherPro(e.target.value)}>
-                {professionals.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Field label="Hora" required error={errorField === "start" ? error : null}>
-              <input
-                ref={startRef}
-                type="time"
-                className={INPUT_CLASS}
-                value={otherStart}
-                onChange={(e) => setOtherStart(e.target.value)}
-              />
-            </Field>
-          </div>
-        ) : null}
-      </fieldset>
+      <PlacePicker place={place} error={errorField === "start" ? error : null} startRef={startRef} />
 
       {guest ? null : (
         <label className="flex items-start gap-3 text-sm font-medium">

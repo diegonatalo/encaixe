@@ -44,7 +44,12 @@ export type Plan = {
   weeklyClasses: number;
   /** Mensalidade em reais. */
   amount: number;
+  /** Só no clube da agenda por serviço: o que a mensalidade inclui por mês. */
+  club?: ClubPlan;
 };
+
+/** Clube: `visits` atendimentos do serviço por mês. */
+export type ClubPlan = { serviceId: string; visits: number };
 
 /** O que o profissional faz, na agenda por serviço: "Corte", 40 min, R$ 50. */
 export type Service = {
@@ -64,6 +69,8 @@ export type Professional = {
   end: TimeOfDay;
   /** Pausa no meio do expediente, como o almoço. */
   pause: { start: TimeOfDay; end: TimeOfDay } | null;
+  /** Percentual do valor de cada atendimento; sem o campo, não tem comissão. */
+  commission?: number;
 };
 
 /**
@@ -145,6 +152,20 @@ export type Appointment = {
   status: BookingStatus;
   /** O cliente fixo que gerou este atendimento; o id é `occurrenceId`. */
   standingId: string | null;
+  /** O recebimento; sem o campo, ainda não foi pago. */
+  payment?: VisitPayment;
+};
+
+export type PaymentMethod = "pix" | "card" | "cash" | "club";
+
+/** O recebimento de um atendimento da agenda por serviço. */
+export type VisitPayment = {
+  method: PaymentMethod;
+  /** O valor recebido. No clube, a parte da mensalidade que vale para a comissão. */
+  amount: number;
+  paidAt: DateKey;
+  /** Percentual do profissional no dia do recebimento: mudar depois não muda o passado. */
+  commission: number;
 };
 
 /** Cliente fixo da agenda por serviço: o mesmo horário toda semana, a partir de `since`. */

@@ -1,4 +1,5 @@
 import { formatStanding } from "@/lib/appointments";
+import { formatVisitPayment } from "@/lib/cash";
 import { recordFieldsOf, type BusinessConfig } from "@/lib/business";
 import { formatDateBr } from "@/lib/dates";
 import { formatCurrency, formatMonth } from "@/lib/payments";
@@ -131,6 +132,7 @@ export const studentRecordText = (student: Student, { business, state, exportedA
     const plan = findPlan(fee.planId, state.plans);
     const amount = feeAmount(fee, state.plans);
     field("Plano", plan?.name ?? "valor combinado");
+    if (plan?.club) field("Atendimentos incluídos por mês", String(plan.club.visits));
     field("Valor", amount === null ? "" : formatCurrency(amount));
     field("Dia de vencimento", String(fee.dueDay));
   }
@@ -153,7 +155,7 @@ export const studentRecordText = (student: Student, { business, state, exportedA
   for (const b of bookings) lines.push(`- ${formatDateBr(b.date)}: ${STATUS_LABELS[b.status]}${KIND_LABELS[b.kind]}`);
   for (const a of visits)
     lines.push(
-      `- ${formatDateBr(a.date)} às ${a.start}: ${a.serviceName} (${formatCurrency(a.price)}), ${VISIT_LABELS[a.status]}`,
+      `- ${formatDateBr(a.date)} às ${a.start}: ${a.serviceName} (${formatCurrency(a.price)}), ${VISIT_LABELS[a.status]}${a.payment ? `, pago: ${formatVisitPayment(a.payment)}` : ""}`,
     );
 
   return `${lines.join("\n")}\n`;

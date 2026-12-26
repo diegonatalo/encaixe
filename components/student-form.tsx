@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { ExportButton, type ExportFile } from "@/components/export-button";
 import { Field } from "@/components/field";
@@ -49,6 +49,8 @@ type Props = {
   students: Student[];
   /** Horários fixos da agenda por serviço, já em texto; `undefined` na grade. */
   weekly?: string[];
+  /** Últimos atendimentos e uso do clube, na agenda por serviço. */
+  history?: ReactNode;
   /** Saldo de reposições do aluno. */
   credits: number;
   /** Devolve a mensagem de erro se um horário fixo não tem vaga, ou `null` quando salvou. */
@@ -88,6 +90,7 @@ export const StudentForm = ({
   settings,
   students,
   weekly,
+  history,
   credits,
   onSave,
   onCancel,
@@ -457,6 +460,8 @@ export const StudentForm = ({
           </ul>
         )}
       </fieldset>
+
+      {history}
 
       {record ? (
         <fieldset className={SECTION}>

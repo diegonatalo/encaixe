@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
+import { AppointmentPayment } from "@/components/appointment-payment";
 import { Avatar } from "@/components/avatar";
 import { BADGE_PRIMARY, BUTTON_DANGER, BUTTON_SECONDARY, CARD, FOCUS_RING, LINK_BUTTON } from "@/components/form-styles";
 import { formatRange, rangeOf, weeklyLabel } from "@/lib/appointments";
@@ -10,7 +11,7 @@ import { formatDateBr, weekdayOf } from "@/lib/dates";
 import { formatService } from "@/lib/services";
 import { WEEKDAY_LABELS } from "@/lib/slots";
 import { whatsappLink } from "@/lib/students";
-import type { Appointment, BookingStatus, Student } from "@/types/pilates";
+import type { Appointment, BookingStatus, DateKey, Student } from "@/types/pilates";
 
 type Props = {
   appointment: Appointment;
@@ -20,6 +21,8 @@ type Props = {
   student: Student | null;
   /** O horário fixo ainda existe: dá para encerrar. */
   weekly: boolean;
+  today: DateKey;
+  onMove: () => void;
   onStatus: (status: BookingStatus) => void;
   /** Desmarca este atendimento (no fixo, só neste dia). */
   onCancelVisit: () => void;
@@ -36,6 +39,8 @@ export const AppointmentDetails = ({
   professionalName,
   student,
   weekly,
+  today,
+  onMove,
   onStatus,
   onCancelVisit,
   onEndWeekly,
@@ -142,6 +147,8 @@ export const AppointmentDetails = ({
         })}
       </div>
 
+      <AppointmentPayment appointment={appointment} student={student} today={today} />
+
       {asking ? (
         <div
           role="group"
@@ -151,7 +158,7 @@ export const AppointmentDetails = ({
         >
           <p>
             {asking === "weekly"
-              ? `Encerrar o horário fixo de ${name}? As próximas semanas ficam livres. Dos dias que já passaram, fica só o que teve presença ou falta marcada.`
+              ? `Encerrar o horário fixo de ${name}? As próximas semanas ficam livres. Dos dias que já passaram, fica só o que teve presença, falta ou recebimento.`
               : `Desmarcar ${name}? O horário fica livre${weekly ? ", e as outras semanas continuam marcadas" : ""}.`}
           </p>
           <div className="flex flex-wrap gap-2">
@@ -169,10 +176,19 @@ export const AppointmentDetails = ({
           </div>
         </div>
       ) : (
-        <div className="flex flex-wrap gap-2">
-          <button ref={visitRef} type="button" className={BUTTON_SECONDARY} onClick={() => ask("visit")}>
-            {weekly ? "Desmarcar só neste dia" : "Desmarcar atendimento"}
-          </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {appointment.payment ? (
+            <p className="w-full text-sm text-muted">Para mudar ou desmarcar, desfaça o recebimento antes.</p>
+          ) : (
+            <>
+              <button type="button" className={BUTTON_SECONDARY} onClick={onMove}>
+                Mudar horário
+              </button>
+              <button ref={visitRef} type="button" className={BUTTON_SECONDARY} onClick={() => ask("visit")}>
+                {weekly ? "Desmarcar só neste dia" : "Desmarcar atendimento"}
+              </button>
+            </>
+          )}
           {weekly ? (
             <button ref={weeklyRef} type="button" className={BUTTON_SECONDARY} onClick={() => ask("weekly")}>
               Encerrar horário fixo

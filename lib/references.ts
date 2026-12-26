@@ -42,6 +42,9 @@ export const newReferences = ({ upsert, before }: StudioChanges) => {
     if (s.professionalId !== was?.professionalId) professionalIds.add(s.professionalId);
     if (s.serviceId !== was?.serviceId) serviceIds.add(s.serviceId);
   }
+  const plansBefore = new Map(before.plans.map((p) => [p.id, p]));
+  for (const { id, club } of upsert.plans)
+    if (club && club.serviceId !== plansBefore.get(id)?.club?.serviceId) serviceIds.add(club.serviceId);
   // what the batch itself creates exists after it
   for (const student of upsert.students) studentIds.delete(student.id);
   for (const slot of upsert.slots) slotIds.delete(slot.id);

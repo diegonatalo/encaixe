@@ -10,12 +10,13 @@ import {
   withoutStanding,
   type Clash,
 } from "@/lib/appointments";
+import { clubOf, validateVisitPayment } from "@/lib/cash";
 import { businessOf, countOf, pickBusiness } from "@/lib/business";
 import { fullFixedSlot, type CapacityData } from "@/lib/capacity";
 import { formatDateBr, todayKey, weekdayOf } from "@/lib/dates";
 import { newId } from "@/lib/ids";
 import { ACCOUNT_LIMITS, accountLimitText } from "@/lib/limits";
-import { removePaymentsOfStudent, setPayment } from "@/lib/payments";
+import { formatMonth, monthOf, removePaymentsOfStudent, setPayment } from "@/lib/payments";
 import {
   feeAmount,
   sortPlans,
@@ -58,6 +59,7 @@ import type {
   Standing,
   Student,
   StudioSettings,
+  VisitPayment,
 } from "@/types/pilates";
 
 export const StudioContext = createContext<StudioStore | null>(null);
@@ -173,11 +175,13 @@ export const useStudio = () => {
     return null;
   };
 
-  /** Só exclui um serviço que nenhum cliente fixo usa. Devolve a mensagem de erro, ou `null`. */
+  /** Só exclui um serviço que nenhum cliente fixo nem clube usa. Devolve a mensagem de erro, ou `null`. */
   const removeService = (serviceId: string) => {
     const using = current().standings.filter((x) => x.serviceId === serviceId).length;
     if (using > 0)
       return `Este serviço está em ${using} ${using === 1 ? "horário fixo" : "horários fixos"}. Encerre ${using === 1 ? "ele" : "eles"} na agenda antes de excluir.`;
+    const club = current().plans.find((p) => p.club?.serviceId === serviceId);
+    if (club) return `Este serviço está no clube ${club.name}. Troque o serviço do clube antes de excluir.`;
     update((s) => ({ ...s, services: s.services.filter((x) => x.id !== serviceId) }));
     return null;
   };
@@ -187,12 +191,14 @@ export const useStudio = () => {
     if (!editingId && current().professionals.length >= ACCOUNT_LIMITS.professionals)
       return accountLimitText(ACCOUNT_LIMITS.professionals, "profissionais");
     const clean = { ...draft, name: draft.name.trim(), weekdays: sortWeekdays(draft.weekdays) };
+    // campo vazio ou zero: sem comissão
+    if (!clean.commission) delete clean.commission;
     const error = validateProfessional(clean);
     if (error) return error;
     update((s) => ({
       ...s,
       professionals: editingId
-        ? s.professionals.map((x) => (x.id === editingId ? { ...x, ...clean } : x))
+        ? s.professionals.map((x) => (x.id === editingId ? { id: x.id, ...clean } : x))
         : [...s.professionals, { id: newId(), ...clean }],
     }));
     return null;
@@ -271,6 +277,87 @@ export const useStudio = () => {
         : [...s.appointments, { ...appointment, status }],
     }));
 
+  /**
+   * Grava o recebimento de um atendimento, com a comissão de hoje do profissional; quem
+   * pagou veio. Devolve a mensagem de erro, ou `null` quando gravou.
+   */
+  const payAppointment = (
+    appointment: Appointment,
+    payment: Omit<VisitPayment, "commission">,
+  ): string | null => {
+    const s = current();
+    const today = todayKey(s.settings.timeZone);
+    if (payment.paidAt > today) return "A data do recebimento não pode ser depois de hoje.";
+    const commission = s.professionals.find((x) => x.id === appointment.professionalId)?.commission ?? 0;
+    const paid = { ...payment, commission };
+    if (payment.method === "club") {
+      const month = monthOf(appointment.date);
+      const student = s.students.find((x) => x.id === appointment.studentId) ?? null;
+      const club = clubOf(student, s.plans, month, s.appointments, appointment.id);
+      if (!club || club.club.serviceId !== appointment.serviceId) return "O clube desta ficha não inclui este serviço.";
+      if (club.left === 0) return `O clube já foi todo usado em ${formatMonth(month)}.`;
+      paid.amount = club.value;
+    }
+    const error = validateVisitPayment(paid, appointment);
+    if (error) return error;
+    const status =
+      appointment.status === "scheduled" && appointment.date <= today ? "present" : appointment.status;
+    const next = { ...appointment, status, payment: paid };
+    update((latest) => ({
+      ...latest,
+      appointments: latest.appointments.some((a) => a.id === next.id)
+        ? latest.appointments.map((a) => (a.id === next.id ? { ...a, status, payment: paid } : a))
+        : [...latest.appointments, next],
+    }));
+    return null;
+  };
+
+  /** Desfaz o recebimento; a presença fica. */
+  const undoPayment = (appointmentId: string) =>
+    update((s) => ({
+      ...s,
+      appointments: s.appointments.map((a) => {
+        if (a.id !== appointmentId) return a;
+        const rest = { ...a };
+        delete rest.payment;
+        return rest;
+      }),
+    }));
+
+  /**
+   * Muda o dia, a hora ou o profissional de um atendimento. O de um cliente fixo muda só
+   * naquela semana: em outro dia, o original fica desmarcado e entra um avulso no lugar.
+   * Devolve a mensagem de erro, ou `null` quando mudou.
+   */
+  const moveAppointment = (
+    appointment: Appointment,
+    to: Pick<Appointment, "date" | "start" | "professionalId">,
+  ): string | null => {
+    const s = current();
+    if (!s.professionals.some((x) => x.id === to.professionalId))
+      return "O profissional não existe mais. Volte e escolha de novo.";
+    const leavesDay = appointment.standingId !== null && to.date !== appointment.date;
+    const moved: Appointment = {
+      ...appointment,
+      ...to,
+      ...(leavesDay ? { id: newId(), standingId: null } : {}),
+      status: "scheduled",
+    };
+    const error = validateAppointment(moved);
+    if (error) return error;
+    const clash = clashOfAppointment(moved, s);
+    if (clash) return clashText(clash, moved.professionalId);
+    update((latest) => ({
+      ...latest,
+      appointments: [
+        ...latest.appointments.filter((a) => a.id !== appointment.id),
+        ...(leavesDay ? [{ ...appointment, status: "cancelled" as const }] : []),
+        moved,
+      ],
+    }));
+    return null;
+  };
+
   /** Desmarca: o de um cliente fixo fica como "desmarcado neste dia"; os outros são apagados. */
   const cancelAppointment = (appointment: Appointment) => {
     if (current().standings.some((x) => x.id === appointment.standingId)) return markAppointment(appointment, "cancelled");
@@ -279,8 +366,11 @@ export const useStudio = () => {
 
   /** Desfaz o "desmarcar só neste dia". Devolve a mensagem de erro se o horário já foi ocupado, ou `null`. */
   const restoreAppointment = (appointment: Appointment) => {
-    const clash = clashOfAppointment({ ...appointment, status: "scheduled" }, current());
-    if (clash) return clashText(clash, appointment.professionalId);
+    const standing = current().standings.find((x) => x.id === appointment.standingId);
+    // o fixo volta ao horário da regra, mesmo que a hora daquele dia tenha mudado antes
+    const { start, minutes, professionalId } = standing ?? appointment;
+    const clash = clashOfAppointment({ ...appointment, start, minutes, professionalId, status: "scheduled" }, current());
+    if (clash) return clashText(clash, professionalId);
     update((s) => ({ ...s, appointments: s.appointments.filter((a) => a.id !== appointment.id) }));
     return null;
   };
@@ -460,6 +550,9 @@ export const useStudio = () => {
     addAppointment,
     markAppointment,
     cancelAppointment,
+    payAppointment,
+    undoPayment,
+    moveAppointment,
     restoreAppointment,
     endStanding,
     slots,

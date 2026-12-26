@@ -1,7 +1,10 @@
 import { LIMITS } from "@/lib/limits";
 import type { MonthlyFee, Plan, Student } from "@/types/pilates";
 
-export type PlanDraft = Pick<Plan, "name" | "weeklyClasses" | "amount">;
+export type PlanDraft = Pick<Plan, "name" | "weeklyClasses" | "amount" | "club">;
+
+/** Quantos atendimentos por mês um clube pode incluir. */
+export const CLUB_VISITS = { min: 1, max: 31 } as const;
 
 /** Erro de um valor acima do teto, no plano e no valor combinado da ficha. */
 export const AMOUNT_TOO_HIGH = `O valor da mensalidade passou de R$ ${LIMITS.amount.toLocaleString("pt-BR")}.`;
@@ -23,6 +26,12 @@ export const validatePlanFields = (draft: PlanDraft, saved?: PlanDraft): string 
   if (!kept("amount") && (!Number.isFinite(draft.amount) || draft.amount <= 0))
     return "Informe um valor de mensalidade maior que zero.";
   if (!kept("amount") && draft.amount > LIMITS.amount) return AMOUNT_TOO_HIGH;
+  if (draft.club) {
+    const { serviceId, visits } = draft.club;
+    if (!serviceId) return "Escolha o serviço do clube.";
+    if (!Number.isInteger(visits) || visits < CLUB_VISITS.min || visits > CLUB_VISITS.max)
+      return `Os atendimentos por mês devem ficar entre ${CLUB_VISITS.min} e ${CLUB_VISITS.max}.`;
+  }
   return null;
 };
 

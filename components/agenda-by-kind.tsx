@@ -12,6 +12,23 @@ import { useStudio } from "@/hooks/use-studio";
 export const AgendaByKind = () =>
   useStudio().settings.agenda === "service" ? <ServiceAgendaScreen /> : <AgendaScreen />;
 
+/** O Caixa, que só existe na agenda por serviço. */
+export const ServiceOnly = ({ title, children }: { title: string; children: ReactNode }) => {
+  if (useStudio().settings.agenda === "service") return children;
+  return (
+    <main className="flex flex-col gap-6">
+      <h1 className="text-3xl font-semibold">{title}</h1>
+      <EmptyState title="A sua agenda não usa esta tela">
+        As mensalidades ficam na aba{" "}
+        <Link href="/app/alunos" className={LINK_BUTTON}>
+          das fichas
+        </Link>
+        .
+      </EmptyState>
+    </main>
+  );
+};
+
 /** Telas da grade (Horários e Planos), que saem do menu na agenda por serviço. */
 export const GridOnly = ({ title, children }: { title: string; children: ReactNode }) => {
   if (useStudio().settings.agenda === "grid") return children;
