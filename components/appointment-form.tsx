@@ -58,7 +58,7 @@ export const AppointmentForm = ({
     if (queued) return queued.entry.serviceId;
     if (!from) return services[0].id;
     const fits = (s: Service) =>
-      openingsFor(s.minutes, date, professionals, items, now ?? 0).some(
+      openingsFor(s, date, professionals, items, now ?? 0).some(
         (o) => o.professional.id === from.professionalId && o.start === from.start,
       );
     return (services.find(fits) ?? services[0]).id;
@@ -76,7 +76,7 @@ export const AppointmentForm = ({
   }, []);
 
   const service = services.find((s) => s.id === serviceId) ?? services[0];
-  const place = usePlace({ minutes: service.minutes, date, items, professionals, now, from });
+  const place = usePlace({ duration: service, date, items, professionals, now, from });
   const { professionalId, start } = place;
   const day = WEEKDAY_LABELS[weekdayOf(date)];
 

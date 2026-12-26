@@ -2,7 +2,7 @@ import { useId, useState, type RefObject } from "react";
 import { Field } from "@/components/field";
 import { CARD, INPUT_CLASS } from "@/components/form-styles";
 import { Option } from "@/components/option";
-import { openingsFor, type Opening } from "@/lib/appointments";
+import { openingsFor, type Duration, type Opening } from "@/lib/appointments";
 import { formatMinutes } from "@/lib/settings";
 import { minutesToTime } from "@/lib/slots";
 import type { Appointment, DateKey, Professional } from "@/types/pilates";
@@ -11,7 +11,8 @@ const MAX_OPENINGS = 8;
 const OTHER = "other";
 
 type Search = {
-  minutes: number;
+  /** Quanto dura o que vai ser marcado, e a pausa dele. */
+  duration: Duration;
   date: DateKey;
   items: Appointment[];
   professionals: Professional[];
@@ -33,11 +34,11 @@ const middleOpening = ({ professionalId, start }: { professionalId: string; star
 };
 
 /** O lugar escolhido para um atendimento: um espaço livre do dia ou outro horário. */
-export const usePlace = ({ minutes, date, items, professionals, now, from }: Search) => {
+export const usePlace = ({ duration, date, items, professionals, now, from }: Search) => {
   const [place, setPlace] = useState<string | null>(from ? `${from.start}/${from.professionalId}` : null);
   const [otherPro, setOtherPro] = useState(from?.professionalId ?? professionals[0]?.id ?? "");
   const [otherStart, setOtherStart] = useState(from ? minutesToTime(from.start) : "");
-  const found = openingsFor(minutes, date, professionals, items, now ?? 0);
+  const found = openingsFor(duration, date, professionals, items, now ?? 0);
   const middle = from ? middleOpening(from, found) : null;
   const openings = (middle ? [...found, middle].sort((a, b) => a.start - b.start) : found).map((o) => ({
     ...o,
@@ -54,7 +55,7 @@ export const usePlace = ({ minutes, date, items, professionals, now, from }: Sea
   };
 
   return {
-    minutes,
+    minutes: duration.minutes,
     professionals,
     openings,
     chosen,

@@ -14,7 +14,7 @@ import { QueueForm } from "@/components/queue-form";
 import { QueueSection } from "@/components/queue-section";
 import { useHoldReload, useStudio } from "@/hooks/use-studio";
 import { useStudioMinutes, useStudioToday } from "@/hooks/use-studio-today";
-import { appointmentsOn, blockOn, cancelledOn, formatRange, rangeOf, workingRanges } from "@/lib/appointments";
+import { appointmentsOn, blockOn, cancelledOn, formatRange, freeRanges, gapRange, rangeOf, servicesThatFit, workingRanges } from "@/lib/appointments";
 import { hasModule } from "@/lib/business";
 import { estimateQueue, queueOn, waitText } from "@/lib/queue";
 import type { Appointment, QueueEntry } from "@/types/pilates";
@@ -181,16 +181,30 @@ export const ServiceAgendaScreen = () => {
   }
 
   if (visit) {
+    // o tempo livre dentro da pausa: outra pessoa pode já estar nela, ou a hora ter passado
+    const gap = gapRange(visit);
+    const professional = professionals.find((p) => p.id === visit.professionalId);
+    const spot =
+      gap && professional && !past && !block
+        ? freeRanges(professional, selected, items, now ?? 0).find(
+            (r) => gap.start <= r.start && r.end <= gap.end && servicesThatFit(r.end - r.start, services).length > 0,
+          )
+        : undefined;
     return (
       <main>
         {status}
         <AppointmentDetails
           appointment={visit}
           name={nameOf(visit)}
-          professionalName={professionals.find((p) => p.id === visit.professionalId)?.name ?? "quem saiu da equipe"}
+          professionalName={professional?.name ?? "quem saiu da equipe"}
           student={students.find((s) => s.id === visit.studentId) ?? null}
           weekly={standings.some((s) => s.id === visit.standingId)}
           today={today}
+          onFillGap={
+            spot && professional
+              ? () => setOpened({ view: "new", from: { professionalId: professional.id, start: spot.start } })
+              : null
+          }
           onMove={() => setOpened({ view: "move", id: visit.id })}
           onStatus={(next) => studio.markAppointment(visit, next)}
           onCancelVisit={() => {

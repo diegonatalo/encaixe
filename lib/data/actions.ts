@@ -29,7 +29,7 @@ import { removeBookingsOfBlockedPeriod, removeBookingsOfSlotsLeft, removeUpcomin
 import { overlappingPairs } from "@/lib/settings";
 import { mergeStudent } from "@/lib/student-merge";
 import { same } from "@/lib/three-way";
-import { isAppointment, isProfessional, isStanding, parseChanges } from "@/lib/schema";
+import { isAppointment, isProfessional, isService, isStanding, parseChanges } from "@/lib/schema";
 import { paymentKey, type StudioChanges, type StudioState } from "@/lib/studio-changes";
 import { breaksPlans, mergeBookings, mergePayment, mergeRows, mergeSettings } from "@/lib/studio-merge";
 import type { SaveResult } from "@/lib/studio-store";
@@ -119,6 +119,8 @@ async function mergeOthers(tx: Tx, userId: string, { upsert, before }: StudioCha
   if (upsert.services.length) {
     const saved = await tx.select().from(services).where(eq(services.userId, userId));
     merged.services = orConflict(mergeRows(upsert.services, before.services, saved.map(serviceFromRow), (s) => s.id));
+    // shorter on one device and with a longer pause on the other: the pause no longer fits
+    if (!merged.services.every(isService)) throw new ConflictError();
   }
   if (upsert.professionals.length) {
     const saved = await tx.select().from(professionals).where(eq(professionals.userId, userId));
@@ -650,7 +652,7 @@ export async function saveChanges(owner: unknown, input: unknown): Promise<SaveR
         .values(part)
         .onConflictDoUpdate({
           target: [services.userId, services.id],
-          set: excluded(services, ["name", "minutes", "price"]),
+          set: excluded(services, ["name", "minutes", "price", "gap", "returnDays"]),
         });
     for (const part of chunks(upsert.professionals.map((p) => professionalToRow(userId, p))))
       await tx
@@ -666,7 +668,7 @@ export async function saveChanges(owner: unknown, input: unknown): Promise<SaveR
         .values(part)
         .onConflictDoUpdate({
           target: [standings.userId, standings.id],
-          set: excluded(standings, ["studentId", "professionalId", "serviceId", "minutes", "weekday", "startTime", "since"]),
+          set: excluded(standings, ["studentId", "professionalId", "serviceId", "minutes", "gap", "weekday", "startTime", "since"]),
         });
     for (const part of chunks(upsert.queue.map((q) => queueToRow(userId, q))))
       await tx
@@ -694,6 +696,7 @@ export async function saveChanges(owner: unknown, input: unknown): Promise<SaveR
             "guestName",
             "status",
             "standingId",
+            "gap",
             "payment",
           ]),
         });

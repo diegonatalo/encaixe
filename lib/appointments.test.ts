@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   appointmentsOn,
+  busyRanges,
   cancelledOn,
   clashOfAppointment,
   clashOfStanding,
@@ -90,7 +91,7 @@ describe("tempo livre", () => {
   });
 
   it("acha onde o serviço cabe, do mais cedo ao mais tarde", () => {
-    const found = openingsFor(60, FRIDAY, [caio, duda], appointmentsOn(FRIDAY, agenda()));
+    const found = openingsFor(combo, FRIDAY, [caio, duda], appointmentsOn(FRIDAY, agenda()));
     expect(found.map((o) => [o.professional.id, o.start, o.rest])).toEqual([["caio", 540, 40], ["duda", 600, 420], ["caio", 780, 240]]);
   });
 });
@@ -170,4 +171,59 @@ describe("encerrar e excluir", () => {
 it("escreve o horário fixo por extenso", () => {
   expect(formatStanding(igor, [caio], [combo])).toBe("Toda sexta às 10:40 com Caio, corte + barba");
   expect([weeklyLabel(6), weeklyLabel(0)]).toEqual(["Todo sábado", "Todo domingo"]);
+});
+
+describe("pausa no meio do serviço", () => {
+  // 14:00 às 16:00, com a cor agindo das 14:40 às 15:15
+  const gap = { after: 40, minutes: 35 };
+  const color: Service = { id: "cor", name: "Coloração", minutes: 120, price: 180, gap };
+  const renata = visit("renata", "14:00", { minutes: 120, guestName: "Renata", gap });
+  const data = agenda({ standings: [], appointments: [renata] });
+
+  it("ocupa só as duas partes, e a pausa aparece como tempo livre", () => {
+    expect(busyRanges(renata)).toEqual([{ start: 840, end: 880 }, { start: 915, end: 960 }]);
+    expect(freeRanges(caio, FRIDAY, [renata])).toEqual([
+      { start: 540, end: 720 }, { start: 780, end: 840 }, { start: 880, end: 915 }, { start: 960, end: 1080 },
+    ]);
+  });
+
+  it("outra pessoa cabe na pausa; passando dela, esbarra na parte certa", () => {
+    expect(clashOfAppointment(visit("n", "14:40", { minutes: 35 }), data)).toBeNull();
+    expect(clashOfAppointment(visit("n", "14:40"), data)).toMatchObject({ guestName: "Renata", start: 915, end: 960 });
+    expect(clashOfAppointment(visit("n", "14:30", { minutes: 30 }), data)).toMatchObject({ start: 840, end: 880 });
+    expect(doubleBooked({ ...data, appointments: [renata, visit("n", "14:40", { minutes: 35 })] }).size).toBe(0);
+    expect(doubleBooked({ ...data, appointments: [renata, visit("n", "14:40")] }).size).toBe(1);
+  });
+
+  it("duas colorações se intercalam quando as partes não se encontram", () => {
+    const short = { minutes: 60, gap: { after: 20, minutes: 20 } };
+    const first = visit("a", "14:00", short);
+    expect(clashOfAppointment(visit("b", "14:20", short), { ...data, appointments: [first] })).toBeNull();
+    expect(clashOfAppointment(visit("b", "14:10", short), { ...data, appointments: [first] })).toMatchObject({ start: 840, end: 860 });
+  });
+
+  it("o cliente fixo leva a pausa combinada para cada dia", () => {
+    const weekly = { ...igor, minutes: 120, gap };
+    expect(appointmentsOn(FRIDAY, agenda({ standings: [weekly] }))[0].gap).toEqual(gap);
+    expect(clashOfStanding(weekly, agenda({ standings: [], appointments: [visit("v", "11:20", { minutes: 35 })] }))).toBeNull();
+  });
+
+  it("acha lugar deixando alguém já marcado (ou o almoço) dentro da pausa", () => {
+    const lunch = { ...caio, pause: { start: "12:00", end: "12:30" } };
+    // 09:00 às 18:00 ocupados, menos 11:20 às 12:00 e 12:30 às 13:20
+    const busy = [visit("m", "09:00", { minutes: 140 }), visit("t", "13:20", { minutes: 280 })];
+    expect(openingsFor(color, FRIDAY, [lunch], busy)).toEqual([{ professional: lunch, start: 680, rest: 0 }]);
+    expect(openingsFor({ minutes: 120 }, FRIDAY, [lunch], busy)).toEqual([]);
+  });
+
+  it("começa mais tarde quando só assim a segunda parte cabe", () => {
+    // a segunda parte só cabe a partir de 11:00: o começo é 75 minutos antes
+    const found = openingsFor(color, FRIDAY, [caio], [visit("v", "10:25", { minutes: 35 })]);
+    expect(found[0]).toEqual({ professional: caio, start: 660 - 75, rest: 0 });
+  });
+
+  it("recusa a pausa que não cabe no atendimento", () => {
+    expect(validateAppointment(renata)).toBeNull();
+    expect(validateAppointment({ ...renata, minutes: 60 })).toMatch(/A pausa/);
+  });
 });

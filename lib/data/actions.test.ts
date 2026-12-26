@@ -484,6 +484,24 @@ describe("saveChanges", () => {
       expect(tables.get(appointments)).toHaveLength(2);
     });
 
+    it("grava alguém na pausa do serviço, e recusa quem passa dela", async () => {
+      const color = visit("cor", "14:00", { minutes: 120, gap: { after: 40, minutes: 35 } });
+      const tables = account({ visits: [color] });
+      expect(await saveChanges("u1", adding(visit("v", "14:40", { minutes: 35 })))).toBe("saved");
+      expect(tables.get(appointments)).toHaveLength(2);
+      account({ visits: [color] });
+      expect(await saveChanges("u1", adding(visit("v", "14:40")))).toBe("full");
+    });
+
+    it("recusa a pausa que deixou de caber no serviço que outro aparelho encurtou", async () => {
+      account({ services: [{ ...corte, minutes: 60 }] });
+      const long = { ...corte, minutes: 120 };
+      const changes = emptyChanges();
+      changes.upsert.services.push({ ...long, gap: { after: 40, minutes: 35 } });
+      changes.before.services.push(long);
+      expect(await saveChanges("u1", changes)).toBe("conflict");
+    });
+
     it("recusa o segundo atendimento do profissional na mesma hora", async () => {
       account({ visits: [visit("v1", "10:00")] });
       expect(await saveChanges("u1", adding(visit("v2", "10:20")))).toBe("full");

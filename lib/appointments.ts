@@ -1,7 +1,7 @@
 import { validateVisitPayment } from "@/lib/cash";
 import { weekdayOf } from "@/lib/dates";
 import { validateGuestName } from "@/lib/schedule";
-import { SERVICE_MINUTES } from "@/lib/services";
+import { SERVICE_MINUTES, validateGap } from "@/lib/services";
 import { formatMinutes } from "@/lib/settings";
 import { isValidTime, minutesToTime, timeToMinutes, WEEKDAY_LABELS } from "@/lib/slots";
 import type {
@@ -36,6 +36,22 @@ export const rangeOf = ({ start, minutes }: Pick<Appointment, "start" | "minutes
   return { start: from, end: from + minutes };
 };
 
+/** Quanto dura, e a pausa no meio, se tiver. */
+export type Duration = Pick<Service, "minutes" | "gap">;
+
+/** A pausa de um atendimento, ou `null` se ele não tem. */
+export const gapRange = ({ start, gap }: Pick<Appointment, "start" | "gap">): Range | null => {
+  if (!gap) return null;
+  const from = timeToMinutes(start) + gap.after;
+  return { start: from, end: from + gap.minutes };
+};
+
+/** Quando o profissional está de fato ocupado: o atendimento sem a pausa no meio. */
+export const busyRanges = (timed: Pick<Appointment, "start" | "minutes" | "gap">): Range[] => {
+  const gap = gapRange(timed);
+  return subtract([rangeOf(timed)], gap ? [gap] : []);
+};
+
 export const formatRange = ({ start, end }: Range): string => `${minutesToTime(start)} às ${minutesToTime(end)}`;
 
 /** "Toda sexta", "Todo sábado". */
@@ -60,6 +76,7 @@ const occurrenceOf = (standing: Standing, date: DateKey, services: Service[]): A
     date,
     start: standing.start,
     minutes: standing.minutes,
+    ...(standing.gap ? { gap: standing.gap } : {}),
     professionalId: standing.professionalId,
     serviceId: standing.serviceId,
     serviceName: service?.name ?? "Serviço",
@@ -110,6 +127,8 @@ export const cancelledOn = (date: DateKey, appointments: Appointment[]): Appoint
 /** Um tempo ocupado: num dia (atendimento) ou toda semana (cliente fixo). */
 type Busy = Range & {
   id: string;
+  /** As partes de fato ocupadas: a pausa no meio do serviço fica de fora. */
+  parts: Range[];
   professionalId: string;
   studentId: string | null;
   guestName: string | null;
@@ -121,6 +140,7 @@ type Busy = Range & {
 
 const busyOfAppointment = (a: Appointment): Busy => ({
   ...rangeOf(a),
+  parts: busyRanges(a),
   id: a.id,
   professionalId: a.professionalId,
   studentId: a.studentId,
@@ -132,6 +152,7 @@ const busyOfAppointment = (a: Appointment): Busy => ({
 
 const busyOfStanding = (s: Standing): Busy => ({
   ...rangeOf(s),
+  parts: busyRanges(s),
   id: s.id,
   professionalId: s.professionalId,
   studentId: s.studentId,
@@ -143,9 +164,12 @@ const busyOfStanding = (s: Standing): Busy => ({
 
 export type BusyData = Pick<AgendaData, "appointments" | "standings" | "students">;
 
+/** A parte de `b` que cai em cima de `a`, ou `undefined`. */
+const hit = (a: Busy, b: Busy): Range | undefined => b.parts.find((part) => a.parts.some((own) => overlaps(own, part)));
+
 /** Se os dois ocupam o mesmo profissional ao mesmo tempo em algum dia. `known`: ids gravados. */
 const clash = (a: Busy, b: Busy, known: ReadonlySet<string>): boolean => {
-  if (a.professionalId !== b.professionalId || a.weekday !== b.weekday || !overlaps(a, b)) return false;
+  if (a.professionalId !== b.professionalId || a.weekday !== b.weekday || !hit(a, b)) return false;
   if (a.date && b.date) return a.date === b.date;
   if (!a.date && !b.date) return true;
   const [day, weekly] = a.date ? [a, b] : [b, a];
@@ -170,7 +194,7 @@ const busyList = ({ appointments, standings, students }: BusyData) => {
  */
 export const doubleBooked = (data: BusyData): Set<string> => {
   const { known, list } = busyList(data);
-  const keyOf = (b: Busy) => `${b.id}@${b.professionalId}/${b.date ?? b.weekday}/${b.start}-${b.end}`;
+  const keyOf = (b: Busy) => `${b.id}@${b.professionalId}/${b.date ?? b.weekday}/${b.parts.map((p) => `${p.start}-${p.end}`).join("+")}`;
   const groups = new Map<string, Busy[]>();
   for (const item of list) {
     const key = `${item.professionalId}/${item.weekday}`;
@@ -190,7 +214,9 @@ export type Clash = Pick<Busy, "studentId" | "guestName" | "date"> & Range;
 
 const firstClash = (candidate: Busy, data: BusyData): Clash | null => {
   const { known, list } = busyList(data);
-  return list.find((b) => b.id !== candidate.id && clash(candidate, b, known)) ?? null;
+  const found = list.find((b) => b.id !== candidate.id && clash(candidate, b, known));
+  // a hora que aparece no aviso é a da parte que atrapalha, e não a do atendimento inteiro
+  return found ? { ...found, ...hit(candidate, found) } : null;
 };
 
 /** Quem já ocupa o horário deste atendimento, ou `null` se está livre. */
@@ -250,7 +276,7 @@ export const freeRanges = (
 ): Range[] =>
   subtract(
     workingRanges(professional, date),
-    items.filter((a) => a.professionalId === professional.id).map(rangeOf),
+    items.filter((a) => a.professionalId === professional.id).flatMap(busyRanges),
   )
     .map((r) => ({ start: Math.max(r.start, roundUp(from)), end: r.end }))
     .filter((r) => r.end > r.start);
@@ -270,34 +296,54 @@ export const fitText = (minutes: number, services: Service[]): string | null => 
 /** "40 min livres", "1h20 livres". */
 export const freeText = (minutes: number): string => `${formatMinutes(minutes)} livres`;
 
+/** `rest`: quanto dá para atrasar o começo sem esbarrar em nada. */
 export type Opening = { professional: Professional; start: number; rest: number };
 
-/** Onde um serviço cabe no dia: o começo de cada espaço livre, do mais cedo ao mais tarde. */
+/**
+ * O primeiro começo dentro de `range` em que o serviço cabe. Com pausa, as duas partes
+ * precisam de espaço livre, e o que já está marcado pode ficar no meio, durante a pausa.
+ */
+const openingIn = (range: Range, free: Range[], { minutes, gap }: Duration): Omit<Opening, "professional"> | null => {
+  if (!gap) return range.end - range.start >= minutes ? { start: range.start, rest: range.end - range.start - minutes } : null;
+  const back = gap.after + gap.minutes;
+  // o mais cedo é o começo do espaço, ou o que faz a segunda parte começar junto com outro
+  const starts = [range.start, ...free.map((f) => f.start - back).filter((start) => start > range.start)].sort((a, b) => a - b);
+  for (const start of starts) {
+    const end = free.find((f) => f.start <= start + back && start + minutes <= f.end)?.end;
+    const rest = Math.min(range.end - start - gap.after, (end ?? 0) - start - minutes);
+    if (end !== undefined && rest >= 0) return { start, rest };
+  }
+  return null;
+};
+
+/** Onde um serviço cabe no dia: o primeiro lugar de cada espaço livre, do mais cedo ao mais tarde. */
 export const openingsFor = (
-  minutes: number,
+  duration: Duration,
   date: DateKey,
   team: Professional[],
   items: Appointment[],
   from = 0,
 ): Opening[] =>
   team
-    .flatMap((professional) =>
-      freeRanges(professional, date, items, from)
-        .filter((r) => r.end - r.start >= minutes)
-        .map((r) => ({ professional, start: r.start, rest: r.end - r.start - minutes })),
-    )
+    .flatMap((professional) => {
+      const free = freeRanges(professional, date, items, from);
+      return free.flatMap((range) => {
+        const opening = openingIn(range, free, duration);
+        return opening ? [{ professional, ...opening }] : [];
+      });
+    })
     .sort((a, b) => a.start - b.start || a.rest - b.rest);
 
 /* ---------- Validação ---------- */
 
-type Timed = Pick<Appointment, "start" | "minutes">;
+type Timed = Pick<Appointment, "start" | "minutes" | "gap">;
 
-const validateTime = ({ start, minutes }: Timed): string | null => {
+const validateTime = ({ start, minutes, gap }: Timed): string | null => {
   if (!isValidTime(start)) return "Informe a hora do atendimento.";
   if (!Number.isInteger(minutes) || minutes < SERVICE_MINUTES.min || minutes > SERVICE_MINUTES.max)
     return "Escolha um serviço com duração válida.";
   if (timeToMinutes(start) + minutes > DAY_MINUTES) return "O atendimento precisa terminar até a meia-noite.";
-  return null;
+  return gap ? validateGap(gap, minutes) : null;
 };
 
 /** Confere os campos de um atendimento, sem olhar a agenda. É o que o servidor também exige. */

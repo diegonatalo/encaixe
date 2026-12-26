@@ -6,7 +6,7 @@ import { validateSettings } from "@/lib/settings";
 
 describe("business", () => {
   it("lista os cinco ramos, cada um com o próprio tipo", () => {
-    expect(BUSINESS_ORDER).toHaveLength(5);
+    expect(BUSINESS_ORDER).toHaveLength(7);
     for (const type of BUSINESS_ORDER) expect(BUSINESSES[type].type).toBe(type);
   });
 
@@ -70,6 +70,13 @@ describe("módulos", () => {
 
   it("ficha de saúde em pilates, personal e psicologia", () => {
     expect(withModule("healthRecord")).toEqual(["pilates", "personal", "psychology"]);
+  });
+
+  it("retorno e pausa só nos ramos que atendem por serviço, e só na agenda por serviço", () => {
+    expect(withModule("return")).toEqual(["barber", "manicure", "salon"]);
+    expect(withModule("gap")).toEqual(["salon"]);
+    expect(businessOf({ businessType: "salon", agenda: "service" }).modules).toEqual(["return", "gap"]);
+    expect(businessOf({ businessType: "salon", agenda: "grid" }).modules).toEqual(["makeup"]);
   });
 
   it("reposição em todos os ramos", () => {
