@@ -1,4 +1,5 @@
 import { test as anonymous, type Page } from "@playwright/test";
+import { BUSINESS_SLUGS } from "@/lib/site";
 import { expectNoA11yViolations, expectNoHorizontalScroll } from "./axe";
 import { createSlots, createStudent, expect, saved, test } from "./fixtures";
 
@@ -14,6 +15,7 @@ const check = async (page: Page, heading: string | RegExp, colorScheme: Scheme) 
 
 const PUBLIC = [
   { path: "/", heading: undefined },
+  ...Object.values(BUSINESS_SLUGS).map((slug) => ({ path: `/para/${slug}`, heading: undefined })),
   { path: "/entrar", heading: "Entrar" },
   { path: "/cadastro", heading: /Criar/ },
   { path: "/privacidade", heading: /Privacidade/ },
