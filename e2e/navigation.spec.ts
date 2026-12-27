@@ -1,5 +1,5 @@
 import { expect, test as publicTest, type Page } from "@playwright/test";
-import { ROUTES } from "@/lib/site";
+import { DESKTOP_DOWNLOAD_URL, ROUTES } from "@/lib/site";
 import { test } from "./fixtures";
 
 const collectErrors = (page: Page) => {
@@ -95,6 +95,14 @@ publicTest("a página inicial leva à landing do ramo, e ela às outras", async 
   await page.getByRole("main").getByRole("link", { name: "Criar conta grátis" }).first().click();
   await expect(page).toHaveURL("/cadastro");
   expect(errors).toEqual([]);
+});
+
+publicTest("a página inicial e a de um ramo levam ao download do app desktop", async ({ page }) => {
+  for (const path of ["/", "/para/barbearia"]) {
+    await page.goto(path);
+    const link = page.getByRole("main").getByRole("link", { name: /Baixe o app para Windows, macOS ou Linux/ });
+    await expect(link, path).toHaveAttribute("href", DESKTOP_DOWNLOAD_URL);
+  }
 });
 
 publicTest("um ramo que não existe mostra a página 404", async ({ page }) => {
