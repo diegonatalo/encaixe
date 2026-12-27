@@ -45,3 +45,6 @@ export const PRIVACY_EMAIL = "contato.diegonatalo+encaixe@gmail.com";
 
 /** Repositório público, no rodapé. */
 export const SOURCE_URL = "https://github.com/diegonatalo/encaixe";
+
+/** Última versão publicada do app desktop, com um instalador por sistema. */
+export const DESKTOP_DOWNLOAD_URL = `${SOURCE_URL}/releases/latest`;

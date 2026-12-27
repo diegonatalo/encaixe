@@ -3,6 +3,7 @@ import { Photo } from "@/components/landing/photo";
 import { H2, PILL_MINT, SECTION } from "@/components/landing/styles";
 import { cn } from "@/lib/cn";
 import type { PhotoKey } from "@/lib/landing-photos";
+import { DESKTOP_DOWNLOAD_URL } from "@/lib/site";
 
 /** Os três primeiros quadrados do logo; o quarto é o horário que se encaixa. */
 const TILES: PhotoKey[] = ["barber", "music", "pilates"];
@@ -29,6 +30,19 @@ export const FinalCta = () => (
         <Link href="/cadastro" className={cn(PILL_MINT, "mt-8")}>
           Criar conta grátis
         </Link>
+        <p className="mt-6 text-sm text-pretty text-cream/75">
+          Prefere uma janela só para a agenda?{" "}
+          <a
+            href={DESKTOP_DOWNLOAD_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="rounded font-semibold text-mint underline underline-offset-4 hover:text-cream focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-mint"
+          >
+            Baixe o app para Windows, macOS ou Linux
+            <span className="sr-only"> (abre em nova aba)</span>
+          </a>
+          .
+        </p>
       </div>
     </div>
   </section>

@@ -214,7 +214,7 @@ Na Vercel, com o banco Postgres do Neon ligado pela integração da Vercel (ela 
 
 ## App desktop
 
-Uma janela em [Tauri 2](https://tauri.app) para Windows, macOS e Linux, que abre o site publicado. A conta e os dados são os mesmos do navegador, e ela precisa de internet.
+Uma janela em [Tauri 2](https://tauri.app) para Windows, macOS e Linux, que abre o site publicado. A conta e os dados são os mesmos do navegador, e ela precisa de internet. Os instaladores estão na [última versão publicada](https://github.com/diegonatalo/encaixe/releases/latest).
 
 - **Sem conexão:** mostra uma tela própria com "Tentar de novo", e reconecta sozinha quando a rede volta.
 - **Links de fora:** WhatsApp, e-mail e outros sites abrem no navegador.
