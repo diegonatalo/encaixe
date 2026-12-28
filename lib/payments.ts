@@ -1,3 +1,4 @@
+import { activePeriods } from "@/lib/pauses";
 import { feeAmount } from "@/lib/plans";
 import type {
   DateKey,
@@ -60,11 +61,23 @@ export const dueDateOf = (month: MonthKey, dueDay: number): DateKey => {
   return `${month}-${String(Math.min(dueDay, lastDay)).padStart(2, "0")}`;
 };
 
-/** Cobra-se aluno ativo, com mensalidade, a partir do mês em que começou. */
-export const isBilledIn = (student: Student, month: MonthKey): boolean =>
-  student.active &&
-  student.monthlyFee !== null &&
-  monthOf(student.startedAt) <= month;
+/**
+ * O vencimento da mensalidade daquele mês, ou `null` se ele não é cobrado. Cobra-se quem tem
+ * mensalidade e estava ativo no dia do vencimento: a dívida de antes da saída continua, e os
+ * meses parados ficam de fora. Quem começa ou volta depois do dia de vencer paga até o fim
+ * daquele mês.
+ */
+export const billingDueDate = (student: Student, month: MonthKey): DateKey | null => {
+  if (!student.monthlyFee) return null;
+  const due = dueDateOf(month, student.monthlyFee.dueDay);
+  for (const { start, end } of activePeriods(student)) {
+    if (monthOf(start) === month && start > due) return dueDateOf(month, 31);
+    if (start <= due && (end === null || due <= end)) return due;
+  }
+  return null;
+};
+
+export const isBilledIn = (student: Student, month: MonthKey): boolean => billingDueDate(student, month) !== null;
 
 export const paymentStatus = (
   student: Student,
@@ -74,10 +87,9 @@ export const paymentStatus = (
 ): PaymentStatus => {
   // o que foi pago continua pago, mesmo que a pessoa não seja mais cobrada
   if (findPayment(payments, student.id, month)) return "paid";
-  if (!student.monthlyFee || !isBilledIn(student, month)) return "not-billed";
-  return today > dueDateOf(month, student.monthlyFee.dueDay)
-    ? "overdue"
-    : "pending";
+  const due = billingDueDate(student, month);
+  if (due === null) return "not-billed";
+  return today > due ? "overdue" : "pending";
 };
 
 export type MonthSummary = {

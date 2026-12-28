@@ -128,6 +128,8 @@ const studentShape = z.object({
   birthDate: dateSchema.nullable(),
   startedAt: dateSchema,
   active: z.boolean(),
+  // opcional só para uma aba aberta antes do campo existir (a mesclagem mantém o salvo)
+  pauses: z.array(z.object({ from: dateSchema, to: dateSchema.nullable() })).max(LIMITS.pauses).optional(),
   slotIds: z.array(idSchema).max(LIMITS.slotsPerStudent),
   health: z.object({
     injuries: text(),

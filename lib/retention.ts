@@ -1,4 +1,5 @@
 import { addDays } from "@/lib/dates";
+import { exitOf } from "@/lib/pauses";
 import type { Booking, DateKey, MonthlyPayment, Student } from "@/types/pilates";
 
 /*
@@ -42,7 +43,7 @@ const monthsBefore = (key: DateKey, months: number): DateKey => {
 export type InactiveStudent = { student: Student; lastVisit: DateKey | null };
 
 /**
- * Clientes marcados como inativos sem presença, pagamento nem início nos últimos
+ * Clientes marcados como inativos sem presença, pagamento, início nem saída nos últimos
  * `INACTIVE_MONTHS` meses, do registro mais antigo para o mais recente.
  */
 export const inactiveStudents = (
@@ -56,7 +57,8 @@ export const inactiveStudents = (
     .filter((student) => !student.active)
     .map((student) => {
       const lastVisit = lastVisitOf(student, bookings);
-      const lastRecord = latest([student.startedAt, lastVisit ?? "", lastPaymentOf(student, payments) ?? ""]) ?? "";
+      const lastRecord =
+        latest([student.startedAt, exitOf(student) ?? "", lastVisit ?? "", lastPaymentOf(student, payments) ?? ""]) ?? "";
       return { student, lastVisit, lastRecord };
     })
     .filter(({ lastRecord }) => lastRecord < limit)

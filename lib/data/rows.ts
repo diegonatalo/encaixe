@@ -206,6 +206,8 @@ export const studentToRow = (userId: string, s: Student): Insert<typeof schema.s
   birthDate: s.birthDate,
   startedAt: s.startedAt,
   active: s.active,
+  // ausente numa aba aberta antes do campo existir; a mesclagem já pôs o valor salvo
+  pauses: (s.pauses ?? []).map(({ from, to }) => ({ from, to })),
   slotIds: [...s.slotIds],
   health: {
     injuries: s.health.injuries,
@@ -231,6 +233,7 @@ export const studentFromRow = (r: Select<typeof schema.students>): Student => ({
   birthDate: r.birthDate,
   startedAt: r.startedAt,
   active: r.active,
+  pauses: r.pauses,
   slotIds: r.slotIds,
   health: r.health,
   attention: r.attention,

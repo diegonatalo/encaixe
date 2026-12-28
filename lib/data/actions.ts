@@ -717,6 +717,7 @@ export async function saveChanges(owner: unknown, input: unknown): Promise<SaveR
             "birthDate",
             "startedAt",
             "active",
+            "pauses",
             "slotIds",
             "health",
             "attention",

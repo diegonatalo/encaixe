@@ -80,9 +80,57 @@ describe("isBilledIn", () => {
     expect(isBilledIn(student("a"), "2025-12")).toBe(false);
   });
 
-  it("não cobra inativo nem quem não tem mensalidade", () => {
+  it("não cobra quem não tem mensalidade nem inativo sem a data de saída", () => {
     expect(isBilledIn(student("a", { active: false }), "2026-11")).toBe(false);
     expect(isBilledIn(student("a", { monthlyFee: null }), "2026-11")).toBe(false);
+  });
+});
+
+describe("saída e volta", () => {
+  const left = student("a", { active: false, pauses: [{ from: "2026-11-10", to: null }] });
+  const statuses = (s: Student, months: string[], today: string) => months.map((month) => paymentStatus(s, month, [], today));
+
+  it("a dívida de antes da saída continua em aberto, e o mês que venceu até ela também", () => {
+    expect(statuses(left, ["2026-10", "2026-11", "2026-12"], "2026-12-20")).toEqual(["overdue", "overdue", "not-billed"]);
+    expect(summarizeMonth([left], [], "2026-11", [], "2026-12-20")).toMatchObject({ billed: 1, overdue: 1, expected: 200 });
+  });
+
+  it("quem sai antes do vencimento não deve aquele mês; no próprio dia, deve", () => {
+    const leftOn = (from: string) => student("a", { active: false, pauses: [{ from, to: null }] });
+    expect(isBilledIn(leftOn("2026-11-04"), "2026-11")).toBe(false);
+    expect(isBilledIn(leftOn("2026-11-05"), "2026-11")).toBe(true);
+  });
+
+  it("na volta, os meses parados não são cobrados e o mês da volta vence no fim dele", () => {
+    const back = student("a", { pauses: [{ from: "2026-08-10", to: "2026-11-20" }] });
+    expect(statuses(back, ["2026-08", "2026-09", "2026-10", "2026-11", "2026-12"], "2026-11-21")).toEqual([
+      "overdue",
+      "not-billed",
+      "not-billed",
+      "pending",
+      "pending",
+    ]);
+    expect(paymentStatus(back, "2026-11", [], "2026-12-01")).toBe("overdue");
+  });
+
+  it("quem começa depois do vencimento não nasce atrasado", () => {
+    const late = student("a", { startedAt: "2026-11-20" });
+    expect(paymentStatus(late, "2026-11", [], "2026-11-20")).toBe("pending");
+    expect(paymentStatus(late, "2026-11", [], "2026-11-30")).toBe("pending");
+    expect(paymentStatus(late, "2026-11", [], "2026-12-01")).toBe("overdue");
+    expect(paymentStatus(late, "2026-12", [], "2026-12-06")).toBe("overdue");
+  });
+
+  it("várias saídas contam cada uma", () => {
+    const s = student("a", {
+      active: false,
+      pauses: [
+        { from: "2026-03-10", to: "2026-05-02" },
+        { from: "2026-07-01", to: null },
+      ],
+    });
+    const billed = ["01", "02", "03", "04", "05", "06", "07", "08"].filter((m) => isBilledIn(s, `2026-${m}`));
+    expect(billed).toEqual(["01", "02", "03", "05", "06"]);
   });
 });
 

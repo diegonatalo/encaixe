@@ -71,6 +71,13 @@
       "when": 1798253684837,
       "tag": "0009_service_gap_and_return",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798466669210,
+      "tag": "0010_student_pauses",
+      "breakpoints": true
     }
   ]
 }

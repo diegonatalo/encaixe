@@ -98,6 +98,9 @@ export type EvolutionNote = {
   text: string;
 };
 
+/** Um período em que a pessoa ficou parada: de quando saiu até quando voltou (`null`: não voltou). */
+export type Pause = { from: DateKey; to: DateKey | null };
+
 export type Student = {
   id: string;
   name: string;
@@ -105,6 +108,8 @@ export type Student = {
   birthDate: DateKey | null;
   startedAt: DateKey;
   active: boolean;
+  /** As saídas e voltas, para a cobrança dos meses. Uma ficha inativada antes deste campo existir não tem a dela. */
+  pauses: Pause[];
   /** Horários fixos semanais do aluno. */
   slotIds: string[];
   health: {

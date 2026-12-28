@@ -14,6 +14,8 @@ export const LIMITS = {
   /** Each evolution note. */
   noteText: 500,
   slotsPerStudent: 50,
+  /** Times a client left and came back. */
+  pauses: 100,
   evolutionNotes: 300,
   /** Records in one save. */
   recordsPerSave: 20000,
