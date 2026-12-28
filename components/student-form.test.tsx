@@ -42,6 +42,39 @@ const setup = (overrides: Partial<Student> = {}, props: { isNew?: boolean; plans
 const saved = (onSave: ReturnType<typeof vi.fn>) => onSave.mock.calls[0][0] as Student;
 const save = () => userEvent.click(screen.getByRole("button", { name: "Salvar aluno" }));
 
+describe("StudentForm: saída", () => {
+  it("inativar sugere hoje como data de saída, que pode ser corrigida", async () => {
+    const { onSave } = setup({ name: "Ana" }, { isNew: false });
+    expect(screen.queryByLabelText("Saiu em")).toBeNull();
+    await userEvent.click(screen.getByLabelText("Aluno ativo"));
+    expect(screen.getByLabelText("Saiu em")).toHaveDisplayValue(/^\d{4}-\d{2}-\d{2}$/);
+    fireEvent.change(screen.getByLabelText("Saiu em"), { target: { value: "2026-05-10" } });
+    await save();
+    expect(saved(onSave)).toMatchObject({ active: false, pauses: [{ from: "2026-05-10", to: null }] });
+  });
+
+  it("exige uma data de saída que não venha antes do início", async () => {
+    const { onSave } = setup({ name: "Ana" }, { isNew: false });
+    await userEvent.click(screen.getByLabelText("Aluno ativo"));
+    const exit = screen.getByLabelText("Saiu em");
+    fireEvent.change(exit, { target: { value: "" } });
+    await save();
+    expect(exit).toHaveFocus();
+    expect(exit).toHaveAccessibleDescription(/Informe a data de saída\./);
+    fireEvent.change(exit, { target: { value: "2026-02-01" } });
+    await save();
+    expect(exit).toHaveAccessibleDescription(/não pode ser antes da data de início/);
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it("uma ficha inativada antes de a data existir continua salvando sem ela", async () => {
+    const { onSave } = setup({ name: "Ana", active: false }, { isNew: false });
+    expect(screen.getByLabelText("Saiu em")).toHaveValue("");
+    await save();
+    expect(saved(onSave)).toMatchObject({ active: false, pauses: [] });
+  });
+});
+
 describe("StudentForm: mensalidade", () => {
   it("ligar a cobrança escolhe o primeiro plano com vencimento no dia 5", async () => {
     const { onSave } = setup({ name: "Ana" });

@@ -88,6 +88,15 @@ describe("mergeStudent", () => {
     expect(merged).toEqual({ ...base, goals: "costas" });
   });
 
+  it("uma aba aberta antes das pausas existirem mantém as salvas, e duas saídas diferentes são conflito", () => {
+    const current = { ...base, pauses: [{ from: "2026-03-01", to: "2026-05-01" }] };
+    const old = { ...base } as Partial<Student>;
+    delete old.pauses;
+    expect(mergeStudent(old as Student, { ...old, goals: "costas" } as Student, current)).toEqual({ ...current, goals: "costas" });
+    const leftOn = (from: string) => ({ ...base, active: false, pauses: [{ from, to: null }] });
+    expect(mergeStudent(base, leftOn("2026-06-01"), leftOn("2026-06-02"))).toBeNull();
+  });
+
   it("ficha de antes do consentimento continua mesclando com os dados de saúde salvos", () => {
     const legacy = { ...base, healthConsentAt: null, health: { ...base.health, injuries: "ombro" } };
     expect(mergeStudent(legacy, { ...legacy, goals: "costas" }, { ...legacy, phone: "11" })).toEqual({

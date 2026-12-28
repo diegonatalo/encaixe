@@ -236,7 +236,8 @@ describe("StudentsScreen", () => {
 
     it("o selo Pago continua na lista quando quem pagou ficou inativo, sem botão que apague o pagamento", async () => {
       const payment = { studentId: "a", month: "2026-11", paid: true, paidAt: "2026-11-02", amount: 200 };
-      seedStudio([], [withFee("a", "Ana")]);
+      // vence dia 20: quem sai no dia 10 não deve mais o mês
+      seedStudio([], [withFee("a", "Ana", 20)]);
       seed("payments", [payment]);
       const user = userEvent.setup();
       renderStudio(<StudentsScreen />);
@@ -253,6 +254,21 @@ describe("StudentsScreen", () => {
       expect(within(row).queryByRole("button", { name: /Pago/ })).not.toBeInTheDocument();
       expect(screen.getByText(/1 de 1 pagas/)).toHaveTextContent(received);
       expect(savedPayments()).toEqual([payment]);
+    });
+
+    it("a dívida de quem ficou inativo continua na lista e pode ser paga", async () => {
+      seedStudio([], [withFee("a", "Ana")]);
+      const user = userEvent.setup();
+      renderStudio(<StudentsScreen />);
+      await user.click(screen.getByRole("button", { name: /^Ana/ }));
+      await user.click(screen.getByRole("checkbox", { name: "Aluno ativo" }));
+      await user.click(screen.getByRole("button", { name: "Salvar aluno" }));
+
+      expect(screen.getByText(/0 de 1 pagas/)).toHaveTextContent(/1 em atraso/);
+      const row = screen.getByRole("button", { name: /^Ana/ }).closest("li")!;
+      expect(within(row).getByText("Inativo")).toBeInTheDocument();
+      await user.click(within(row).getByRole("button", { name: /marcar mensalidade de Ana/ }));
+      expect(savedPayments()).toHaveLength(1);
     });
 
     it("marca como pago, persiste e desfaz", async () => {

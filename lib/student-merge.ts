@@ -18,6 +18,7 @@ const FIELDS = [
   "birthDate",
   "startedAt",
   "active",
+  "pauses",
   "attention",
   "goals",
   "monthlyFee",

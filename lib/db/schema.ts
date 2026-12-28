@@ -22,6 +22,7 @@ import type {
   BookingStatus,
   EvolutionNote,
   MonthlyFee,
+  Pause,
   Professional,
   Student,
   Weekday,
@@ -271,6 +272,8 @@ export const students = pgTable(
     birthDate: date("birth_date"),
     startedAt: date("started_at").notNull(),
     active: boolean("active").notNull(),
+    /** When the person left and came back; empty for who left before this column existed. */
+    pauses: jsonb("pauses").$type<Pause[]>().notNull().default([]),
     slotIds: jsonb("slot_ids").$type<string[]>().notNull(),
     health: jsonb("health").$type<Student["health"]>().notNull(),
     attention: text("attention").notNull(),

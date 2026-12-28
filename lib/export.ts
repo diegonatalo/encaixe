@@ -95,6 +95,8 @@ export const studentRecordText = (student: Student, { business, state, exportedA
   field("Data de nascimento", student.birthDate ? formatDateBr(student.birthDate) : "");
   field(`${business.client.One} desde`, formatDateBr(student.startedAt));
   field("Situação", student.active ? "ativo" : "inativo");
+  for (const { from, to } of student.pauses)
+    field("Período parado", `${formatDateBr(from)} a ${to ? formatDateBr(to) : "hoje"}`);
   if (emergencyContact) field(emergencyContact.label, student.health.emergencyContact);
 
   section("Horários fixos");

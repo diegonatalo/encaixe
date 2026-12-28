@@ -20,6 +20,7 @@ import { fieldOfError } from "@/lib/field-error";
 import { todayKey } from "@/lib/dates";
 import { newId } from "@/lib/ids";
 import { LIMITS } from "@/lib/limits";
+import { exitOf, withActive, withExit } from "@/lib/pauses";
 import { formatCurrency } from "@/lib/payments";
 import { findPlan, formatWeeklyClasses, slotsOverPlan } from "@/lib/plans";
 import { formatSlot } from "@/lib/slots";
@@ -70,6 +71,7 @@ const ERROR_FIELDS = {
   phone: ["O telefone passou"],
   birthDate: ["Informe uma data de nascimento"],
   startedAt: ["Informe uma data de início"],
+  exit: ["Informe a data de saída", "Informe uma data de saída", "A data de saída"],
   emergencyContact: ["O contato de emergência passou"],
   slots: ["O horário de "],
   plan: ["O plano escolhido não existe"],
@@ -122,6 +124,7 @@ export const StudentForm = ({
   const phoneRef = useRef<HTMLInputElement>(null);
   const birthDateRef = useRef<HTMLInputElement>(null);
   const startedAtRef = useRef<HTMLInputElement>(null);
+  const exitRef = useRef<HTMLInputElement>(null);
   const emergencyContactRef = useRef<HTMLInputElement>(null);
   const slotsRef = useRef<HTMLFieldSetElement>(null);
   const planRef = useRef<HTMLSelectElement>(null);
@@ -136,6 +139,7 @@ export const StudentForm = ({
       phone: phoneRef,
       birthDate: birthDateRef,
       startedAt: startedAtRef,
+      exit: exitRef,
       emergencyContact: emergencyContactRef,
       slots: slotsRef,
       plan: planRef,
@@ -159,7 +163,7 @@ export const StudentForm = ({
   /** "Voltar" fecha direto quando nada mudou; senão, pergunta antes. */
   const askLeave = () => {
     // uma data pela metade ainda não está no rascunho: só o campo sabe
-    if (!dirty && !birthDateRef.current?.validity.badInput) return onCancel();
+    if (!dirty && !birthDateRef.current?.validity.badInput && !exitRef.current?.validity.badInput) return onCancel();
     flushSync(() => setConfirmingLeave(true));
     confirmLeaveRef.current?.focus();
   };
@@ -270,7 +274,11 @@ export const StudentForm = ({
     // a nota digitada e ainda não adicionada entra na ficha, com as regras do botão
     const note = noteText.trim();
     // uma data pela metade chega vazia, igual a "sem data": só o campo sabe que há algo digitado
-    const halfTyped = birthDateRef.current?.validity.badInput ? "Informe uma data de nascimento válida." : null;
+    const halfTyped = birthDateRef.current?.validity.badInput
+      ? "Informe uma data de nascimento válida."
+      : exitRef.current?.validity.badInput
+        ? "Informe uma data de saída válida."
+        : null;
     const problem =
       validateStudent(candidate, plans, saved) ??
       halfTyped ??
@@ -387,10 +395,31 @@ export const StudentForm = ({
             type="checkbox"
             className="size-5 accent-primary"
             checked={draft.active}
-            onChange={(e) => setField("active", e.target.checked)}
+            onChange={(e) => {
+              const active = e.target.checked;
+              setDraft((current) => withActive(current, active, todayKey(settings.timeZone), saved));
+            }}
           />
           {client.One} ativo
         </label>
+        {draft.active ? null : (
+          <Field
+            label="Saiu em"
+            hint="As mensalidades que venceram até essa data continuam em aberto."
+            error={errorOf("exit")}
+          >
+            <input
+              ref={exitRef}
+              type="date"
+              className={INPUT_CLASS}
+              value={exitOf(draft) ?? ""}
+              onChange={(e) => {
+                const exit = e.target.value || null;
+                setDraft((current) => withExit(current, exit));
+              }}
+            />
+          </Field>
+        )}
         {emergencyContact ? (
           <Field label={emergencyContact.label} error={errorOf("emergencyContact")}>
             <input

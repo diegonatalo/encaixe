@@ -24,6 +24,7 @@ const fullStudent = (): Student => ({
   birthDate: "1990-01-01",
   startedAt: "2020-01-01",
   active: true,
+  pauses: Array.from({ length: LIMITS.pauses }, () => ({ from: "2025-01-01", to: "2025-02-01" })),
   slotIds: Array.from({ length: LIMITS.slotsPerStudent }, (_, i) => id("slot", i)),
   health: {
     injuries: text(LIMITS.longText),

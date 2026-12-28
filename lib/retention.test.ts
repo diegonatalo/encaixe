@@ -63,6 +63,12 @@ describe("inactiveStudents", () => {
     expect(inactiveStudents([ana], [], [paid("2025-01-05", "2025-01")], today)).toHaveLength(1);
   });
 
+  it("quem saiu há menos de 12 meses não entra, mesmo sem outro registro", () => {
+    const left = (from: string) => ({ ...student("a", "2020-01-01"), pauses: [{ from, to: null }] });
+    expect(inactiveStudents([left("2026-06-01")], [], [], today)).toEqual([]);
+    expect(inactiveStudents([left("2025-06-01")], [], [], today)).toHaveLength(1);
+  });
+
   it("exatamente 12 meses ainda não entra", () => {
     expect(inactiveStudents([student("a", "2025-12-10")], [], [], today)).toEqual([]);
     expect(inactiveStudents([student("a", "2025-12-09")], [], [], today)).toHaveLength(1);

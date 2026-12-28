@@ -5,7 +5,7 @@ import { PrintButton } from "@/components/print-button";
 import { PRIVACY_EMAIL, SITE_NAME, SOURCE_URL } from "@/lib/site";
 
 /** Data da última mudança nos textos (`AAAA-MM-DD`). */
-const PRIVACY_UPDATED_AT = "2026-12-25";
+const PRIVACY_UPDATED_AT = "2026-12-28";
 const TERMS_UPDATED_AT = "2026-12-25";
 
 const linkClass = "font-semibold text-primary underline underline-offset-2";
@@ -98,7 +98,7 @@ export const PrivacyPage = () => (
               <ul className={listClass}>
                 <li>
                   <strong>A ficha</strong> de cada cliente (aluno, paciente ou cliente, conforme o ramo): nome,
-                  telefone, data de nascimento, data de início, horários fixos, mensalidade, objetivos, pontos de
+                  telefone, data de nascimento, datas de início e de saída, horários fixos, mensalidade, objetivos, pontos de
                   atenção, anotações e, nos ramos que usam, a ficha de saúde e o contato de emergência (dado de
                   outra pessoa, informado pelo cliente).
                 </li>

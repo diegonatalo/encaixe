@@ -1,0 +1,1 @@
+ALTER TABLE "students" ADD COLUMN "pauses" jsonb DEFAULT '[]'::jsonb NOT NULL;

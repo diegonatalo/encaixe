@@ -140,6 +140,7 @@ test("avisa o cliente inativo há mais de 12 meses e apaga a ficha depois de con
   await openStudent(page, "Dora Antiga");
   await page.getByRole("checkbox", { name: "Aluno ativo" }).uncheck();
   await page.getByLabel("Aluno desde").fill("2020-01-01");
+  await page.getByLabel("Saiu em").fill("2020-02-01");
   await page.getByRole("button", { name: "Salvar aluno" }).click();
   await saved(page);
 
@@ -164,6 +165,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     await openStudent(page, "Eva Antiga");
     await page.getByRole("checkbox", { name: "Aluno ativo" }).uncheck();
     await page.getByLabel("Aluno desde").fill("2020-01-01");
+    await page.getByLabel("Saiu em").fill("2020-02-01");
     await page.getByRole("button", { name: "Salvar aluno" }).click();
     await saved(page);
     await expect(page.getByRole("region", { name: /inativo sem registro há mais de 12 meses/ })).toBeVisible();
