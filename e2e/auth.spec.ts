@@ -178,3 +178,27 @@ test("sair de todos os aparelhos tira a conta dos outros navegadores", async ({ 
   await expect(otherPage).toHaveURL(/\/entrar/);
   await other.close();
 });
+
+test("o que a pessoa digita antes de a página carregar não se perde", async ({ page }) => {
+  // Internet lenta: o HTML chega antes do JavaScript.
+  let release = () => {};
+  const loaded = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(/\.js(\?|$)/, async (route) => {
+    await loaded;
+    await route.continue();
+  });
+
+  await page.goto("/cadastro", { waitUntil: "commit" });
+  const name = page.getByRole("textbox", { name: "Nome", exact: true });
+  const email = page.getByRole("textbox", { name: "E-mail" });
+  await name.fill("Ana");
+  await email.fill("ana@exemplo.com");
+  release();
+  // o botão só liga depois que a página carrega
+  await expect(page.getByRole("button", { name: "Criar conta" })).toBeEnabled();
+  await page.getByLabel("Senha", { exact: true }).fill("senha-forte-1");
+  await expect(name).toHaveValue("Ana");
+  await expect(email).toHaveValue("ana@exemplo.com");
+});
