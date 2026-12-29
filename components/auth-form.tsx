@@ -2,6 +2,7 @@
 
 import { useId, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { BUTTON_PRIMARY, FOCUS_RING } from "@/components/form-styles";
+import { useTypedBeforeLoad } from "@/hooks/use-typed-before-load";
 import {
   PASSWORD_MIN,
   hasErrors,
@@ -175,6 +176,7 @@ type FieldProps = {
 
 /** Campo das telas da conta, com dica e erro ligados ao campo (`aria-describedby`). */
 export const AuthField = ({ id, label, hint, error, input, trailing }: FieldProps) => {
+  const inputRef = useTypedBeforeLoad(input.value, input.onChange);
   const describedBy = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(" ");
   return (
     <div className="flex flex-col gap-1.5">
@@ -188,6 +190,7 @@ export const AuthField = ({ id, label, hint, error, input, trailing }: FieldProp
         )}
       >
         <input
+          ref={inputRef}
           id={id}
           name={id.split("-").pop()}
           type={input.type}
