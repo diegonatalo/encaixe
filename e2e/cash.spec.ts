@@ -71,6 +71,51 @@ test("recebe pelo clube e em Pix, muda a hora, e o caixa continua lá depois de 
   await expect(page.getByRole("row", { name: /^Total 2 R\$\s90,00 R\$\s45,00$/ })).toBeVisible();
 });
 
+test("dois aparelhos não usam o mesmo último atendimento do clube", async ({ page, context }) => {
+  await setUp(page);
+  await go(page, "Serviços");
+  await page.getByRole("button", { name: "Editar plano Clube do corte" }).click();
+  await page.getByRole("spinbutton", { name: "Atendimentos por mês" }).fill("1");
+  await page.getByRole("button", { name: "Salvar plano" }).click();
+  await go(page, "Agenda");
+  await page.getByRole("button", { name: "Novo atendimento" }).click();
+  await page.getByRole("radio", { name: "Outro horário" }).check();
+  await page.getByLabel("Hora").fill("10:20");
+  await page.getByRole("button", { name: /^Marcar das 10:20/ }).click();
+  await saved(page);
+
+  const other = await context.newPage();
+  await other.goto("/app");
+  await other.getByRole("button", { name: /10:20 às 11:00 Igor Prado/ }).click();
+  await expect(other.getByRole("button", { name: "Usar o clube" })).toBeVisible();
+
+  await page.getByRole("button", { name: /09:00 às 09:40 Igor Prado/ }).click();
+  await page.getByRole("button", { name: "Usar o clube" }).click();
+  await saved(page);
+
+  await other.getByRole("button", { name: "Usar o clube" }).click();
+  await expect(other.getByText(/uso do clube para a sua última alteração/)).toBeVisible();
+});
+
+test("a mensalidade recebida com outro valor entra no caixa com ele", async ({ page }) => {
+  await setUp(page);
+  await go(page, "Clientes");
+  await page.getByRole("button", { name: /marcar mensalidade de Igor Prado/ }).click();
+  await expect(page.getByRole("button", { name: /^Receber R\$/ })).toBeFocused();
+  await page.setViewportSize({ width: 320, height: 640 });
+  await expectNoA11yViolations(page);
+  await expectNoHorizontalScroll(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const form = page.getByRole("form", { name: "Receber mensalidade de Igor Prado" });
+  await form.getByRole("spinbutton", { name: "Valor (R$)" }).fill("150");
+  await page.keyboard.press("Enter");
+  await saved(page);
+  await page.reload();
+  await expect(page.getByRole("button", { name: /desfazer pagamento de Igor Prado/ })).toBeVisible();
+  await go(page, "Caixa");
+  await expect(page.getByRole("heading", { name: /^R\$\s150,00 recebidos hoje$/ })).toBeVisible();
+});
+
 for (const colorScheme of ["light", "dark"] as const) {
   test.describe(`tema ${colorScheme === "dark" ? "escuro" : "claro"}`, () => {
     test.use({ colorScheme });

@@ -6,7 +6,8 @@ import { consumeRateLimit } from "@/lib/account-rate-limit";
 import { exceedsCapacity, isEmptyTouch, touchedBy, type CapacityData, type CapacityTouch } from "@/lib/capacity";
 import { doubleBooked, upcomingOf, withoutStanding, type BusyData } from "@/lib/appointments";
 import { DEFAULT_SETTINGS } from "@/lib/constants";
-import { todayKey } from "@/lib/dates";
+import { clubTouchOf, exceedsClub, type ClubTouch } from "@/lib/cash";
+import { addDays, todayKey } from "@/lib/dates";
 import { db } from "@/lib/db";
 import {
   appointments,
@@ -23,6 +24,7 @@ import {
   studioSettings,
 } from "@/lib/db/schema";
 import { ACCOUNT_LIMITS, exceedsAccountLimits, SAVE_RATE, saveLimitKey, yearsOf, type AccountCounts } from "@/lib/limits";
+import { dueDateOf } from "@/lib/payments";
 import { getCurrentUser } from "@/lib/session";
 import { newReferences } from "@/lib/references";
 import { removeBookingsOfBlockedPeriod, removeBookingsOfSlotsLeft, removeUpcomingBookingsOfSlot } from "@/lib/schedule";
@@ -33,7 +35,7 @@ import { isAppointment, isProfessional, isService, isStanding, parseChanges } fr
 import { paymentKey, type StudioChanges, type StudioState } from "@/lib/studio-changes";
 import { breaksPlans, mergeBookings, mergePayment, mergeRows, mergeSettings } from "@/lib/studio-merge";
 import type { SaveResult } from "@/lib/studio-store";
-import type { BlockedPeriod, Booking, DateKey, Student } from "@/types/pilates";
+import type { Appointment, BlockedPeriod, Booking, DateKey, Student } from "@/types/pilates";
 import { loadStudio } from "./queries";
 import {
   appointmentFromRow,
@@ -309,6 +311,27 @@ async function loadBusy(tx: Tx, userId: string, { dates, from }: AgendaTouch): P
     students: await tx.select({ id: students.id, active: students.active }).from(students).where(eq(students.userId, userId)),
   };
 }
+
+/** The visits of these clients in the months whose club the batch uses, as saved right now inside the transaction. */
+async function loadClubVisits(tx: Tx, userId: string, touch: ClubTouch): Promise<Appointment[]> {
+  const months = touch.map((t) => t.month).sort();
+  const rows = [];
+  for (const part of chunks([...new Set(touch.map((t) => t.studentId))]))
+    rows.push(
+      ...(await tx
+        .select()
+        .from(appointments)
+        .where(
+          and(
+            eq(appointments.userId, userId),
+            inArray(appointments.studentId, part),
+            between(appointments.date, `${months[0]}-01`, dueDateOf(months[months.length - 1], 31)),
+          ),
+        )),
+    );
+  return rows.map(appointmentFromRow);
+}
+
 
 /**
  * The screen refuses to delete a professional with visits to come and a service of a
@@ -592,6 +615,8 @@ export async function saveChanges(owner: unknown, input: unknown): Promise<SaveR
     const capacityBefore = isEmptyTouch(touch) ? null : await loadCapacityData(tx, userId, touch, today);
     // The screen refuses two visits of one professional at the same time, but two
     // devices can each fill the same free time.
+    const clubTouch = clubTouchOf(upsert.appointments, before.appointments);
+    const clubBefore = clubTouch.length ? await loadClubVisits(tx, userId, clubTouch) : [];
     const agendaTouch = agendaTouchOf(changes, upsert, editedStudents, today);
     const doubleBefore = agendaTouch ? doubleBooked(await loadBusy(tx, userId, agendaTouch)) : new Set<string>();
     // One batch never brings more slots than the cap, so the grid checks below
@@ -784,6 +809,21 @@ export async function saveChanges(owner: unknown, input: unknown): Promise<SaveR
     if (agendaTouch) {
       const doubleAfter = doubleBooked(await loadBusy(tx, userId, agendaTouch));
       if ([...doubleAfter].some((pair) => !doubleBefore.has(pair))) throw new FullError();
+    }
+
+    if (clubTouch.length) {
+      const ids = [...new Set(clubTouch.map((t) => t.studentId))];
+      const members = [];
+      for (const part of chunks(ids))
+        members.push(
+          ...(await tx
+            .select({ id: students.id, monthlyFee: students.monthlyFee })
+            .from(students)
+            .where(and(eq(students.userId, userId), inArray(students.id, part)))),
+        );
+      const planRows = await tx.select().from(plans).where(eq(plans.userId, userId));
+      const clubAfter = await loadClubVisits(tx, userId, clubTouch);
+      if (exceedsClub(clubTouch, clubBefore, clubAfter, members, planRows.map(planFromRow))) throw new FullError();
     }
 
     if (capacityBefore && exceedsCapacity(capacityBefore, await loadCapacityData(tx, userId, touch, today), touch))

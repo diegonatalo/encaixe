@@ -609,6 +609,31 @@ describe("saveChanges", () => {
       expect(tables.get(appointments)).toEqual([expect.objectContaining({ payment })]);
     });
 
+    it("dois aparelhos não usam o mesmo último atendimento do clube", async () => {
+      const club: Plan = { id: "p", name: "Clube", weeklyClasses: 1, amount: 100, club: { serviceId: "s", visits: 2 } };
+      const payment = { method: "club" as const, amount: 50, paidAt: "2027-01-08", commission: 50 };
+      const mine = { studentId: "a", guestName: null };
+      const member = (used: number) => {
+        const tables = account({
+          visits: [
+            visit("c1", "09:00", { ...mine, date: "2027-01-01", payment }),
+            visit("c2", "09:00", { ...mine, date: used > 1 ? "2027-01-04" : "2026-12-28", payment }),
+            visit("v", "10:00", mine),
+          ],
+        });
+        tables.set(plans, [planToRow("u1", club)]);
+        tables.set(students, [
+          studentToRow("u1", { ...base, monthlyFee: { planId: "p", customAmount: null, dueDay: 5 } }),
+        ]);
+      };
+      const using = adding(visit("v", "10:00", { ...mine, status: "present", payment }));
+      using.before.appointments.push(visit("v", "10:00", mine));
+      member(1);
+      expect(await saveChanges("u1", using)).toBe("saved");
+      member(2);
+      expect(await saveChanges("u1", using)).toBe("full");
+    });
+
     it("uma aba aberta antes do recebimento muda o resto sem apagar o que foi pago", async () => {
       const payment = { method: "pix" as const, amount: 50, paidAt: "2027-01-08", commission: 50 };
       const tables = account({ visits: [visit("v", "10:00", { payment })] });
