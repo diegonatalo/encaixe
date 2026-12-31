@@ -11,6 +11,8 @@ import { INACTIVE_MONTHS, type InactiveStudent } from "@/lib/retention";
 type Props = {
   inactive: InactiveStudent[];
   business: BusinessConfig;
+  /** O que a exclusão apaga junto, para a pergunta. */
+  deletionText: (studentId: string) => string;
   onOpen: (studentId: string) => void;
   onDelete: (studentId: string) => void;
 };
@@ -19,7 +21,7 @@ type Props = {
  * Aviso dos inativos sem registro há mais de `INACTIVE_MONTHS` meses, com o botão para apagar a ficha.
  * O app não apaga sozinho: guardar ou não é decisão do profissional.
  */
-export const InactiveStudents = ({ inactive, business, onOpen, onDelete }: Props) => {
+export const InactiveStudents = ({ inactive, business, deletionText, onOpen, onDelete }: Props) => {
   const id = useId();
   const [confirming, setConfirming] = useState<string | null>(null);
   const listRef = useRef<HTMLUListElement>(null);
@@ -85,9 +87,13 @@ export const InactiveStudents = ({ inactive, business, onOpen, onDelete }: Props
                 </p>
                 {confirming === student.id ? (
                   <div className="flex flex-wrap gap-2" onKeyDown={onKeyDown}>
+                    <p id={`${id}-deletion`} className="w-full">
+                      {deletionText(student.id)}
+                    </p>
                     <button
                       type="button"
                       data-confirm={student.id}
+                      aria-describedby={`${id}-deletion`}
                       className={BUTTON_DANGER}
                       onClick={() => remove(student.id)}
                     >

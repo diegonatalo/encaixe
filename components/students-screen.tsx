@@ -19,6 +19,7 @@ import { useHoldReload, useStudio } from "@/hooks/use-studio";
 import { useStudioToday } from "@/hooks/use-studio-today";
 import { creditBalance } from "@/lib/credits";
 import { todayKey } from "@/lib/dates";
+import { deletionText } from "@/lib/deletion";
 import { exportFileName, studentRecordText } from "@/lib/export";
 import { newId } from "@/lib/ids";
 import { ACCOUNT_LIMITS, accountLimitText } from "@/lib/limits";
@@ -162,6 +163,7 @@ export const StudentsScreen = () => {
             setNotice(`Horário fixo de ${current.name} encerrado.`);
           }}
           marked={today ? upcomingTextOf(current.id, { bookings, appointments }, today) : []}
+          deletionText={deletionText(current.id, { payments, bookings, appointments }, business)}
           notice={late ? { title: "Hora de voltar", text: dueReturnText(late) } : null}
           history={settings.agenda === "service" && !creating ? <ClientVisits student={current} /> : null}
           credits={creditBalance(current.id, bookings)}
@@ -225,6 +227,7 @@ export const StudentsScreen = () => {
         <InactiveStudents
           inactive={inactive}
           business={business}
+          deletionText={(studentId) => deletionText(studentId, { payments, bookings, appointments }, business)}
           onOpen={setSelectedId}
           onDelete={(studentId) => {
             const name = students.find((student) => student.id === studentId)?.name ?? "";

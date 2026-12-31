@@ -55,6 +55,8 @@ type Props = {
   onEndWeekly?: (standingId: string) => void;
   /** O que continua na agenda se a pessoa ficar inativa. */
   marked?: string[];
+  /** O que a exclusão apaga junto, para a pergunta. */
+  deletionText?: string;
   /** Aviso no alto da ficha, como o prazo de voltar que já passou. */
   notice?: { title: string; text: string } | null;
   /** Últimos atendimentos e uso do clube, na agenda por serviço. */
@@ -102,6 +104,7 @@ export const StudentForm = ({
   weekly,
   onEndWeekly,
   marked = [],
+  deletionText = "A ficha é apagada, e não dá para desfazer.",
   notice = null,
   history,
   credits,
@@ -859,10 +862,17 @@ export const StudentForm = ({
         </button>
         {!isNew ? (
           confirmingDelete ? (
-            <div className="flex flex-wrap items-center gap-3" onKeyDown={(event) => onEscape(event, cancelDelete)}>
+            <div className="flex w-full flex-wrap items-center gap-3" onKeyDown={(event) => onEscape(event, cancelDelete)}>
+              <p id={`${id}-deletion`} className={`w-full ${WARNING}`}>
+                {deletionText}
+                {initial.active
+                  ? ` Para guardar o histórico, cancele, desmarque “${client.One} ativo” e salve: a pessoa sai da agenda, e os registros ficam.`
+                  : ""}
+              </p>
               <button
                 ref={confirmDeleteRef}
                 type="button"
+                aria-describedby={`${id}-deletion`}
                 className={BUTTON_DANGER}
                 onClick={() => onDelete(draft.id)}
               >

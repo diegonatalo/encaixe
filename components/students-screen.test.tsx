@@ -485,7 +485,9 @@ describe("StudentsScreen", () => {
       renderStudio(<StudentsScreen />);
       await user.click(screen.getByRole("button", { name: /^Ana/ }));
       await user.click(screen.getByRole("button", { name: "Excluir aluno" }));
-      await user.click(screen.getByRole("button", { name: "Confirmar exclusão" }));
+      const confirm = screen.getByRole("button", { name: "Confirmar exclusão" });
+      expect(confirm).toHaveAccessibleDescription(/1 mensalidade paga \(R\$\s200,00\).*desmarque “Aluno ativo”/);
+      await user.click(confirm);
 
       expect(savedPayments()).toEqual([]);
     });
@@ -595,6 +597,9 @@ describe("StudentsScreen: clientes inativos", () => {
 
     await user.click(screen.getByRole("button", { name: "Excluir ficha de Bia" }));
     expect(screen.getByRole("button", { name: "Confirmar exclusão da ficha de Bia" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Confirmar exclusão da ficha de Bia" })).toHaveAccessibleDescription(
+      "A ficha é apagada, e não dá para desfazer.",
+    );
     await user.keyboard("{Escape}");
     expect(screen.getByRole("button", { name: "Excluir ficha de Bia" })).toHaveFocus();
     expect(stored("students")).toHaveLength(3);
