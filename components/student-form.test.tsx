@@ -22,6 +22,7 @@ const setup = (overrides: Partial<Student> = {}, props: { isNew?: boolean; plans
     onSave: vi.fn(),
     onCancel: vi.fn(),
     onDelete: vi.fn(),
+    onDraft: vi.fn(),
     exportRecord: vi.fn((student: Student) => ({ name: "ficha.txt", content: student.name, type: "text/plain" })),
   };
   const initial = { ...createEmptyStudent("a1", "2026-03-01"), ...overrides };
@@ -324,16 +325,11 @@ describe("StudentForm: sair sem salvar", () => {
     expect(onCancel).toHaveBeenCalledOnce();
   });
 
-  it("a nota digitada e não adicionada também conta, e o navegador pergunta ao recarregar", async () => {
-    const reload = () => {
-      const event = new Event("beforeunload", { cancelable: true });
-      window.dispatchEvent(event);
-      return event.defaultPrevented;
-    };
-    const { onCancel } = setup({ name: "Ana" }, { isNew: false });
-    expect(reload()).toBe(false);
+  it("a nota digitada e não adicionada também conta", async () => {
+    const { onCancel, onDraft } = setup({ name: "Ana" }, { isNew: false });
+    expect(onDraft).toHaveBeenLastCalledWith(false);
     await userEvent.type(screen.getByRole("textbox", { name: "Nova nota" }), "Melhorou");
-    expect(reload()).toBe(true);
+    expect(onDraft).toHaveBeenLastCalledWith(true);
     await userEvent.click(back());
     expect(onCancel).not.toHaveBeenCalled();
   });

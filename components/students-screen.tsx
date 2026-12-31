@@ -15,7 +15,7 @@ import { StudentRow } from "@/components/student-row";
 import { formatStanding, upcomingTextOf } from "@/lib/appointments";
 import { countOf, hasModule } from "@/lib/business";
 import { cn } from "@/lib/cn";
-import { useHoldReload, useStudio } from "@/hooks/use-studio";
+import { useHoldReload, useMarkDraft, useStudio } from "@/hooks/use-studio";
 import { useStudioToday } from "@/hooks/use-studio-today";
 import { creditBalance } from "@/lib/credits";
 import { todayKey } from "@/lib/dates";
@@ -75,6 +75,7 @@ export const StudentsScreen = () => {
   const current =
     creating ?? students.find((student) => student.id === selectedId) ?? null;
   useHoldReload("record", current !== null);
+  const markDraft = useMarkDraft("record");
 
   /** Aviso do que acabou de acontecer (ficha salva ou excluída), lido pelo leitor de tela. */
   const [notice, setNotice] = useState("");
@@ -168,6 +169,7 @@ export const StudentsScreen = () => {
             today && !creating ? recordChangeText(current, draft, plans, payments, today) : null
           }
           deletionText={deletionText(current.id, { payments, bookings, appointments }, business)}
+          onDraft={markDraft}
           notice={late ? { title: "Hora de voltar", text: dueReturnText(late) } : null}
           history={settings.agenda === "service" && !creating ? <ClientVisits student={current} /> : null}
           credits={creditBalance(current.id, bookings)}

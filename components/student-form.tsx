@@ -15,7 +15,6 @@ import {
   LINK_BUTTON,
 } from "@/components/form-styles";
 import { businessOf, hasModule, recordFieldsOf } from "@/lib/business";
-import { useLeaveWarning } from "@/hooks/use-leave-warning";
 import { fieldOfError } from "@/lib/field-error";
 import { todayKey } from "@/lib/dates";
 import { newId } from "@/lib/ids";
@@ -59,6 +58,8 @@ type Props = {
   changeText?: (draft: Student) => string | null;
   /** O que a exclusão apaga junto, para a pergunta. */
   deletionText?: string;
+  /** Diz se há algo digitado que fechar a aba perderia. */
+  onDraft?: (dirty: boolean) => void;
   /** Aviso no alto da ficha, como o prazo de voltar que já passou. */
   notice?: { title: string; text: string } | null;
   /** Últimos atendimentos e uso do clube, na agenda por serviço. */
@@ -108,6 +109,7 @@ export const StudentForm = ({
   marked = [],
   changeText,
   deletionText = "A ficha é apagada, e não dá para desfazer.",
+  onDraft,
   notice = null,
   history,
   credits,
@@ -124,7 +126,7 @@ export const StudentForm = ({
   const [noteText, setNoteText] = useState("");
   /** Há algo digitado que "Voltar" (ou recarregar a página) perderia. */
   const dirty = noteText.trim() !== "" || JSON.stringify(draft) !== JSON.stringify(initial);
-  useLeaveWarning(dirty);
+  useEffect(() => onDraft?.(dirty), [onDraft, dirty]);
   const errorField = fieldOfError(error, ERROR_FIELDS);
   /** O erro do campo `field`, para o `Field` dele. */
   const errorOf = (field: ErrorField) => (errorField === field ? error : null);

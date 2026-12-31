@@ -1,6 +1,7 @@
 import { fireEvent, screen, within } from "@testing-library/react";
 import { renderStudio, resetStudio, savedChanges, seed, stored } from "@/components/studio-test-utils";
 import userEvent from "@testing-library/user-event";
+import { Activity, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StudentsScreen } from "@/components/students-screen";
 import { creditBalance } from "@/lib/credits";
@@ -532,6 +533,41 @@ describe("StudentsScreen", () => {
 
 describe("StudentsScreen: ficha aberta", () => {
   beforeEach(() => resetStudio());
+
+  const asksToStay = () => {
+    const event = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+
+  it("o rascunho segura a aba, mesmo com a tela escondida ao trocar de seção", async () => {
+    seedStudio([], [person("a", "Ana")]);
+    const user = userEvent.setup();
+    const Tabs = () => {
+      const [hidden, setHidden] = useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setHidden(!hidden)}>
+            Trocar de seção
+          </button>
+          <Activity mode={hidden ? "hidden" : "visible"}>
+            <StudentsScreen />
+          </Activity>
+        </>
+      );
+    };
+    renderStudio(<Tabs />);
+    await user.click(screen.getByRole("button", { name: /^Ana/ }));
+    expect(asksToStay()).toBe(false);
+    await user.type(screen.getByLabelText("Objetivos"), "Postura");
+    expect(asksToStay()).toBe(true);
+    await user.click(screen.getByRole("button", { name: "Trocar de seção" }));
+    expect(asksToStay()).toBe(true);
+    await user.click(screen.getByRole("button", { name: "Trocar de seção" }));
+    await user.click(screen.getByRole("button", { name: "Voltar" }));
+    await user.click(screen.getByRole("button", { name: "Sair sem salvar" }));
+    expect(asksToStay()).toBe(false);
+  });
 
   it("salva sem o horário que foi excluído enquanto a ficha estava aberta", async () => {
     seedStudio([slot("s1")], [person("a", "Ana", ["s1", "apagado"])]);

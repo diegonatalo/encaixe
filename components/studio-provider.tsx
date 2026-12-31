@@ -98,13 +98,15 @@ const RetryNotice = ({ failed, stuck, onRetry }: { failed: SaveFailure; stuck: b
 };
 
 /**
- * Avisa quando algo não foi salvo e segura a aba enquanto há mudança a caminho. Tenta
+ * Avisa quando algo não foi salvo e segura a aba enquanto há mudança a caminho ou uma ficha pela metade. Tenta
  * salvar de novo quando a conexão volta e, ao voltar para a aba, traz o que os outros
  * aparelhos gravaram.
  */
 const SyncNotice = ({ store }: { store: StudioStore }) => {
   const { saving, failed, stuck, refused } = useSyncStatus();
-  useLeaveWarning(saving);
+  // aqui, e não na ficha: o Next esconde a tela de onde a pessoa saiu, com o rascunho nela
+  const drafting = useSyncExternalStore(store.subscribe, store.hasDraft, store.hasDraft);
+  useLeaveWarning(saving || drafting);
 
   useEffect(() => {
     const onReturn = () => {

@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useSyncExternalStore } from "react";
+import { createContext, useCallback, useContext, useEffect, useSyncExternalStore } from "react";
 import {
   appointmentsOn,
   clashOfAppointment,
@@ -96,6 +96,15 @@ export const useSyncStatus = () => {
 export const useHoldReload = (name: string, open: boolean) => {
   const store = useStudioStore();
   useEffect(() => store.hold(name, open), [store, name, open]);
+};
+
+/**
+ * Diz ao app se o formulário `name` tem algo digitado que fechar a aba perderia. Sem limpeza,
+ * pelo mesmo motivo de `useHoldReload`, que também esquece o rascunho quando ele fecha.
+ */
+export const useMarkDraft = (name: string) => {
+  const store = useStudioStore();
+  return useCallback((dirty: boolean) => store.markDraft(name, dirty), [store, name]);
 };
 
 /** Vocabulário e ficha do ramo da conta, para componentes que só exibem dados. */
