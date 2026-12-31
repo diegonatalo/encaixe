@@ -14,7 +14,7 @@ import { hasModule } from "@/lib/business";
 import { formatDateBr, todayKey } from "@/lib/dates";
 import { fieldOfError } from "@/lib/field-error";
 import { LIMITS } from "@/lib/limits";
-import { isUpcoming, upcomingMakeupsIn, upcomingTrialsIn } from "@/lib/schedule";
+import { isUpcoming, upcomingMakeupsIn, upcomingTrialsIn, whoAndWhen } from "@/lib/schedule";
 
 /** Campo de cada erro, para o erro aparecer junto dele e o foco ir até ele. */
 const ERROR_FIELDS = {
@@ -61,16 +61,8 @@ export const BlockedPeriodsSection = () => {
       setEndDate("");
       setReason("");
       setNotice("Datas bloqueadas.");
-      setCancelled(
-        makeups
-          .map((b) => `${students.find((s) => s.id === b.studentId)?.name ?? business.client.One} em ${formatDateBr(b.date)}`)
-          .join(", "),
-      );
-      setTrials(
-        [...visits, ...marked]
-          .map((b) => `${b.guestName ?? students.find((s) => s.id === b.studentId)?.name ?? business.client.One} em ${formatDateBr(b.date)}`)
-          .join(", "),
-      );
+      setCancelled(whoAndWhen(makeups, students, business.client.One));
+      setTrials(whoAndWhen([...visits, ...marked], students, business.client.One));
     }
   };
 

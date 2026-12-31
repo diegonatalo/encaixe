@@ -1,6 +1,6 @@
 import { DEFAULT_SETTINGS } from "@/lib/constants";
 import { creditBalance, creditTotal } from "@/lib/credits";
-import { isValidDateKey, weekdayOf } from "@/lib/dates";
+import { formatDateBr, isValidDateKey, weekdayOf } from "@/lib/dates";
 import { sortSlots } from "@/lib/slots";
 import type {
   BlockedPeriod,
@@ -112,7 +112,10 @@ export const buildSession = <S extends SeatStudent = Student>(
     });
   }
 
-  const occupied = attendees.filter((a) => a.status !== "cancelled").length;
+  // quem virou fixo num horário em que já tinha uma reposição aparece nas duas, mas ocupa uma vaga só
+  const coming = attendees.filter((a) => a.status !== "cancelled");
+  const fixed = new Set(coming.filter((a) => a.kind === "regular").map((a) => a.student?.id));
+  const occupied = coming.filter((a) => a.kind !== "makeup" || !a.student || !fixed.has(a.student.id)).length;
   return {
     slot,
     date,
@@ -358,6 +361,22 @@ export const upcomingMakeupsIn = (period: Period, bookings: Booking[], today: Da
  */
 export const upcomingTrialsIn = (period: Period, bookings: Booking[], today: DateKey): Booking[] =>
   upcomingIn(period, bookings, today).filter((b) => b.kind === "trial" && b.status !== "cancelled");
+
+/** As reposições e as visitas de quem não tem ficha ainda por vir neste horário: excluí-lo as apaga. */
+export const upcomingVisitsOfSlot = (slotId: string, bookings: Booking[], today: DateKey): Booking[] =>
+  bookings
+    .filter((b) => b.slotId === slotId && b.kind !== "regular" && b.status !== "cancelled" && isUpcoming(b, today))
+    .sort((a, b) => a.date.localeCompare(b.date));
+
+/** "Caio em 05/01/2027, Rui em 12/01/2027", para avisar cada pessoa. */
+export const whoAndWhen = (
+  visits: Pick<Booking, "studentId" | "guestName" | "date">[],
+  students: Pick<Student, "id" | "name">[],
+  unknown: string,
+): string =>
+  visits
+    .map((v) => `${v.guestName ?? students.find((s) => s.id === v.studentId)?.name ?? unknown} em ${formatDateBr(v.date)}`)
+    .join(", ");
 
 /**
  * Ao bloquear datas, apaga as reposições marcadas nelas (o crédito volta) e as aulas

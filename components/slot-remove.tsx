@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import {
   BUTTON_DANGER,
@@ -8,8 +8,10 @@ import {
 } from "@/components/form-styles";
 import { WEEKDAY_LABELS } from "@/lib/slots";
 import type { ClassSlot } from "@/types/pilates";
-import { useBusiness } from "@/hooks/use-studio";
+import { useStudio } from "@/hooks/use-studio";
 import { countOf } from "@/lib/business";
+import { todayKey } from "@/lib/dates";
+import { upcomingVisitsOfSlot, whoAndWhen } from "@/lib/schedule";
 
 type Props = {
   slot: ClassSlot;
@@ -24,7 +26,8 @@ type Props = {
  * quem chamou decide para onde o foco vai.
  */
 export const SlotRemove = ({ slot, enrolled, onRemove }: Props) => {
-  const business = useBusiness();
+  const id = useId();
+  const { business, bookings, students, settings } = useStudio();
   const [confirming, setConfirming] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
@@ -55,24 +58,42 @@ export const SlotRemove = ({ slot, enrolled, onRemove }: Props) => {
     );
   }
 
+  const visits = upcomingVisitsOfSlot(slot.id, bookings, todayKey(settings.timeZone));
+  const makeups = visits.filter((b) => b.kind === "makeup");
+  const trials = visits.filter((b) => b.kind === "trial");
+
   return (
     <div
-      className="flex flex-col gap-2"
+      className="flex min-w-0 flex-col gap-2"
       onKeyDown={(event) => {
         if (event.key !== "Escape") return;
         event.preventDefault();
         cancel();
       }}
     >
-      <p className="text-sm">
-        {enrolled > 0
-          ? `Remover o horário e desvincular ${countOf(enrolled, business.client)}?`
-          : "Remover este horário?"}
-      </p>
+      <div id={`${id}-question`} className="flex flex-col gap-2 text-sm wrap-anywhere">
+        <p>
+          {enrolled > 0
+            ? `Remover o horário e desvincular ${countOf(enrolled, business.client)}?`
+            : "Remover este horário?"}
+        </p>
+        {visits.length > 0 ? (
+          <p className="rounded-lg bg-warn-soft px-3 py-2 text-warn-soft-fg">
+            Estas marcações também saem da agenda. Avise cada pessoa antes.
+            {makeups.length > 0
+              ? ` Reposição, com o crédito de volta: ${whoAndWhen(makeups, students, business.client.One)}.`
+              : ""}
+            {trials.length > 0
+              ? ` ${business.oneOff.label} a remarcar: ${whoAndWhen(trials, students, business.client.One)}.`
+              : ""}
+          </p>
+        ) : null}
+      </div>
       <div className="flex flex-wrap gap-2">
         <button
           ref={confirmRef}
           type="button"
+          aria-describedby={`${id}-question`}
           className={BUTTON_DANGER}
           onClick={() => onRemove(slot.id)}
         >
