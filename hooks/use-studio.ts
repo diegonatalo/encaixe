@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useSyncExternalStore } from "react";
 import {
+  appointmentsOn,
   clashOfAppointment,
   clashOfStanding,
   formatRange,
@@ -418,9 +419,17 @@ export const useStudio = () => {
     const standing = current().standings.find((x) => x.id === appointment.standingId);
     // o fixo volta ao horário da regra, mesmo que a hora daquele dia tenha mudado antes
     const { start, minutes, gap, professionalId } = standing ?? appointment;
-    const clash = clashOfAppointment({ ...appointment, start, minutes, gap, professionalId, status: "scheduled" }, current());
+    const restored: Appointment = { ...appointment, start, minutes, professionalId, status: "scheduled" };
+    delete restored.gap;
+    if (gap) restored.gap = gap;
+    const clash = clashOfAppointment(restored, current());
     if (clash) return clashText(clash, professionalId);
-    update((s) => ({ ...s, appointments: s.appointments.filter((a) => a.id !== appointment.id) }));
+    update((s) => {
+      const appointments = s.appointments.filter((a) => a.id !== appointment.id);
+      // sem a regra (encerrada, ficha inativa ou dia bloqueado) nada voltaria sozinho: fica gravado
+      const back = appointmentsOn(appointment.date, { ...s, appointments }).some((a) => a.id === appointment.id);
+      return { ...s, appointments: back ? appointments : [...appointments, restored] };
+    });
     return null;
   };
 

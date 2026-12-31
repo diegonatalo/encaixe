@@ -121,6 +121,19 @@ describe("agenda por serviço", () => {
     expect(screen.getByRole("button", { name: /10:40 às 11:20 Igor Prado/ })).toBeInTheDocument();
   });
 
+  it("marcar de novo traz a pessoa de volta mesmo com o horário fixo já encerrado", async () => {
+    seed("appointments", [
+      {
+        id: "f:2027-01-08", date: "2027-01-08", start: "10:40", minutes: 40, professionalId: "caio", serviceId: "corte",
+        serviceName: "Corte", price: 50, studentId: "igor", guestName: null, status: "cancelled", standingId: "f",
+      },
+    ]);
+    renderStudio(<ServiceAgendaScreen />);
+    await click("Marcar de novo Igor Prado");
+    expect(stored("appointments")).toEqual([expect.objectContaining({ id: "f:2027-01-08", status: "scheduled" })]);
+    expect(screen.getByRole("button", { name: /10:40 às 11:20 Igor Prado/ })).toBeInTheDocument();
+  });
+
   it("encerra o horário fixo", async () => {
     seed("standings", [weekly]);
     renderStudio(<ServiceAgendaScreen />);
