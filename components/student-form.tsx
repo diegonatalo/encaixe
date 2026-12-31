@@ -20,7 +20,7 @@ import { fieldOfError } from "@/lib/field-error";
 import { todayKey } from "@/lib/dates";
 import { newId } from "@/lib/ids";
 import { LIMITS } from "@/lib/limits";
-import { exitOf, withActive, withExit } from "@/lib/pauses";
+import { exitOf, latestExit, withActive, withExit } from "@/lib/pauses";
 import { formatCurrency } from "@/lib/payments";
 import { findPlan, formatWeeklyClasses, slotsOverPlan } from "@/lib/plans";
 import { formatSlot } from "@/lib/slots";
@@ -184,6 +184,7 @@ export const StudentForm = ({
   };
   /** A ficha como estava salva; a nova não tem. */
   const saved = isNew ? undefined : initial;
+  const today = todayKey(settings.timeZone);
   /**
    * Fichas antigas podem ter textos acima do limite de hoje: o campo não corta o
    * que já existe, só não deixa crescer.
@@ -280,7 +281,7 @@ export const StudentForm = ({
         ? "Informe uma data de saída válida."
         : null;
     const problem =
-      validateStudent(candidate, plans, saved) ??
+      validateStudent(candidate, plans, saved, today) ??
       halfTyped ??
       (note ? validateNote(note, draft.evolution.length) : null);
     if (problem) {
@@ -411,6 +412,7 @@ export const StudentForm = ({
             <input
               ref={exitRef}
               type="date"
+              max={latestExit(draft, today)}
               className={INPUT_CLASS}
               value={exitOf(draft) ?? ""}
               onChange={(e) => {

@@ -1,7 +1,7 @@
 import { DEFAULT_SETTINGS } from "@/lib/constants";
-import { isValidDateKey } from "@/lib/dates";
+import { isValidDateKey, todayKey } from "@/lib/dates";
 import { LIMITS } from "@/lib/limits";
-import { exitOf } from "@/lib/pauses";
+import { exitOf, latestExit } from "@/lib/pauses";
 import { AMOUNT_TOO_HIGH, findPlan } from "@/lib/plans";
 import type { DateKey, Plan, Student } from "@/types/pilates";
 
@@ -132,13 +132,14 @@ export const validateStudentFields = (student: Student, saved?: Student): string
  * A data de saída de quem fica inativo. Só a tela exige: uma aba aberta antes do campo
  * existir ainda inativa sem ela, e a ficha fica como as inativadas antes dele.
  */
-const validateExit = (student: Student, saved?: Student): string | null => {
+const validateExit = (student: Student, today: DateKey, saved?: Student): string | null => {
   if (student.active) return null;
   const exit = exitOf(student);
   if (saved && !saved.active && exit === exitOf(saved) && student.startedAt === saved.startedAt) return null;
   if (exit === null) return saved && !saved.active && exitOf(saved) === null ? null : "Informe a data de saída.";
   if (!isValidDateKey(exit)) return "Informe uma data de saída válida.";
-  return exit < student.startedAt ? "A data de saída não pode ser antes da data de início." : null;
+  if (exit < student.startedAt) return "A data de saída não pode ser antes da data de início.";
+  return exit > latestExit(student, today) ? "A data de saída não pode ser depois de hoje." : null;
 };
 
 /**
@@ -149,11 +150,12 @@ export const validateStudent = (
   student: Student,
   plans: Plan[],
   saved?: Student,
+  today: DateKey = todayKey(),
 ): string | null => {
   const fee = student.monthlyFee;
   if (student.name.trim() && fee?.planId != null && !findPlan(fee.planId, plans))
     return "O plano escolhido não existe mais. Escolha outro.";
-  return validateStudentFields(student, saved) ?? validateExit(student, saved);
+  return validateStudentFields(student, saved) ?? validateExit(student, today, saved);
 };
 
 /** Alunos ativos matriculados no horário. */

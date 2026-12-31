@@ -11,6 +11,13 @@ type Paused = Pick<Student, "startedAt" | "active" | "pauses">;
 export const exitOf = (student: Pick<Student, "pauses">): DateKey | null =>
   student.pauses.find((pause) => pause.to === null)?.from ?? null;
 
+/**
+ * O último dia aceito como saída: a pessoa some da agenda na hora, e uma saída no futuro
+ * continuaria cobrando. Quem ainda vai começar só pode sair no dia do início.
+ */
+export const latestExit = (student: Pick<Student, "startedAt">, today: DateKey): DateKey =>
+  student.startedAt > today ? student.startedAt : today;
+
 const past = (student: Pick<Student, "pauses">) => student.pauses.filter((pause) => pause.to !== null);
 
 /** Muda a data de saída de quem está inativo; `null` tira a data. */

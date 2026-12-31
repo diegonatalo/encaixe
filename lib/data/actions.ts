@@ -24,6 +24,7 @@ import {
   studioSettings,
 } from "@/lib/db/schema";
 import { ACCOUNT_LIMITS, exceedsAccountLimits, SAVE_RATE, saveLimitKey, yearsOf, type AccountCounts } from "@/lib/limits";
+import { exitOf, latestExit } from "@/lib/pauses";
 import { dueDateOf } from "@/lib/payments";
 import { getCurrentUser } from "@/lib/session";
 import { newReferences } from "@/lib/references";
@@ -94,6 +95,8 @@ class ConflictError extends Error {}
 class FullError extends Error {}
 /** The batch would add records past one of the account caps (`ACCOUNT_LIMITS`). */
 class LimitError extends Error {}
+/** The batch breaks a rule that depends on today's date in the studio's time zone. */
+class InvalidError extends Error {}
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -332,6 +335,21 @@ async function loadClubVisits(tx: Tx, userId: string, touch: ClubTouch): Promise
   return rows.map(appointmentFromRow);
 }
 
+/**
+ * The screen only takes an exit date up to today: the client leaves the agenda at once, and
+ * a later date would keep charging. One day of slack, for a device with its clock ahead at
+ * midnight. An exit that was already saved like that is still accepted.
+ */
+const setsFutureExit = (edited: Student[], bases: Student[], today: DateKey): boolean => {
+  const saved = new Map(bases.map((s) => [s.id, s]));
+  return edited.some((student) => {
+    // a tab opened before the field existed sends the record without it
+    const exit = student.pauses ? exitOf(student) : null;
+    if (student.active || exit === null || exit <= latestExit(student, addDays(today, 1))) return false;
+    const base = saved.get(student.id);
+    return !base?.pauses || exitOf(base) !== exit;
+  });
+};
 
 /**
  * The screen refuses to delete a professional with visits to come and a service of a
@@ -603,6 +621,7 @@ export async function saveChanges(owner: unknown, input: unknown): Promise<SaveR
   const write = async (tx: Tx) => {
     const account = await lockAccount(tx, userId);
     const today = todayKey(account ? settingsFromRow(account).timeZone : undefined);
+    if (setsFutureExit(changes.upsert.students, before.students, today)) throw new InvalidError();
     if (await removalsAreStale(tx, userId, changes)) throw new ConflictError();
     const editedStudents = await mergeStudents(tx, userId, changes.upsert.students, before.students);
     const upsert = await mergeOthers(tx, userId, changes);
@@ -837,6 +856,7 @@ export async function saveChanges(owner: unknown, input: unknown): Promise<SaveR
     if (error instanceof ConflictError) return "conflict";
     if (error instanceof FullError) return "full";
     if (error instanceof LimitError) return "limit";
+    if (error instanceof InvalidError) return "invalid";
     // The driver's error carries the query values (health data): only its code may be logged.
     const code = (error as { cause?: { code?: unknown } } | null)?.cause?.code;
     console.error("saveChanges failed", typeof code === "string" ? code : "no code");

@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_SETTINGS } from "@/lib/constants";
+import { todayKey } from "@/lib/dates";
 import { LIMITS } from "@/lib/limits";
 import { createEmptyStudent } from "@/lib/students";
 import type { BusinessType, ClassSlot, Plan, Student } from "@/types/pilates";
@@ -43,6 +44,18 @@ const saved = (onSave: ReturnType<typeof vi.fn>) => onSave.mock.calls[0][0] as S
 const save = () => userEvent.click(screen.getByRole("button", { name: "Salvar aluno" }));
 
 describe("StudentForm: saída", () => {
+  it("não aceita uma saída depois de hoje", async () => {
+    const { onSave } = setup({ name: "Ana" }, { isNew: false });
+    await userEvent.click(screen.getByRole("checkbox", { name: "Aluno ativo" }));
+    const exit = screen.getByLabelText("Saiu em");
+    expect(exit).toHaveAttribute("max", todayKey());
+    fireEvent.change(exit, { target: { value: "2999-01-01" } });
+    await save();
+    expect(onSave).not.toHaveBeenCalled();
+    expect(screen.getByText("A data de saída não pode ser depois de hoje.")).toBeInTheDocument();
+    expect(exit).toHaveFocus();
+  });
+
   it("inativar sugere hoje como data de saída, que pode ser corrigida", async () => {
     const { onSave } = setup({ name: "Ana" }, { isNew: false });
     expect(screen.queryByLabelText("Saiu em")).toBeNull();

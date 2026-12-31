@@ -16,6 +16,7 @@ vi.mock("@/lib/account-rate-limit", () => ({ consumeRateLimit }));
 import { reloadStudio, saveChanges } from "./actions";
 import { DEFAULT_SETTINGS } from "@/lib/constants";
 import { creditTotal } from "@/lib/credits";
+import { addDays, todayKey } from "@/lib/dates";
 import { appointments, blockedPeriods, bookings, payments, plans, professionals, services, slots, queue, standings, students, studioSettings } from "@/lib/db/schema";
 import { ACCOUNT_LIMITS, SAVE_RATE } from "@/lib/limits";
 import { removeUpcomingBookingsOfSlot } from "@/lib/schedule";
@@ -522,6 +523,27 @@ describe("saveChanges", () => {
       changes.remove.appointments.push(off.id);
       changes.before.appointments.push(off);
       expect(await saveChanges("u1", changes)).toBe("full");
+    });
+
+    it("recusa uma saída que ainda não chegou, e aceita a de hoje e a que já estava salva", async () => {
+      const today = todayKey(DEFAULT_SETTINGS.timeZone);
+      const leaving = (from: string) => {
+        const changes = emptyChanges();
+        changes.upsert.students.push({ ...base, active: false, pauses: [{ from, to: null }] });
+        changes.before.students.push(base);
+        return changes;
+      };
+      account();
+      expect(await saveChanges("u1", leaving(addDays(today, 30)))).toBe("invalid");
+      account();
+      expect(await saveChanges("u1", leaving(today))).toBe("saved");
+
+      const gone = { ...base, active: false, pauses: [{ from: addDays(today, 30), to: null }] };
+      account().set(students, [studentToRow("u1", gone)]);
+      const editing = emptyChanges();
+      editing.upsert.students.push({ ...gone, goals: "Postura" });
+      editing.before.students.push(gone);
+      expect(await saveChanges("u1", editing)).toBe("saved");
     });
 
     it("recusa reativar a ficha cujo horário fixo foi ocupado", async () => {
