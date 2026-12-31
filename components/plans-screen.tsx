@@ -11,6 +11,7 @@ import {
   CARD,
   INPUT_CLASS,
 } from "@/components/form-styles";
+import { PlanChange } from "@/components/plan-change";
 import { useHoldReload, useStudio } from "@/hooks/use-studio";
 import { formatCurrency } from "@/lib/payments";
 import { countOf } from "@/lib/business";
@@ -195,10 +196,11 @@ export const PlansScreen = () => {
         </div>
         {editingId ? (
           <p className="text-sm text-muted">
-            Mudar o valor reajusta todos os {business.client.many} do plano a partir de agora.
-            Meses já pagos mantêm o valor que foi pago.
+            O valor novo vale para todos os {business.client.many} do plano, também nos meses ainda não pagos. Os meses
+            já pagos mantêm o valor que foi pago.
           </p>
         ) : null}
+        <PlanChange planId={editingId} amount={draft.amount} />
         <div className="flex flex-wrap gap-2">
           <button type="submit" className={BUTTON_PRIMARY}>
             {editingId ? "Salvar plano" : "Adicionar plano"}

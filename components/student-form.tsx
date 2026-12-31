@@ -55,6 +55,8 @@ type Props = {
   onEndWeekly?: (standingId: string) => void;
   /** O que continua na agenda se a pessoa ficar inativa. */
   marked?: string[];
+  /** O que o rascunho muda nos meses ainda não pagos, ou `null`. */
+  changeText?: (draft: Student) => string | null;
   /** O que a exclusão apaga junto, para a pergunta. */
   deletionText?: string;
   /** Aviso no alto da ficha, como o prazo de voltar que já passou. */
@@ -104,6 +106,7 @@ export const StudentForm = ({
   weekly,
   onEndWeekly,
   marked = [],
+  changeText,
   deletionText = "A ficha é apagada, e não dá para desfazer.",
   notice = null,
   history,
@@ -334,6 +337,7 @@ export const StudentForm = ({
   };
 
   const chatLink = whatsappLink(draft.phone);
+  const feeChange = changeText?.(draft) ?? null;
   const stillMarked = !draft.active && marked.length > 0;
   const others = students.filter((s) => s.id !== draft.id);
 
@@ -780,6 +784,9 @@ export const StudentForm = ({
             ) : null}
           </>
         ) : null}
+        <p role="status" className={feeChange ? WARNING : "sr-only"}>
+          {feeChange ?? ""}
+        </p>
       </fieldset>
 
       <fieldset className={SECTION}>

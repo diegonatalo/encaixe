@@ -3,6 +3,8 @@ import { renderStudio, resetStudio, seed, stored } from "@/components/studio-tes
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
 import { PlansScreen } from "@/components/plans-screen";
+import { todayKey } from "@/lib/dates";
+import { formatMonth, monthOf } from "@/lib/payments";
 import { createEmptyStudent } from "@/lib/students";
 import type { Plan } from "@/types/pilates";
 
@@ -64,11 +66,32 @@ describe("PlansScreen", () => {
     await user.click(screen.getByRole("button", { name: "Excluir plano 1x" }));
     await user.click(screen.getByRole("button", { name: "Confirmar exclusão" }));
     expect(screen.getByRole("button", { name: "Editar plano 2x" })).toHaveFocus();
-    expect(screen.getByRole("status")).toHaveTextContent("Plano excluído.");
+    expect(screen.getAllByRole("status").map((s) => s.textContent)).toContain("Plano excluído.");
 
     await user.click(screen.getByRole("button", { name: "Excluir plano 2x" }));
     await user.click(screen.getByRole("button", { name: "Confirmar exclusão" }));
     expect(screen.getByRole("heading", { level: 1, name: "Planos" })).toHaveFocus();
+  });
+
+  it("mudar o valor diz de quem são os meses em aberto que mudam junto", async () => {
+    seed("plans", [{ id: "p1", name: "1x", weeklyClasses: 1, amount: 150 }]);
+    seed("students", [
+      {
+        ...createEmptyStudent("a", todayKey()),
+        name: "Ana",
+        monthlyFee: { planId: "p1", customAmount: null, dueDay: 31 },
+      },
+    ]);
+    const user = userEvent.setup();
+    renderStudio(<PlansScreen />);
+    await user.click(screen.getByRole("button", { name: "Editar plano 1x" }));
+    const amount = screen.getByLabelText("Mensalidade (R$)");
+    await user.clear(amount);
+    await user.type(amount, "180");
+    const month = formatMonth(monthOf(todayKey()));
+    expect(screen.getByText(/^Ao salvar, passam de/)).toHaveTextContent(
+      `Ao salvar, passam de R$ 150,00 para R$ 180,00 os meses ainda não pagos de Ana (${month}).`,
+    );
   });
 
   it("mostra o erro e não salva um plano sem valor", async () => {

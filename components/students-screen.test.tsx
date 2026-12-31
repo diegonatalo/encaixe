@@ -370,6 +370,21 @@ describe("StudentsScreen", () => {
       expect(savedPayments()).toEqual([]);
     });
 
+    it("mudar o valor na ficha diz quais meses em aberto mudam", async () => {
+      seedStudio([], [withFee("a", "Ana")]);
+      const user = userEvent.setup();
+      renderStudio(<StudentsScreen />);
+      await user.click(screen.getByRole("button", { name: /^Ana/ }));
+      expect(screen.queryByText(/^Ao salvar/)).toBeNull();
+      const amount = screen.getByLabelText("Valor (R$)");
+      await user.clear(amount);
+      expect(screen.queryByText(/^Ao salvar/)).toBeNull();
+      await user.type(amount, "300");
+      expect(screen.getByText(/^Ao salvar/)).toHaveTextContent(
+        /janeiro a novembro de 2026 passam de R\$ 200,00 para R\$ 300,00/,
+      );
+    });
+
     it("cada mês tem seu próprio status", async () => {
       seedStudio([], [withFee("a", "Ana")]);
       const user = userEvent.setup();

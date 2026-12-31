@@ -24,6 +24,7 @@ import { exportFileName, studentRecordText } from "@/lib/export";
 import { newId } from "@/lib/ids";
 import { ACCOUNT_LIMITS, accountLimitText } from "@/lib/limits";
 import { findPayment, isBilledIn, monthOf, paymentStatus, summarizeMonth } from "@/lib/payments";
+import { recordChangeText } from "@/lib/open-months";
 import { SITE_NAME } from "@/lib/site";
 import { inactiveStudents } from "@/lib/retention";
 import { dueReturns, dueReturnText } from "@/lib/returns";
@@ -163,6 +164,9 @@ export const StudentsScreen = () => {
             setNotice(`Horário fixo de ${current.name} encerrado.`);
           }}
           marked={today ? upcomingTextOf(current.id, { bookings, appointments }, today) : []}
+          changeText={(draft) =>
+            today && !creating ? recordChangeText(current, draft, plans, payments, today) : null
+          }
           deletionText={deletionText(current.id, { payments, bookings, appointments }, business)}
           notice={late ? { title: "Hora de voltar", text: dueReturnText(late) } : null}
           history={settings.agenda === "service" && !creating ? <ClientVisits student={current} /> : null}
