@@ -75,6 +75,38 @@ test("do cadastro ao cliente fixo, e tudo continua lá depois de recarregar", as
   await expect(page.getByRole("button", { name: /09:00 às 09:40 Igor Prado/ })).toBeVisible();
 });
 
+test("inativa o cliente fixo, encerra o horário pela ficha e só então exclui o serviço", async ({ page }) => {
+  await setUp(page);
+  await addWeekly(page);
+  await page.getByRole("navigation").getByRole("link", { name: "Clientes" }).click();
+  await page.getByRole("button", { name: /^Igor Prado/ }).click();
+  await page.getByRole("checkbox", { name: "Cliente ativo" }).uncheck();
+  await page.getByRole("button", { name: "Salvar cliente" }).click();
+  await saved(page);
+
+  const remove = async () => {
+    await page.getByRole("navigation").getByRole("link", { name: "Serviços" }).click();
+    await page.getByRole("button", { name: "Excluir serviço Corte", exact: true }).click();
+    await page.getByRole("button", { name: "Confirmar exclusão" }).click();
+  };
+  await remove();
+  await expect(page.getByText(/Encerre na ficha de Igor Prado \(inativo\) antes de excluir/)).toBeVisible();
+
+  await page.getByRole("navigation").getByRole("link", { name: "Clientes" }).click();
+  await page.getByRole("button", { name: /^Igor Prado/ }).click();
+  await page.getByRole("button", { name: /^Encerrar horário fixo/ }).click();
+  await page.setViewportSize({ width: 320, height: 640 });
+  await expectNoA11yViolations(page);
+  await expectNoHorizontalScroll(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.getByRole("button", { name: "Confirmar e encerrar" }).click();
+  await expect(page.getByRole("group", { name: "Horários fixos" })).toBeFocused();
+  await page.getByRole("button", { name: "Voltar" }).click();
+  await remove();
+  await saved(page);
+  await expect(page.getByRole("button", { name: "Editar serviço Corte", exact: true })).toHaveCount(0);
+});
+
 test("dois aparelhos não ocupam o mesmo horário do profissional", async ({ page, context }) => {
   await setUp(page);
   await saved(page);

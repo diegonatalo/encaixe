@@ -54,6 +54,7 @@ import { sortServices, validateService, type ServiceDraft } from "@/lib/services
 import { formatSlot, slotsOverlap, sortSlots, validateNewSlot } from "@/lib/slots";
 import { isEmptyStudio, type StudioState } from "@/lib/studio-changes";
 import type { StudioStore } from "@/lib/studio-store";
+import { listText } from "@/lib/text";
 import { removeSlotFromStudents, sortStudents } from "@/lib/students";
 import { sortTeam, sortWeekdays, validateProfessional, type ProfessionalDraft } from "@/lib/team";
 import type {
@@ -189,11 +190,21 @@ export const useStudio = () => {
     return null;
   };
 
+  /** De quem são os horários fixos, para saber em que ficha encerrar: "Caio e Bia (inativo)". */
+  const fixedNames = (standings: Standing[]) => {
+    const s = current();
+    const people = [...new Set(standings.map((x) => x.studentId))].map((id) => s.students.find((x) => x.id === id));
+    return listText(
+      people.map((x) => (x ? `${x.name}${x.active ? "" : " (inativo)"}` : businessOf(s.settings).client.one)),
+      5,
+    );
+  };
+
   /** Só exclui um serviço que nenhum cliente fixo, clube ou pessoa na fila usa. Devolve a mensagem de erro, ou `null`. */
   const removeService = (serviceId: string) => {
-    const using = current().standings.filter((x) => x.serviceId === serviceId).length;
-    if (using > 0)
-      return `Este serviço está em ${using} ${using === 1 ? "horário fixo" : "horários fixos"}. Encerre ${using === 1 ? "ele" : "eles"} na agenda antes de excluir.`;
+    const using = current().standings.filter((x) => x.serviceId === serviceId);
+    if (using.length > 0)
+      return `Este serviço está em ${using.length} ${using.length === 1 ? "horário fixo" : "horários fixos"}. Encerre na ficha de ${fixedNames(using)} antes de excluir.`;
     const today = todayKey(current().settings.timeZone);
     if (current().queue.some((q) => q.serviceId === serviceId && q.date === today))
       return "Alguém na fila espera por este serviço. Encaixe ou tire da fila antes de excluir.";
@@ -224,8 +235,15 @@ export const useStudio = () => {
   /** Só exclui quem não tem atendimento por vir. Devolve a mensagem de erro, ou `null`. */
   const removeProfessional = (professionalId: string) => {
     const s = current();
-    if (upcomingOf(professionalId, s, todayKey(s.settings.timeZone)) > 0)
-      return "Este profissional ainda tem atendimentos marcados ou horários fixos. Desmarque na agenda antes de excluir.";
+    const fixed = s.standings.filter((x) => x.professionalId === professionalId);
+    const marked = upcomingOf(professionalId, { ...s, standings: [] }, todayKey(s.settings.timeZone)) > 0;
+    if (marked || fixed.length > 0)
+      return [
+        "Este profissional ainda tem compromissos.",
+        ...(marked ? ["Desmarque os atendimentos dele na agenda."] : []),
+        ...(fixed.length > 0 ? [`Encerre o horário fixo na ficha de ${fixedNames(fixed)}.`] : []),
+        "Depois, exclua.",
+      ].join(" ");
     update((latest) => ({ ...latest, professionals: latest.professionals.filter((x) => x.id !== professionalId) }));
     return null;
   };
@@ -475,8 +493,10 @@ export const useStudio = () => {
    * Grava a ficha. Devolve a mensagem de erro se um horário fixo dela não tem vaga
    * (o servidor recusaria a ficha inteira), ou `null` quando salvou.
    */
-  const saveStudent = (student: Student) => {
+  const saveStudent = (edited: Student) => {
     const s = current();
+    // um horário excluído com a ficha aberta continua no rascunho, e o servidor recusaria a ficha
+    const student = { ...edited, slotIds: edited.slotIds.filter((id) => s.slots.some((slot) => slot.id === id)) };
     const students = s.students.some((x) => x.id === student.id)
       ? s.students.map((x) => (x.id === student.id ? student : x))
       : [...s.students, student];
@@ -498,7 +518,7 @@ export const useStudio = () => {
       for (const standing of s.standings.filter((x) => x.studentId === student.id)) {
         const clash = clashOfStanding(standing, { ...s, students });
         if (clash)
-          return `${clashText(clash, standing.professionalId)} É o horário fixo desta ficha (${weeklyLabel(standing.weekday).toLowerCase()} às ${standing.start}). Libere na agenda antes de ativar.`;
+          return `${clashText(clash, standing.professionalId)} É o horário fixo desta ficha (${weeklyLabel(standing.weekday).toLowerCase()} às ${standing.start}). Libere na agenda, ou encerre o horário fixo aqui na ficha, antes de ativar.`;
       }
     }
     const left = (before?.slotIds ?? []).filter((id) => !student.slotIds.includes(id));

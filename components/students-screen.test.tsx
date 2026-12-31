@@ -513,6 +513,33 @@ describe("StudentsScreen", () => {
   });
 });
 
+describe("StudentsScreen: ficha aberta", () => {
+  beforeEach(() => resetStudio());
+
+  it("salva sem o horário que foi excluído enquanto a ficha estava aberta", async () => {
+    seedStudio([slot("s1")], [person("a", "Ana", ["s1", "apagado"])]);
+    const user = userEvent.setup();
+    renderStudio(<StudentsScreen />);
+    await user.click(screen.getByRole("button", { name: /^Ana/ }));
+    await user.type(screen.getByLabelText("Objetivos"), "Postura");
+    await user.click(screen.getByRole("button", { name: "Salvar aluno" }));
+    expect(stored("students")[0]).toMatchObject({ goals: "Postura", slotIds: ["s1"] });
+  });
+
+  it("ao inativar, diz o que continua marcado na agenda", async () => {
+    seedStudio([slot("s1")], [person("a", "Ana")]);
+    seed("bookings", [
+      { id: "m", slotId: "s1", date: "2999-01-07", kind: "makeup", status: "scheduled", studentId: "a", guestName: null },
+    ]);
+    const user = userEvent.setup();
+    renderStudio(<StudentsScreen />);
+    await user.click(screen.getByRole("button", { name: /^Ana/ }));
+    expect(screen.queryByText(/Continua na agenda/)).toBeNull();
+    await user.click(screen.getByRole("checkbox", { name: "Aluno ativo" }));
+    expect(screen.getByText(/Continua na agenda: reposição em 07\/01\/2999/)).toBeInTheDocument();
+  });
+});
+
 describe("StudentsScreen: busca", () => {
   beforeEach(() => resetStudio());
 

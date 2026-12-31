@@ -1,12 +1,13 @@
 import { validateVisitPayment } from "@/lib/cash";
-import { weekdayOf } from "@/lib/dates";
-import { validateGuestName } from "@/lib/schedule";
+import { formatDateBr, weekdayOf } from "@/lib/dates";
+import { isUpcoming, validateGuestName } from "@/lib/schedule";
 import { SERVICE_MINUTES, validateGap } from "@/lib/services";
 import { formatMinutes } from "@/lib/settings";
 import { isValidTime, minutesToTime, timeToMinutes, WEEKDAY_LABELS } from "@/lib/slots";
 import type {
   Appointment,
   BlockedPeriod,
+  Booking,
   DateKey,
   Professional,
   Service,
@@ -369,6 +370,29 @@ export const withoutStanding = (appointments: Appointment[], standingId: string,
   appointments.filter(
     (a) => a.standingId !== standingId || a.date < today || a.status === "present" || a.status === "absent" || a.payment !== undefined,
   );
+
+/**
+ * O que continua marcado para alguém: reposições da grade e atendimentos avulsos, em texto. Os
+ * horários fixos não entram, porque saem da agenda junto com a ficha inativa.
+ */
+export const upcomingTextOf = (
+  studentId: string,
+  { bookings, appointments }: { bookings: Booking[]; appointments: Appointment[] },
+  today: DateKey,
+): string[] =>
+  [
+    ...bookings
+      .filter((b) => b.studentId === studentId && b.kind === "makeup" && b.status !== "cancelled" && isUpcoming(b, today))
+      .map((b) => ({ at: b.date, text: `reposição em ${formatDateBr(b.date)}` })),
+    ...appointments
+      .filter((a) => a.studentId === studentId && a.status === "scheduled" && isUpcoming(a, today))
+      .map((a) => ({
+        at: `${a.date} ${a.start}`,
+        text: `${lowerFirst(a.serviceName)} em ${formatDateBr(a.date)} às ${a.start}`,
+      })),
+  ]
+    .sort((a, b) => a.at.localeCompare(b.at))
+    .map(({ text }) => text);
 
 /** Atendimentos ainda por acontecer deste profissional: os marcados e os fixos. */
 export const upcomingOf = (professionalId: string, { appointments, standings }: BusyData, today: DateKey): number =>

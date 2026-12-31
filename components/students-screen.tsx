@@ -12,7 +12,7 @@ import { BUTTON_PRIMARY, CARD, INPUT_CLASS } from "@/components/form-styles";
 import { PaymentToolbar } from "@/components/payment-toolbar";
 import { StudentForm } from "@/components/student-form";
 import { StudentRow } from "@/components/student-row";
-import { formatStanding } from "@/lib/appointments";
+import { formatStanding, upcomingTextOf } from "@/lib/appointments";
 import { countOf, hasModule } from "@/lib/business";
 import { cn } from "@/lib/cn";
 import { useHoldReload, useStudio } from "@/hooks/use-studio";
@@ -41,6 +41,7 @@ export const StudentsScreen = () => {
     removeStudent,
     payMonth,
     undoMonth,
+    endStanding,
     plans,
     settings,
     business,
@@ -49,10 +50,12 @@ export const StudentsScreen = () => {
     appointments,
     standings,
   } = useStudio();
-  /** Os horários fixos de alguém na agenda por serviço, em texto; `undefined` na grade. */
+  /** Os horários fixos de alguém na agenda por serviço, já em texto; `undefined` na grade. */
   const weeklyOf = (studentId: string) =>
     settings.agenda === "service"
-      ? standings.filter((s) => s.studentId === studentId).map((s) => formatStanding(s, professionals, services))
+      ? standings
+          .filter((s) => s.studentId === studentId)
+          .map((s) => ({ id: s.id, text: formatStanding(s, professionals, services) }))
       : undefined;
   const today = useStudioToday(settings.timeZone);
   const [creating, setCreating] = useState<Student | null>(null);
@@ -154,6 +157,11 @@ export const StudentsScreen = () => {
           settings={settings}
           students={students}
           weekly={weeklyOf(current.id)}
+          onEndWeekly={(standingId) => {
+            endStanding(standingId);
+            setNotice(`Horário fixo de ${current.name} encerrado.`);
+          }}
+          marked={today ? upcomingTextOf(current.id, { bookings, appointments }, today) : []}
           notice={late ? { title: "Hora de voltar", text: dueReturnText(late) } : null}
           history={settings.agenda === "service" && !creating ? <ClientVisits student={current} /> : null}
           credits={creditBalance(current.id, bookings)}
@@ -278,7 +286,7 @@ export const StudentsScreen = () => {
                 student={student}
                 slots={slots}
                 plans={plans}
-                weekly={weeklyOf(student.id)}
+                weekly={weeklyOf(student.id)?.map((w) => w.text)}
                 due={due.some((d) => d.student.id === student.id)}
                 credits={hasModule(business, "makeup") ? creditBalance(student.id, bookings) : 0}
                 status={status}

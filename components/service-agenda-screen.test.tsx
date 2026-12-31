@@ -167,7 +167,8 @@ describe("agenda por serviço", () => {
 });
 
 describe("resto do app na agenda por serviço", () => {
-  it("não exclui o serviço nem o profissional de um cliente fixo", async () => {
+  it("não exclui o serviço nem o profissional de um cliente fixo, e diz em que ficha encerrar", async () => {
+    seed("students", [{ ...igor, active: false }]);
     seed("standings", [weekly]);
     renderStudio(<ServicesScreen />);
     for (const name of ["Excluir serviço Corte", "Excluir profissional Caio"]) {
@@ -175,8 +176,11 @@ describe("resto do app na agenda por serviço", () => {
       await click("Confirmar exclusão");
       expect(screen.getByRole("button", { name })).toHaveFocus();
     }
-    expect(screen.getByText(/Este serviço está em 1 horário fixo/)).toBeInTheDocument();
-    expect(screen.getByText(/Este profissional ainda tem/)).toBeInTheDocument();
+    expect(
+      screen.getByText("Este serviço está em 1 horário fixo. Encerre na ficha de Igor Prado (inativo) antes de excluir."),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Este profissional ainda tem.*na ficha de Igor Prado \(inativo\)/)).toBeInTheDocument();
+    expect(screen.queryByText(/Desmarque/)).toBeNull();
     expect(stored("services")).toHaveLength(2);
     expect(stored("professionals")).toHaveLength(1);
   });
@@ -194,8 +198,24 @@ describe("resto do app na agenda por serviço", () => {
     expect(screen.getByText("Toda sexta às 10:40 com Caio, corte")).toBeInTheDocument();
     await click(/^Igor Prado/);
     const fixed = within(screen.getByRole("group", { name: "Horários fixos" }));
-    expect(fixed.getByText("Toda sexta às 10:40 com Caio, corte")).toBeInTheDocument();
+    expect(fixed.getAllByText("Toda sexta às 10:40 com Caio, corte")[0]).toBeVisible();
     expect(fixed.queryByText(/reposição/)).not.toBeInTheDocument();
+  });
+
+  it("encerra o horário fixo pela ficha, também de quem está inativo", async () => {
+    seed("students", [{ ...igor, active: false, pauses: [{ from: "2027-01-02", to: null }] }]);
+    seed("standings", [weekly]);
+    renderStudio(<StudentsScreen />);
+    await click(/^Igor Prado/);
+    await click(/^Encerrar horário fixo/);
+    expect(screen.getByRole("button", { name: "Confirmar e encerrar" })).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.getByRole("button", { name: /^Encerrar horário fixo/ })).toHaveFocus();
+    await click(/^Encerrar horário fixo/);
+    await click("Confirmar e encerrar");
+    expect(stored("standings")).toEqual([]);
+    expect(screen.getByRole("group", { name: "Horários fixos" })).toHaveFocus();
+    expect(screen.getAllByRole("status").map((s) => s.textContent)).toContain("Horário fixo de Igor Prado encerrado.");
   });
 
   it("excluir a ficha leva junto o horário fixo e os atendimentos", async () => {
