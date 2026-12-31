@@ -15,12 +15,11 @@ import {
   LINK_BUTTON,
 } from "@/components/form-styles";
 import { businessOf, hasModule, recordFieldsOf } from "@/lib/business";
-import { useLeaveWarning } from "@/hooks/use-leave-warning";
 import { fieldOfError } from "@/lib/field-error";
 import { todayKey } from "@/lib/dates";
 import { newId } from "@/lib/ids";
 import { LIMITS } from "@/lib/limits";
-import { exitOf, withActive, withExit } from "@/lib/pauses";
+import { exitOf, latestExit, withActive, withExit } from "@/lib/pauses";
 import { formatCurrency } from "@/lib/payments";
 import { findPlan, formatWeeklyClasses, slotsOverPlan } from "@/lib/plans";
 import { formatSlot } from "@/lib/slots";
@@ -32,6 +31,7 @@ import {
   whatsappLink,
   withoutHealthData,
 } from "@/lib/students";
+import { listText } from "@/lib/text";
 import type {
   ClassSlot,
   MonthlyFee,
@@ -49,7 +49,17 @@ type Props = {
   /** Todos os alunos cadastrados, para calcular as vagas dos horários. */
   students: Student[];
   /** Horários fixos da agenda por serviço, já em texto; `undefined` na grade. */
-  weekly?: string[];
+  weekly?: { id: string; text: string }[];
+  /** Encerra um deles na hora, sem esperar "Salvar": vale também para quem está inativo. */
+  onEndWeekly?: (standingId: string) => void;
+  /** O que continua na agenda se a pessoa ficar inativa. */
+  marked?: string[];
+  /** O que o rascunho muda nos meses ainda não pagos, ou `null`. */
+  changeText?: (draft: Student) => string | null;
+  /** O que a exclusão apaga junto, para a pergunta. */
+  deletionText?: string;
+  /** Diz se há algo digitado que fechar a aba perderia. */
+  onDraft?: (dirty: boolean) => void;
   /** Aviso no alto da ficha, como o prazo de voltar que já passou. */
   notice?: { title: string; text: string } | null;
   /** Últimos atendimentos e uso do clube, na agenda por serviço. */
@@ -84,6 +94,7 @@ type ErrorField = keyof typeof ERROR_FIELDS;
 
 const SECTION = `${CARD} flex flex-col gap-4 p-4 sm:p-5`;
 const LEGEND = "px-1 font-display text-lg font-semibold";
+const WARNING = "rounded-lg bg-warn-soft px-3 py-2 text-sm wrap-anywhere text-warn-soft-fg";
 const TEXTAREA = `${INPUT_CLASS} min-h-20`;
 
 export const StudentForm = ({
@@ -94,6 +105,11 @@ export const StudentForm = ({
   settings,
   students,
   weekly,
+  onEndWeekly,
+  marked = [],
+  changeText,
+  deletionText = "A ficha é apagada, e não dá para desfazer.",
+  onDraft,
   notice = null,
   history,
   credits,
@@ -110,10 +126,13 @@ export const StudentForm = ({
   const [noteText, setNoteText] = useState("");
   /** Há algo digitado que "Voltar" (ou recarregar a página) perderia. */
   const dirty = noteText.trim() !== "" || JSON.stringify(draft) !== JSON.stringify(initial);
-  useLeaveWarning(dirty);
+  useEffect(() => onDraft?.(dirty), [onDraft, dirty]);
   const errorField = fieldOfError(error, ERROR_FIELDS);
   /** O erro do campo `field`, para o `Field` dele. */
   const errorOf = (field: ErrorField) => (errorField === field ? error : null);
+  /** O horário fixo que a pessoa pediu para encerrar. */
+  const [ending, setEnding] = useState<string | null>(null);
+  const endRef = useRef<HTMLButtonElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const backRef = useRef<HTMLButtonElement>(null);
   const confirmLeaveRef = useRef<HTMLButtonElement>(null);
@@ -182,8 +201,29 @@ export const StudentForm = ({
     flushSync(() => setConfirmingDelete(false));
     deleteRef.current?.focus();
   };
+
+  const askEnd = (standingId: string) => {
+    flushSync(() => setEnding(standingId));
+    endRef.current?.focus();
+  };
+
+  const cancelEnd = () => {
+    const standingId = ending;
+    flushSync(() => setEnding(null));
+    slotsRef.current?.querySelector<HTMLElement>(`[data-standing="${standingId}"]`)?.focus();
+  };
+
+  /** A linha some com o botão: o foco vai para a seção. */
+  const confirmEnd = (standingId: string) => {
+    flushSync(() => {
+      setEnding(null);
+      onEndWeekly?.(standingId);
+    });
+    slotsRef.current?.focus();
+  };
   /** A ficha como estava salva; a nova não tem. */
   const saved = isNew ? undefined : initial;
+  const today = todayKey(settings.timeZone);
   /**
    * Fichas antigas podem ter textos acima do limite de hoje: o campo não corta o
    * que já existe, só não deixa crescer.
@@ -280,7 +320,7 @@ export const StudentForm = ({
         ? "Informe uma data de saída válida."
         : null;
     const problem =
-      validateStudent(candidate, plans, saved) ??
+      validateStudent(candidate, plans, saved, today) ??
       halfTyped ??
       (note ? validateNote(note, draft.evolution.length) : null);
     if (problem) {
@@ -299,6 +339,8 @@ export const StudentForm = ({
   };
 
   const chatLink = whatsappLink(draft.phone);
+  const feeChange = changeText?.(draft) ?? null;
+  const stillMarked = !draft.active && marked.length > 0;
   const others = students.filter((s) => s.id !== draft.id);
 
   return (
@@ -411,6 +453,7 @@ export const StudentForm = ({
             <input
               ref={exitRef}
               type="date"
+              max={latestExit(draft, today)}
               className={INPUT_CLASS}
               value={exitOf(draft) ?? ""}
               onChange={(e) => {
@@ -420,6 +463,9 @@ export const StudentForm = ({
             />
           </Field>
         )}
+        <p role="status" className={stillMarked ? WARNING : "sr-only"}>
+          {stillMarked ? `Continua na agenda: ${listText(marked)}. Se não vem mais, desmarque lá.` : ""}
+        </p>
         {emergencyContact ? (
           <Field label={emergencyContact.label} error={errorOf("emergencyContact")}>
             <input
@@ -453,17 +499,46 @@ export const StudentForm = ({
         {weekly ? (
           <>
             {weekly.length > 0 ? (
-              <ul className="flex flex-col gap-1">
-                {weekly.map((text) => (
-                  <li key={text}>{text}</li>
+              <ul className="flex flex-col gap-2">
+                {weekly.map((item) => (
+                  <li key={item.id} className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="min-w-0 wrap-anywhere">{item.text}</span>
+                    {ending === item.id ? (
+                      <div
+                        role="group"
+                        aria-labelledby={`${id}-end-title`}
+                        className="flex w-full flex-wrap items-center gap-2 text-sm"
+                        onKeyDown={(event) => onEscape(event, cancelEnd)}
+                      >
+                        <p id={`${id}-end-title`} className="w-full">
+                          Encerrar este horário fixo? As próximas semanas ficam livres. Dos dias que já passaram, fica só o
+                          que teve presença, falta ou recebimento.
+                        </p>
+                        <button ref={endRef} type="button" className={BUTTON_DANGER} onClick={() => confirmEnd(item.id)}>
+                          Confirmar e encerrar
+                        </button>
+                        <button type="button" className={BUTTON_SECONDARY} onClick={cancelEnd}>
+                          Cancelar
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        data-standing={item.id}
+                        className={BUTTON_SECONDARY}
+                        onClick={() => askEnd(item.id)}
+                      >
+                        Encerrar horário fixo <span className="sr-only">{item.text}</span>
+                      </button>
+                    )}
+                  </li>
                 ))}
               </ul>
-            ) : null}
-            <p className="text-sm text-muted">
-              {weekly.length > 0
-                ? "Para encerrar, abra o atendimento na agenda."
-                : "Nenhum. Para criar, marque um atendimento na agenda com a opção de repetir toda semana."}
-            </p>
+            ) : (
+              <p className="text-sm text-muted">
+                Nenhum. Para criar, marque um atendimento na agenda com a opção de repetir toda semana.
+              </p>
+            )}
           </>
         ) : slots.length === 0 ? (
           <p className="text-sm text-muted">
@@ -711,6 +786,9 @@ export const StudentForm = ({
             ) : null}
           </>
         ) : null}
+        <p role="status" className={feeChange ? WARNING : "sr-only"}>
+          {feeChange ?? ""}
+        </p>
       </fieldset>
 
       <fieldset className={SECTION}>
@@ -793,10 +871,17 @@ export const StudentForm = ({
         </button>
         {!isNew ? (
           confirmingDelete ? (
-            <div className="flex flex-wrap items-center gap-3" onKeyDown={(event) => onEscape(event, cancelDelete)}>
+            <div className="flex w-full flex-wrap items-center gap-3" onKeyDown={(event) => onEscape(event, cancelDelete)}>
+              <p id={`${id}-deletion`} className={`w-full ${WARNING}`}>
+                {deletionText}
+                {initial.active
+                  ? ` Para guardar o histórico, cancele, desmarque “${client.One} ativo” e salve: a pessoa sai da agenda, e os registros ficam.`
+                  : ""}
+              </p>
               <button
                 ref={confirmDeleteRef}
                 type="button"
+                aria-describedby={`${id}-deletion`}
                 className={BUTTON_DANGER}
                 onClick={() => onDelete(draft.id)}
               >

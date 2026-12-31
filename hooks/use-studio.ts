@@ -1,5 +1,6 @@
-import { createContext, useContext, useEffect, useSyncExternalStore } from "react";
+import { createContext, useCallback, useContext, useEffect, useSyncExternalStore } from "react";
 import {
+  appointmentsOn,
   clashOfAppointment,
   clashOfStanding,
   formatRange,
@@ -17,9 +18,16 @@ import { formatDateBr, secondsNow, todayKey, weekdayOf } from "@/lib/dates";
 import { newId } from "@/lib/ids";
 import { ACCOUNT_LIMITS, accountLimitText } from "@/lib/limits";
 import { validateQueueEntry } from "@/lib/queue";
-import { formatMonth, monthOf, removePaymentsOfStudent, setPayment } from "@/lib/payments";
 import {
-  feeAmount,
+  formatMonth,
+  FUTURE_RECEIPT,
+  monthOf,
+  removePaymentsOfStudent,
+  setPayment,
+  validateReceipt,
+  type Receipt,
+} from "@/lib/payments";
+import {
   sortPlans,
   studentsOnPlan,
   validatePlan,
@@ -46,6 +54,7 @@ import { sortServices, validateService, type ServiceDraft } from "@/lib/services
 import { formatSlot, slotsOverlap, sortSlots, validateNewSlot } from "@/lib/slots";
 import { isEmptyStudio, type StudioState } from "@/lib/studio-changes";
 import type { StudioStore } from "@/lib/studio-store";
+import { listText } from "@/lib/text";
 import { removeSlotFromStudents, sortStudents } from "@/lib/students";
 import { sortTeam, sortWeekdays, validateProfessional, type ProfessionalDraft } from "@/lib/team";
 import type {
@@ -87,6 +96,15 @@ export const useSyncStatus = () => {
 export const useHoldReload = (name: string, open: boolean) => {
   const store = useStudioStore();
   useEffect(() => store.hold(name, open), [store, name, open]);
+};
+
+/**
+ * Diz ao app se o formulário `name` tem algo digitado que fechar a aba perderia. Sem limpeza,
+ * pelo mesmo motivo de `useHoldReload`, que também esquece o rascunho quando ele fecha.
+ */
+export const useMarkDraft = (name: string) => {
+  const store = useStudioStore();
+  return useCallback((dirty: boolean) => store.markDraft(name, dirty), [store, name]);
 };
 
 /** Vocabulário e ficha do ramo da conta, para componentes que só exibem dados. */
@@ -181,11 +199,21 @@ export const useStudio = () => {
     return null;
   };
 
+  /** De quem são os horários fixos, para saber em que ficha encerrar: "Caio e Bia (inativo)". */
+  const fixedNames = (standings: Standing[]) => {
+    const s = current();
+    const people = [...new Set(standings.map((x) => x.studentId))].map((id) => s.students.find((x) => x.id === id));
+    return listText(
+      people.map((x) => (x ? `${x.name}${x.active ? "" : " (inativo)"}` : businessOf(s.settings).client.one)),
+      5,
+    );
+  };
+
   /** Só exclui um serviço que nenhum cliente fixo, clube ou pessoa na fila usa. Devolve a mensagem de erro, ou `null`. */
   const removeService = (serviceId: string) => {
-    const using = current().standings.filter((x) => x.serviceId === serviceId).length;
-    if (using > 0)
-      return `Este serviço está em ${using} ${using === 1 ? "horário fixo" : "horários fixos"}. Encerre ${using === 1 ? "ele" : "eles"} na agenda antes de excluir.`;
+    const using = current().standings.filter((x) => x.serviceId === serviceId);
+    if (using.length > 0)
+      return `Este serviço está em ${using.length} ${using.length === 1 ? "horário fixo" : "horários fixos"}. Encerre na ficha de ${fixedNames(using)} antes de excluir.`;
     const today = todayKey(current().settings.timeZone);
     if (current().queue.some((q) => q.serviceId === serviceId && q.date === today))
       return "Alguém na fila espera por este serviço. Encaixe ou tire da fila antes de excluir.";
@@ -216,8 +244,15 @@ export const useStudio = () => {
   /** Só exclui quem não tem atendimento por vir. Devolve a mensagem de erro, ou `null`. */
   const removeProfessional = (professionalId: string) => {
     const s = current();
-    if (upcomingOf(professionalId, s, todayKey(s.settings.timeZone)) > 0)
-      return "Este profissional ainda tem atendimentos marcados ou horários fixos. Desmarque na agenda antes de excluir.";
+    const fixed = s.standings.filter((x) => x.professionalId === professionalId);
+    const marked = upcomingOf(professionalId, { ...s, standings: [] }, todayKey(s.settings.timeZone)) > 0;
+    if (marked || fixed.length > 0)
+      return [
+        "Este profissional ainda tem compromissos.",
+        ...(marked ? ["Desmarque os atendimentos dele na agenda."] : []),
+        ...(fixed.length > 0 ? [`Encerre o horário fixo na ficha de ${fixedNames(fixed)}.`] : []),
+        "Depois, exclua.",
+      ].join(" ");
     update((latest) => ({ ...latest, professionals: latest.professionals.filter((x) => x.id !== professionalId) }));
     return null;
   };
@@ -329,7 +364,7 @@ export const useStudio = () => {
   ): string | null => {
     const s = current();
     const today = todayKey(s.settings.timeZone);
-    if (payment.paidAt > today) return "A data do recebimento não pode ser depois de hoje.";
+    if (payment.paidAt > today) return FUTURE_RECEIPT;
     const commission = s.professionals.find((x) => x.id === appointment.professionalId)?.commission ?? 0;
     const paid = { ...payment, commission };
     if (payment.method === "club") {
@@ -411,9 +446,17 @@ export const useStudio = () => {
     const standing = current().standings.find((x) => x.id === appointment.standingId);
     // o fixo volta ao horário da regra, mesmo que a hora daquele dia tenha mudado antes
     const { start, minutes, gap, professionalId } = standing ?? appointment;
-    const clash = clashOfAppointment({ ...appointment, start, minutes, gap, professionalId, status: "scheduled" }, current());
+    const restored: Appointment = { ...appointment, start, minutes, professionalId, status: "scheduled" };
+    delete restored.gap;
+    if (gap) restored.gap = gap;
+    const clash = clashOfAppointment(restored, current());
     if (clash) return clashText(clash, professionalId);
-    update((s) => ({ ...s, appointments: s.appointments.filter((a) => a.id !== appointment.id) }));
+    update((s) => {
+      const appointments = s.appointments.filter((a) => a.id !== appointment.id);
+      // sem a regra (encerrada, ficha inativa ou dia bloqueado) nada voltaria sozinho: fica gravado
+      const back = appointmentsOn(appointment.date, { ...s, appointments }).some((a) => a.id === appointment.id);
+      return { ...s, appointments: back ? appointments : [...appointments, restored] };
+    });
     return null;
   };
 
@@ -459,8 +502,10 @@ export const useStudio = () => {
    * Grava a ficha. Devolve a mensagem de erro se um horário fixo dela não tem vaga
    * (o servidor recusaria a ficha inteira), ou `null` quando salvou.
    */
-  const saveStudent = (student: Student) => {
+  const saveStudent = (edited: Student) => {
     const s = current();
+    // um horário excluído com a ficha aberta continua no rascunho, e o servidor recusaria a ficha
+    const student = { ...edited, slotIds: edited.slotIds.filter((id) => s.slots.some((slot) => slot.id === id)) };
     const students = s.students.some((x) => x.id === student.id)
       ? s.students.map((x) => (x.id === student.id ? student : x))
       : [...s.students, student];
@@ -482,7 +527,7 @@ export const useStudio = () => {
       for (const standing of s.standings.filter((x) => x.studentId === student.id)) {
         const clash = clashOfStanding(standing, { ...s, students });
         if (clash)
-          return `${clashText(clash, standing.professionalId)} É o horário fixo desta ficha (${weeklyLabel(standing.weekday).toLowerCase()} às ${standing.start}). Libere na agenda antes de ativar.`;
+          return `${clashText(clash, standing.professionalId)} É o horário fixo desta ficha (${weeklyLabel(standing.weekday).toLowerCase()} às ${standing.start}). Libere na agenda, ou encerre o horário fixo aqui na ficha, antes de ativar.`;
       }
     }
     const left = (before?.slotIds ?? []).filter((id) => !student.slotIds.includes(id));
@@ -507,13 +552,18 @@ export const useStudio = () => {
       queue: s.queue.filter((q) => q.studentId !== studentId),
     }));
 
-  /** Ao marcar como pago, grava o valor atual da mensalidade do aluno. */
-  const markPayment = (studentId: string, month: MonthKey, paid: boolean, today: DateKey) =>
-    update((s) => {
-      const fee = s.students.find((x) => x.id === studentId)?.monthlyFee;
-      const amount = fee ? (feeAmount(fee, s.plans) ?? 0) : 0;
-      return { ...s, payments: setPayment(s.payments, studentId, month, paid, today, amount) };
-    });
+  /** Marca a mensalidade do mês como paga. Devolve a mensagem de erro, ou `null` quando gravou. */
+  const payMonth = (studentId: string, month: MonthKey, receipt: Receipt): string | null => {
+    const error = validateReceipt(receipt);
+    if (error) return error;
+    if (receipt.paidAt > todayKey(current().settings.timeZone)) return FUTURE_RECEIPT;
+    update((s) => ({ ...s, payments: setPayment(s.payments, studentId, month, receipt) }));
+    return null;
+  };
+
+  /** Desfaz o pagamento do mês: a data e o valor são apagados. */
+  const undoMonth = (studentId: string, month: MonthKey) =>
+    update((s) => ({ ...s, payments: setPayment(s.payments, studentId, month, null) }));
 
   const setBookings = (change: (bookings: Booking[]) => Booking[]) =>
     update((s) => ({ ...s, bookings: change(s.bookings) }));
@@ -604,7 +654,8 @@ export const useStudio = () => {
     slots,
     students,
     payments: state.payments,
-    markPayment,
+    payMonth,
+    undoMonth,
     bookings: state.bookings,
     blockedPeriods,
     addSlot,

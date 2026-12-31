@@ -46,6 +46,23 @@ describe("SlotsScreen", () => {
     expect(screen.queryByLabelText("Dia da semana")).not.toBeInTheDocument();
   });
 
+  it("remover diz quem tem reposição ou aula experimental marcada, e quando", async () => {
+    seed("slots", [{ id: "s1", weekday: 1, startTime: "08:00" }]);
+    seed("students", [{ ...createEmptyStudent("a", "2026-01-01"), name: "Ana" }]);
+    const visit = { slotId: "s1", status: "scheduled", studentId: null, guestName: null };
+    seed("bookings", [
+      { ...visit, id: "m", kind: "makeup", date: "2999-01-07", studentId: "a" },
+      { ...visit, id: "t", kind: "trial", date: "2999-01-14", guestName: "Rui" },
+      { ...visit, id: "x", kind: "trial", date: "2020-01-06", guestName: "Antiga" },
+    ]);
+    const user = userEvent.setup();
+    renderStudio(<SlotsScreen />);
+    await user.click(screen.getByRole("button", { name: "Remover horário de Segunda às 08:00" }));
+    const confirm = screen.getByRole("button", { name: "Confirmar remoção" });
+    expect(confirm).toHaveAccessibleDescription(/crédito de volta: Ana em 07\/01\/2999\..*Rui em 14\/01\/2999\./);
+    expect(confirm).not.toHaveAccessibleDescription(/Antiga/);
+  });
+
   it("adiciona um horário e persiste", async () => {
     const user = userEvent.setup();
     renderStudio(<SlotsScreen />);

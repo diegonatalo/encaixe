@@ -55,7 +55,7 @@ export const StudioProvider = ({ initialData, account: initialAccount, save, loa
 const REFUSALS: Record<Refusal, string> = {
   conflict: "Este dado mudou em outro aparelho, e a sua última alteração não foi salva. Copie o que você escreveu.",
   full:
-    "Não havia vaga, horário livre ou crédito de reposição para a sua última alteração, e ela não foi salva. A agenda pode ter mudado em outro aparelho.",
+    "Não havia vaga, horário livre, crédito de reposição ou uso do clube para a sua última alteração, e ela não foi salva. A agenda pode ter mudado em outro aparelho.",
   limit:
     "A conta chegou ao limite de registros, e a sua última alteração não foi salva. Exclua o que não usa mais para liberar espaço.",
   invalid: "O servidor não aceitou a sua última alteração, e ela não foi salva. Copie o que você escreveu.",
@@ -98,13 +98,15 @@ const RetryNotice = ({ failed, stuck, onRetry }: { failed: SaveFailure; stuck: b
 };
 
 /**
- * Avisa quando algo não foi salvo e segura a aba enquanto há mudança a caminho. Tenta
+ * Avisa quando algo não foi salvo e segura a aba enquanto há mudança a caminho ou uma ficha pela metade. Tenta
  * salvar de novo quando a conexão volta e, ao voltar para a aba, traz o que os outros
  * aparelhos gravaram.
  */
 const SyncNotice = ({ store }: { store: StudioStore }) => {
   const { saving, failed, stuck, refused } = useSyncStatus();
-  useLeaveWarning(saving);
+  // aqui, e não na ficha: o Next esconde a tela de onde a pessoa saiu, com o rascunho nela
+  const drafting = useSyncExternalStore(store.subscribe, store.hasDraft, store.hasDraft);
+  useLeaveWarning(saving || drafting);
 
   useEffect(() => {
     const onReturn = () => {

@@ -9,12 +9,13 @@ import {
   BUTTON_SECONDARY,
   FOCUS_RING,
 } from "@/components/form-styles";
+import { MonthPayment } from "@/components/month-payment";
 import { cn } from "@/lib/cn";
 import { formatDateBr } from "@/lib/dates";
-import { formatCurrency, type PaymentStatus } from "@/lib/payments";
+import { formatCurrency, type PaymentStatus, type Receipt } from "@/lib/payments";
 import { feeAmount, findPlan } from "@/lib/plans";
 import { formatSlotShort } from "@/lib/slots";
-import type { ClassSlot, MonthlyPayment, Plan, Student } from "@/types/pilates";
+import type { ClassSlot, DateKey, MonthKey, MonthlyPayment, Plan, Student } from "@/types/pilates";
 
 type Props = {
   student: Student;
@@ -26,11 +27,18 @@ type Props = {
   due?: boolean;
   credits: number;
   status: PaymentStatus;
+  /** O mês mostrado e o dia de hoje; `null` até a tela saber a data. */
+  month: MonthKey | null;
+  today: DateKey | null;
   /** O pagamento do mês mostrado, se já foi pago. */
   payment: MonthlyPayment | null;
   onOpen: () => void;
   /** `null` quando a pessoa não é mais cobrada no mês: desfazer o pagamento apagaria o registro sem volta. */
-  onTogglePaid: (() => void) | null;
+  payments: {
+    /** Devolve a mensagem de erro, ou `null` quando gravou. */
+    pay: (receipt: Receipt) => string | null;
+    undo: () => void;
+  } | null;
 };
 
 const STATUS_LABEL = { paid: "Pago", pending: "Pendente", overdue: "Atrasado" };
@@ -49,8 +57,8 @@ const STATUS_DOT = {
 };
 
 /**
- * Um cliente na lista, com o selo da mensalidade. Marcar como pago é um toque só; desfazer
- * pede confirmação, porque apaga a data e o valor recebido.
+ * Um cliente na lista, com o selo da mensalidade. Marcar como pago abre o valor e a data, já
+ * preenchidos; desfazer pede confirmação, porque apaga os dois.
  */
 export const StudentRow = ({
   student,
@@ -60,29 +68,41 @@ export const StudentRow = ({
   due = false,
   credits,
   status,
+  month,
+  today,
   payment,
   onOpen,
-  onTogglePaid,
+  payments,
 }: Props) => {
-  /** O mês do pagamento em confirmação: trocar de mês fecha a pergunta. */
-  const [undoing, setUndoing] = useState<string | null>(null);
-  const confirming = onTogglePaid !== null && payment !== null && undoing === payment.month;
+  /** O que o selo abriu e em que mês: trocar de mês fecha. */
+  const [asking, setAsking] = useState<{ what: "pay" | "undo"; month: MonthKey } | null>(null);
+  const open = payments !== null && asking !== null && asking.month === month ? asking.what : null;
+  const confirming = open === "undo" && payment !== null;
+  const paying = open === "pay" && payment === null;
   const badgeRef = useRef<HTMLButtonElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
 
   const handleBadge = () => {
-    if (!payment) return onTogglePaid?.();
-    flushSync(() => setUndoing(payment.month));
+    if (!month) return;
+    if (paying) return close();
+    flushSync(() => setAsking({ what: payment ? "undo" : "pay", month }));
+    // o recebimento leva o foco sozinho ao botão dele
     confirmRef.current?.focus();
   };
 
-  /** Fecha a pergunta e devolve o foco ao selo; com `undo`, desfaz o pagamento. */
-  const close = (undo: boolean) => {
+  /** Fecha o que o selo abriu e devolve o foco a ele. */
+  const close = (action?: () => void) => {
     flushSync(() => {
-      setUndoing(null);
-      if (undo) onTogglePaid?.();
+      setAsking(null);
+      action?.();
     });
     badgeRef.current?.focus();
+  };
+
+  const pay = (receipt: Receipt) => {
+    const problem = payments?.pay(receipt) ?? null;
+    if (!problem) close();
+    return problem;
   };
 
   const fixed = weekly ?? slots.filter((slot) => student.slotIds.includes(slot.id)).map(formatSlotShort);
@@ -140,12 +160,12 @@ export const StudentRow = ({
           ) : null}
         </span>
       </button>
-      {badge && onTogglePaid ? (
+      {badge && payments ? (
         <button
           ref={badgeRef}
           type="button"
           onClick={handleBadge}
-          aria-expanded={payment ? confirming : undefined}
+          aria-expanded={confirming || paying}
           className={cn(
             "group inline-flex min-h-11 items-center rounded-full",
             FOCUS_RING,
@@ -169,20 +189,30 @@ export const StudentRow = ({
           onKeyDown={(event) => {
             if (event.key !== "Escape") return;
             event.preventDefault();
-            close(false);
+            close();
           }}
         >
           <p className="text-sm">
             Desfazer o pagamento de {formatCurrency(payment.amount)}
             {payment.paidAt ? `, recebido em ${formatDateBr(payment.paidAt)}` : ""}? A data e o valor são apagados.
           </p>
-          <button ref={confirmRef} type="button" className={BUTTON_DANGER} onClick={() => close(true)}>
+          <button ref={confirmRef} type="button" className={BUTTON_DANGER} onClick={() => close(payments?.undo)}>
             Desfazer pagamento
           </button>
-          <button type="button" className={BUTTON_SECONDARY} onClick={() => close(false)}>
+          <button type="button" className={BUTTON_SECONDARY} onClick={() => close()}>
             Cancelar
           </button>
         </div>
+      ) : null}
+      {paying && month && today ? (
+        <MonthPayment
+          name={student.name}
+          month={month}
+          amount={fee ? (feeAmount(fee, plans) ?? 0) : 0}
+          today={today}
+          onPay={pay}
+          onCancel={() => close()}
+        />
       ) : null}
     </li>
   );

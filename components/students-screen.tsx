@@ -12,17 +12,19 @@ import { BUTTON_PRIMARY, CARD, INPUT_CLASS } from "@/components/form-styles";
 import { PaymentToolbar } from "@/components/payment-toolbar";
 import { StudentForm } from "@/components/student-form";
 import { StudentRow } from "@/components/student-row";
-import { formatStanding } from "@/lib/appointments";
+import { formatStanding, upcomingTextOf } from "@/lib/appointments";
 import { countOf, hasModule } from "@/lib/business";
 import { cn } from "@/lib/cn";
-import { useHoldReload, useStudio } from "@/hooks/use-studio";
+import { useHoldReload, useMarkDraft, useStudio } from "@/hooks/use-studio";
 import { useStudioToday } from "@/hooks/use-studio-today";
 import { creditBalance } from "@/lib/credits";
 import { todayKey } from "@/lib/dates";
+import { deletionText } from "@/lib/deletion";
 import { exportFileName, studentRecordText } from "@/lib/export";
 import { newId } from "@/lib/ids";
 import { ACCOUNT_LIMITS, accountLimitText } from "@/lib/limits";
 import { findPayment, isBilledIn, monthOf, paymentStatus, summarizeMonth } from "@/lib/payments";
+import { recordChangeText } from "@/lib/open-months";
 import { SITE_NAME } from "@/lib/site";
 import { inactiveStudents } from "@/lib/retention";
 import { dueReturns, dueReturnText } from "@/lib/returns";
@@ -39,7 +41,9 @@ export const StudentsScreen = () => {
     payments,
     saveStudent,
     removeStudent,
-    markPayment,
+    payMonth,
+    undoMonth,
+    endStanding,
     plans,
     settings,
     business,
@@ -48,10 +52,12 @@ export const StudentsScreen = () => {
     appointments,
     standings,
   } = useStudio();
-  /** Os horários fixos de alguém na agenda por serviço, em texto; `undefined` na grade. */
+  /** Os horários fixos de alguém na agenda por serviço, já em texto; `undefined` na grade. */
   const weeklyOf = (studentId: string) =>
     settings.agenda === "service"
-      ? standings.filter((s) => s.studentId === studentId).map((s) => formatStanding(s, professionals, services))
+      ? standings
+          .filter((s) => s.studentId === studentId)
+          .map((s) => ({ id: s.id, text: formatStanding(s, professionals, services) }))
       : undefined;
   const today = useStudioToday(settings.timeZone);
   const [creating, setCreating] = useState<Student | null>(null);
@@ -69,6 +75,7 @@ export const StudentsScreen = () => {
   const current =
     creating ?? students.find((student) => student.id === selectedId) ?? null;
   useHoldReload("record", current !== null);
+  const markDraft = useMarkDraft("record");
 
   /** Aviso do que acabou de acontecer (ficha salva ou excluída), lido pelo leitor de tela. */
   const [notice, setNotice] = useState("");
@@ -153,6 +160,16 @@ export const StudentsScreen = () => {
           settings={settings}
           students={students}
           weekly={weeklyOf(current.id)}
+          onEndWeekly={(standingId) => {
+            endStanding(standingId);
+            setNotice(`Horário fixo de ${current.name} encerrado.`);
+          }}
+          marked={today ? upcomingTextOf(current.id, { bookings, appointments }, today) : []}
+          changeText={(draft) =>
+            today && !creating ? recordChangeText(current, draft, plans, payments, today) : null
+          }
+          deletionText={deletionText(current.id, { payments, bookings, appointments }, business)}
+          onDraft={markDraft}
           notice={late ? { title: "Hora de voltar", text: dueReturnText(late) } : null}
           history={settings.agenda === "service" && !creating ? <ClientVisits student={current} /> : null}
           credits={creditBalance(current.id, bookings)}
@@ -216,6 +233,7 @@ export const StudentsScreen = () => {
         <InactiveStudents
           inactive={inactive}
           business={business}
+          deletionText={(studentId) => deletionText(studentId, { payments, bookings, appointments }, business)}
           onOpen={setSelectedId}
           onDelete={(studentId) => {
             const name = students.find((student) => student.id === studentId)?.name ?? "";
@@ -277,21 +295,26 @@ export const StudentsScreen = () => {
                 student={student}
                 slots={slots}
                 plans={plans}
-                weekly={weeklyOf(student.id)}
+                weekly={weeklyOf(student.id)?.map((w) => w.text)}
                 due={due.some((d) => d.student.id === student.id)}
                 credits={hasModule(business, "makeup") ? creditBalance(student.id, bookings) : 0}
                 status={status}
+                month={month}
+                today={today}
                 payment={month ? findPayment(payments, student.id, month) : null}
                 onOpen={() => setSelectedId(student.id)}
-                onTogglePaid={
-                  month && today && isBilledIn(student, month)
-                    ? () => {
-                        markPayment(student.id, month, status !== "paid", today);
-                        setNotice(
-                          status === "paid"
-                            ? `Pagamento de ${student.name} desfeito.`
-                            : `Mensalidade de ${student.name} marcada como paga.`,
-                        );
+                payments={
+                  month && isBilledIn(student, month)
+                    ? {
+                        pay: (receipt) => {
+                          const problem = payMonth(student.id, month, receipt);
+                          if (!problem) setNotice(`Mensalidade de ${student.name} marcada como paga.`);
+                          return problem;
+                        },
+                        undo: () => {
+                          undoMonth(student.id, month);
+                          setNotice(`Pagamento de ${student.name} desfeito.`);
+                        },
                       }
                     : null
                 }

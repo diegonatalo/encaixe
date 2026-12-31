@@ -40,7 +40,7 @@ export const ClientVisits = ({ student }: { student: Student }) => {
               <span className="wrap-anywhere">
                 {formatDateBr(a.date)}, {a.serviceName}
               </span>
-              <span className="text-muted">{a.payment ? formatVisitPayment(a.payment) : "Falta receber"}</span>
+              <span className="text-muted">{a.payment ? formatVisitPayment(a.payment) : a.price > 0 ? "Falta receber" : "Cortesia"}</span>
             </li>
           ))}
         </ul>

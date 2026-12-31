@@ -1,7 +1,5 @@
-import { isValidDateKey } from "@/lib/dates";
-import { LIMITS } from "@/lib/limits";
 import { feeAmount, findPlan } from "@/lib/plans";
-import { formatCurrency, monthOf } from "@/lib/payments";
+import { formatCurrency, monthOf, validateReceipt } from "@/lib/payments";
 import type {
   Appointment,
   ClubPlan,
@@ -42,9 +40,8 @@ export const validateVisitPayment = (
   payment: VisitPayment,
   visit: Pick<Appointment, "studentId" | "status">,
 ): string | null => {
-  if (!Number.isFinite(payment.amount) || payment.amount < 0) return "Informe o valor recebido, ou 0 se foi cortesia.";
-  if (payment.amount > LIMITS.amount) return `O valor recebido passou de R$ ${LIMITS.amount.toLocaleString("pt-BR")}.`;
-  if (!isValidDateKey(payment.paidAt)) return "Informe a data do recebimento.";
+  const receipt = validateReceipt(payment);
+  if (receipt) return receipt;
   if (!isValidCommission(payment.commission)) return "A comissão deve ficar entre 0 e 100%, com até duas casas.";
   if (payment.method === "club" && visit.studentId === null) return "Só quem tem ficha usa o clube.";
   if (visit.status === "cancelled") return "Um atendimento desmarcado não tem recebimento.";
@@ -79,10 +76,7 @@ export const clubOf = (
   const fee = student?.monthlyFee;
   const plan = findPlan(fee?.planId ?? null, plans);
   if (!student || !fee || !plan?.club) return null;
-  const used = appointments.filter(
-    (a) =>
-      a.studentId === student.id && a.id !== exceptId && a.payment?.method === "club" && monthOf(a.date) === month,
-  ).length;
+  const used = clubUses(student.id, month, appointments.filter((a) => a.id !== exceptId));
   return {
     plan,
     club: plan.club,
@@ -91,6 +85,46 @@ export const clubOf = (
     value: cents((feeAmount(fee, plans) ?? plan.amount) / plan.club.visits),
   };
 };
+
+const clubUses = (studentId: string, month: MonthKey, appointments: Appointment[]): number =>
+  appointments.filter((a) => a.studentId === studentId && a.payment?.method === "club" && monthOf(a.date) === month)
+    .length;
+
+/** Os clubes que um lote gasta: de quem é e em que mês. */
+export type ClubTouch = { studentId: string; month: MonthKey }[];
+
+/** Os usos do clube que o lote traz. `before`: os atendimentos editados, como estavam. */
+export const clubTouchOf = (upsert: Appointment[], before: Appointment[]): ClubTouch => {
+  const old = new Map(before.map((a) => [a.id, a]));
+  const touched = new Map<string, ClubTouch[number]>();
+  for (const a of upsert) {
+    if (a.payment?.method !== "club" || a.studentId === null) continue;
+    const was = old.get(a.id);
+    const month = monthOf(a.date);
+    if (was?.payment?.method === "club" && was.studentId === a.studentId && monthOf(was.date) === month) continue;
+    touched.set(`${a.studentId}|${month}`, { studentId: a.studentId, month });
+  }
+  return [...touched.values()];
+};
+
+/**
+ * `true` quando o lote usou mais do que o clube inclui no mês. A tela confere o mesmo
+ * (`clubOf`), mas dois aparelhos podem ver o mesmo último atendimento livre. Só conta o que
+ * piorou: um clube que diminuiu depois de usado não trava as outras gravações.
+ */
+export const exceedsClub = (
+  touch: ClubTouch,
+  before: Appointment[],
+  after: Appointment[],
+  students: Pick<Student, "id" | "monthlyFee">[],
+  plans: Plan[],
+): boolean =>
+  touch.some(({ studentId, month }) => {
+    const fee = students.find((s) => s.id === studentId)?.monthlyFee;
+    const included = findPlan(fee?.planId ?? null, plans)?.club?.visits ?? 0;
+    const used = clubUses(studentId, month, after);
+    return used > included && used > clubUses(studentId, month, before);
+  });
 
 /* ---------- Caixa ---------- */
 
@@ -116,6 +150,9 @@ type Period = { start: DateKey; end: DateKey };
 const byTime = (a: Appointment, b: Appointment) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start);
 
 const isPaid = (a: Appointment): a is PaidVisit => a.payment != null;
+
+/** Quem veio e ainda não pagou. Preço zero é cortesia: não há o que receber. */
+const isOwed = (a: Appointment): boolean => a.status === "present" && !isPaid(a) && a.price > 0;
 
 /** O caixa de um período, pela data em que o dinheiro entrou. */
 export const cashOf = (
@@ -149,7 +186,7 @@ export const cashOf = (
     byMethod,
     monthlyTotal,
     commissions,
-    unpaid: appointments.filter((a) => a.status === "present" && !isPaid(a) && inside(a.date)).sort(byTime),
+    unpaid: appointments.filter((a) => isOwed(a) && inside(a.date)).sort(byTime),
   };
 };
 

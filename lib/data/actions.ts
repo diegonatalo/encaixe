@@ -6,7 +6,8 @@ import { consumeRateLimit } from "@/lib/account-rate-limit";
 import { exceedsCapacity, isEmptyTouch, touchedBy, type CapacityData, type CapacityTouch } from "@/lib/capacity";
 import { doubleBooked, upcomingOf, withoutStanding, type BusyData } from "@/lib/appointments";
 import { DEFAULT_SETTINGS } from "@/lib/constants";
-import { todayKey } from "@/lib/dates";
+import { clubTouchOf, exceedsClub, type ClubTouch } from "@/lib/cash";
+import { addDays, todayKey } from "@/lib/dates";
 import { db } from "@/lib/db";
 import {
   appointments,
@@ -23,6 +24,8 @@ import {
   studioSettings,
 } from "@/lib/db/schema";
 import { ACCOUNT_LIMITS, exceedsAccountLimits, SAVE_RATE, saveLimitKey, yearsOf, type AccountCounts } from "@/lib/limits";
+import { exitOf, latestExit } from "@/lib/pauses";
+import { dueDateOf } from "@/lib/payments";
 import { getCurrentUser } from "@/lib/session";
 import { newReferences } from "@/lib/references";
 import { removeBookingsOfBlockedPeriod, removeBookingsOfSlotsLeft, removeUpcomingBookingsOfSlot } from "@/lib/schedule";
@@ -33,7 +36,7 @@ import { isAppointment, isProfessional, isService, isStanding, parseChanges } fr
 import { paymentKey, type StudioChanges, type StudioState } from "@/lib/studio-changes";
 import { breaksPlans, mergeBookings, mergePayment, mergeRows, mergeSettings } from "@/lib/studio-merge";
 import type { SaveResult } from "@/lib/studio-store";
-import type { BlockedPeriod, Booking, DateKey, Student } from "@/types/pilates";
+import type { Appointment, BlockedPeriod, Booking, DateKey, Student } from "@/types/pilates";
 import { loadStudio } from "./queries";
 import {
   appointmentFromRow,
@@ -92,6 +95,8 @@ class ConflictError extends Error {}
 class FullError extends Error {}
 /** The batch would add records past one of the account caps (`ACCOUNT_LIMITS`). */
 class LimitError extends Error {}
+/** The batch breaks a rule that depends on today's date in the studio's time zone. */
+class InvalidError extends Error {}
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -309,6 +314,42 @@ async function loadBusy(tx: Tx, userId: string, { dates, from }: AgendaTouch): P
     students: await tx.select({ id: students.id, active: students.active }).from(students).where(eq(students.userId, userId)),
   };
 }
+
+/** The visits of these clients in the months whose club the batch uses, as saved right now inside the transaction. */
+async function loadClubVisits(tx: Tx, userId: string, touch: ClubTouch): Promise<Appointment[]> {
+  const months = touch.map((t) => t.month).sort();
+  const rows = [];
+  for (const part of chunks([...new Set(touch.map((t) => t.studentId))]))
+    rows.push(
+      ...(await tx
+        .select()
+        .from(appointments)
+        .where(
+          and(
+            eq(appointments.userId, userId),
+            inArray(appointments.studentId, part),
+            between(appointments.date, `${months[0]}-01`, dueDateOf(months[months.length - 1], 31)),
+          ),
+        )),
+    );
+  return rows.map(appointmentFromRow);
+}
+
+/**
+ * The screen only takes an exit date up to today: the client leaves the agenda at once, and
+ * a later date would keep charging. One day of slack, for a device with its clock ahead at
+ * midnight. An exit that was already saved like that is still accepted.
+ */
+const setsFutureExit = (edited: Student[], bases: Student[], today: DateKey): boolean => {
+  const saved = new Map(bases.map((s) => [s.id, s]));
+  return edited.some((student) => {
+    // a tab opened before the field existed sends the record without it
+    const exit = student.pauses ? exitOf(student) : null;
+    if (student.active || exit === null || exit <= latestExit(student, addDays(today, 1))) return false;
+    const base = saved.get(student.id);
+    return !base?.pauses || exitOf(base) !== exit;
+  });
+};
 
 /**
  * The screen refuses to delete a professional with visits to come and a service of a
@@ -580,6 +621,7 @@ export async function saveChanges(owner: unknown, input: unknown): Promise<SaveR
   const write = async (tx: Tx) => {
     const account = await lockAccount(tx, userId);
     const today = todayKey(account ? settingsFromRow(account).timeZone : undefined);
+    if (setsFutureExit(changes.upsert.students, before.students, today)) throw new InvalidError();
     if (await removalsAreStale(tx, userId, changes)) throw new ConflictError();
     const editedStudents = await mergeStudents(tx, userId, changes.upsert.students, before.students);
     const upsert = await mergeOthers(tx, userId, changes);
@@ -592,6 +634,8 @@ export async function saveChanges(owner: unknown, input: unknown): Promise<SaveR
     const capacityBefore = isEmptyTouch(touch) ? null : await loadCapacityData(tx, userId, touch, today);
     // The screen refuses two visits of one professional at the same time, but two
     // devices can each fill the same free time.
+    const clubTouch = clubTouchOf(upsert.appointments, before.appointments);
+    const clubBefore = clubTouch.length ? await loadClubVisits(tx, userId, clubTouch) : [];
     const agendaTouch = agendaTouchOf(changes, upsert, editedStudents, today);
     const doubleBefore = agendaTouch ? doubleBooked(await loadBusy(tx, userId, agendaTouch)) : new Set<string>();
     // One batch never brings more slots than the cap, so the grid checks below
@@ -786,6 +830,21 @@ export async function saveChanges(owner: unknown, input: unknown): Promise<SaveR
       if ([...doubleAfter].some((pair) => !doubleBefore.has(pair))) throw new FullError();
     }
 
+    if (clubTouch.length) {
+      const ids = [...new Set(clubTouch.map((t) => t.studentId))];
+      const members = [];
+      for (const part of chunks(ids))
+        members.push(
+          ...(await tx
+            .select({ id: students.id, monthlyFee: students.monthlyFee })
+            .from(students)
+            .where(and(eq(students.userId, userId), inArray(students.id, part)))),
+        );
+      const planRows = await tx.select().from(plans).where(eq(plans.userId, userId));
+      const clubAfter = await loadClubVisits(tx, userId, clubTouch);
+      if (exceedsClub(clubTouch, clubBefore, clubAfter, members, planRows.map(planFromRow))) throw new FullError();
+    }
+
     if (capacityBefore && exceedsCapacity(capacityBefore, await loadCapacityData(tx, userId, touch, today), touch))
       throw new FullError();
   };
@@ -797,6 +856,7 @@ export async function saveChanges(owner: unknown, input: unknown): Promise<SaveR
     if (error instanceof ConflictError) return "conflict";
     if (error instanceof FullError) return "full";
     if (error instanceof LimitError) return "limit";
+    if (error instanceof InvalidError) return "invalid";
     // The driver's error carries the query values (health data): only its code may be logged.
     const code = (error as { cause?: { code?: unknown } } | null)?.cause?.code;
     console.error("saveChanges failed", typeof code === "string" ? code : "no code");

@@ -16,6 +16,7 @@ vi.mock("@/lib/account-rate-limit", () => ({ consumeRateLimit }));
 import { reloadStudio, saveChanges } from "./actions";
 import { DEFAULT_SETTINGS } from "@/lib/constants";
 import { creditTotal } from "@/lib/credits";
+import { addDays, todayKey } from "@/lib/dates";
 import { appointments, blockedPeriods, bookings, payments, plans, professionals, services, slots, queue, standings, students, studioSettings } from "@/lib/db/schema";
 import { ACCOUNT_LIMITS, SAVE_RATE } from "@/lib/limits";
 import { removeUpcomingBookingsOfSlot } from "@/lib/schedule";
@@ -524,6 +525,27 @@ describe("saveChanges", () => {
       expect(await saveChanges("u1", changes)).toBe("full");
     });
 
+    it("recusa uma saída que ainda não chegou, e aceita a de hoje e a que já estava salva", async () => {
+      const today = todayKey(DEFAULT_SETTINGS.timeZone);
+      const leaving = (from: string) => {
+        const changes = emptyChanges();
+        changes.upsert.students.push({ ...base, active: false, pauses: [{ from, to: null }] });
+        changes.before.students.push(base);
+        return changes;
+      };
+      account();
+      expect(await saveChanges("u1", leaving(addDays(today, 30)))).toBe("invalid");
+      account();
+      expect(await saveChanges("u1", leaving(today))).toBe("saved");
+
+      const gone = { ...base, active: false, pauses: [{ from: addDays(today, 30), to: null }] };
+      account().set(students, [studentToRow("u1", gone)]);
+      const editing = emptyChanges();
+      editing.upsert.students.push({ ...gone, goals: "Postura" });
+      editing.before.students.push(gone);
+      expect(await saveChanges("u1", editing)).toBe("saved");
+    });
+
     it("recusa reativar a ficha cujo horário fixo foi ocupado", async () => {
       account({ active: false, weekly: [weekly], visits: [visit("v", "10:20")] });
       const changes = emptyChanges();
@@ -607,6 +629,31 @@ describe("saveChanges", () => {
       expect(await saveChanges("u1", paying({ commission: 101 }))).toBe("invalid");
       expect(await saveChanges("u1", paying({}))).toBe("saved");
       expect(tables.get(appointments)).toEqual([expect.objectContaining({ payment })]);
+    });
+
+    it("dois aparelhos não usam o mesmo último atendimento do clube", async () => {
+      const club: Plan = { id: "p", name: "Clube", weeklyClasses: 1, amount: 100, club: { serviceId: "s", visits: 2 } };
+      const payment = { method: "club" as const, amount: 50, paidAt: "2027-01-08", commission: 50 };
+      const mine = { studentId: "a", guestName: null };
+      const member = (used: number) => {
+        const tables = account({
+          visits: [
+            visit("c1", "09:00", { ...mine, date: "2027-01-01", payment }),
+            visit("c2", "09:00", { ...mine, date: used > 1 ? "2027-01-04" : "2026-12-28", payment }),
+            visit("v", "10:00", mine),
+          ],
+        });
+        tables.set(plans, [planToRow("u1", club)]);
+        tables.set(students, [
+          studentToRow("u1", { ...base, monthlyFee: { planId: "p", customAmount: null, dueDay: 5 } }),
+        ]);
+      };
+      const using = adding(visit("v", "10:00", { ...mine, status: "present", payment }));
+      using.before.appointments.push(visit("v", "10:00", mine));
+      member(1);
+      expect(await saveChanges("u1", using)).toBe("saved");
+      member(2);
+      expect(await saveChanges("u1", using)).toBe("full");
     });
 
     it("uma aba aberta antes do recebimento muda o resto sem apagar o que foi pago", async () => {

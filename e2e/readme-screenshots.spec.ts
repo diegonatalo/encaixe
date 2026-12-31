@@ -116,7 +116,9 @@ const addStudents = async (page: Page) => {
     await expect(page.getByRole("heading", { name: "Alunos", level: 1 })).toBeVisible();
   }
   for (const { name, paid } of STUDENTS) {
-    if (paid) await page.getByRole("button", { name: `marcar mensalidade de ${name} como paga` }).click();
+    if (!paid) continue;
+    await page.getByRole("button", { name: `marcar mensalidade de ${name} como paga` }).click();
+    await page.getByRole("button", { name: /^Receber R\$/ }).click();
   }
   await saved(page);
 };

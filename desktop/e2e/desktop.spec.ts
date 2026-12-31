@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { SITE_URL } from "@/lib/site";
@@ -52,6 +53,37 @@ test("uma página que não existe continua no site", async ({ app }) => {
   await expect(app).toHaveURL(`${SITE_URL}/entrar`);
   await app.goto(`${SITE_URL}/nao-existe`);
   await expect(app.getByRole("heading", { name: "Página não encontrada" })).toBeVisible();
+});
+
+/** O mesmo que clicar no X da janela. */
+const closeWindow = (pid: number | undefined) =>
+  execFileSync("powershell", ["-NoProfile", "-Command", `(Get-Process -Id ${pid}).CloseMainWindow()`]);
+
+test("fechar a janela sem nada por salvar não pergunta", async ({ app, child }) => {
+  await expect(app).toHaveURL(`${SITE_URL}/entrar`);
+  closeWindow(child.pid);
+  await expect.poll(() => child.exitCode, { timeout: 10_000 }).toBe(0);
+});
+
+test("fechar a janela com algo por salvar pergunta antes", async ({ app, child }) => {
+  await expect(app).toHaveURL(`${SITE_URL}/entrar`);
+  // O mesmo aviso de hooks/use-leave-warning.ts.
+  await app.evaluate(() => window.addEventListener("beforeunload", (event) => event.preventDefault()));
+  const ask = async () => {
+    const asked = app.waitForEvent("dialog");
+    closeWindow(child.pid);
+    const dialog = await asked;
+    expect(dialog.message()).toContain("ainda não foram salvas");
+    // Uma resposta instantânea vale como "o sistema não consegue perguntar".
+    await new Promise((done) => setTimeout(done, 600));
+    return dialog;
+  };
+  await (await ask()).dismiss();
+  await expect(app.getByRole("heading", { level: 1, name: "Entrar" })).toBeVisible();
+  expect(child.exitCode).toBeNull();
+  // A janela pode sumir antes de o Playwright confirmar a resposta.
+  await (await ask()).accept().catch(() => {});
+  await expect.poll(() => child.exitCode, { timeout: 10_000 }).toBe(0);
 });
 
 test("links de fora abrem no navegador", async ({ site, profile }) => {

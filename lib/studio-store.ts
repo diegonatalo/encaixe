@@ -66,6 +66,8 @@ export const createStudioStore = (initial: StudioState, save: SaveChanges, load?
   let sent: Promise<void> = Promise.resolve();
   /** Open forms with a draft based on the current data (see `hold`). */
   const held = new Set<string>();
+  /** Which of them have something typed that is not in the data yet (see `markDraft`). */
+  const drafts = new Set<string>();
   let reading = false;
   let lastRead = Date.now();
   const listeners = new Set<() => void>();
@@ -162,6 +164,13 @@ export const createStudioStore = (initial: StudioState, save: SaveChanges, load?
     }
   };
 
+  const setDraft = (name: string, dirty: boolean) => {
+    if (drafts.has(name) === dirty) return;
+    if (dirty) drafts.add(name);
+    else drafts.delete(name);
+    notify();
+  };
+
   return {
     getState: () => state,
     getStatus: () => status,
@@ -177,8 +186,14 @@ export const createStudioStore = (initial: StudioState, save: SaveChanges, load?
     /** While a form called `name` is open with a draft, `reload` does not change the data under it. */
     hold: (name: string, open: boolean) => {
       if (open) held.add(name);
-      else held.delete(name);
+      else {
+        held.delete(name);
+        setDraft(name, false);
+      }
     },
+    /** The form called `name` has something typed that closing the tab would lose. */
+    markDraft: setDraft,
+    hasDraft: () => drafts.size > 0,
     /** Resolves when every change made so far has been saved, or is waiting for another try. */
     flush: async () => {
       while (sending) await sent;

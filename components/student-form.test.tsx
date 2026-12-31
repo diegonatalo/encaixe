@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_SETTINGS } from "@/lib/constants";
+import { todayKey } from "@/lib/dates";
 import { LIMITS } from "@/lib/limits";
 import { createEmptyStudent } from "@/lib/students";
 import type { BusinessType, ClassSlot, Plan, Student } from "@/types/pilates";
@@ -21,6 +22,7 @@ const setup = (overrides: Partial<Student> = {}, props: { isNew?: boolean; plans
     onSave: vi.fn(),
     onCancel: vi.fn(),
     onDelete: vi.fn(),
+    onDraft: vi.fn(),
     exportRecord: vi.fn((student: Student) => ({ name: "ficha.txt", content: student.name, type: "text/plain" })),
   };
   const initial = { ...createEmptyStudent("a1", "2026-03-01"), ...overrides };
@@ -43,6 +45,18 @@ const saved = (onSave: ReturnType<typeof vi.fn>) => onSave.mock.calls[0][0] as S
 const save = () => userEvent.click(screen.getByRole("button", { name: "Salvar aluno" }));
 
 describe("StudentForm: saída", () => {
+  it("não aceita uma saída depois de hoje", async () => {
+    const { onSave } = setup({ name: "Ana" }, { isNew: false });
+    await userEvent.click(screen.getByRole("checkbox", { name: "Aluno ativo" }));
+    const exit = screen.getByLabelText("Saiu em");
+    expect(exit).toHaveAttribute("max", todayKey());
+    fireEvent.change(exit, { target: { value: "2999-01-01" } });
+    await save();
+    expect(onSave).not.toHaveBeenCalled();
+    expect(screen.getByText("A data de saída não pode ser depois de hoje.")).toBeInTheDocument();
+    expect(exit).toHaveFocus();
+  });
+
   it("inativar sugere hoje como data de saída, que pode ser corrigida", async () => {
     const { onSave } = setup({ name: "Ana" }, { isNew: false });
     expect(screen.queryByLabelText("Saiu em")).toBeNull();
@@ -311,16 +325,11 @@ describe("StudentForm: sair sem salvar", () => {
     expect(onCancel).toHaveBeenCalledOnce();
   });
 
-  it("a nota digitada e não adicionada também conta, e o navegador pergunta ao recarregar", async () => {
-    const reload = () => {
-      const event = new Event("beforeunload", { cancelable: true });
-      window.dispatchEvent(event);
-      return event.defaultPrevented;
-    };
-    const { onCancel } = setup({ name: "Ana" }, { isNew: false });
-    expect(reload()).toBe(false);
+  it("a nota digitada e não adicionada também conta", async () => {
+    const { onCancel, onDraft } = setup({ name: "Ana" }, { isNew: false });
+    expect(onDraft).toHaveBeenLastCalledWith(false);
     await userEvent.type(screen.getByRole("textbox", { name: "Nova nota" }), "Melhorou");
-    expect(reload()).toBe(true);
+    expect(onDraft).toHaveBeenLastCalledWith(true);
     await userEvent.click(back());
     expect(onCancel).not.toHaveBeenCalled();
   });

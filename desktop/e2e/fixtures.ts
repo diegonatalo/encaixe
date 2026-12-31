@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { createServer, type AddressInfo } from "node:net";
@@ -72,6 +72,8 @@ const connectToSite = async (port: number) => {
 type Fixtures = {
   profile: string;
   port: number;
+  /** O app aberto. */
+  child: ChildProcess;
   /** A janela controlada pelo Playwright. */
   app: Page;
   /**
@@ -90,17 +92,18 @@ export const test = base.extend<Fixtures>({
     // O WebView2 solta o perfil um instante depois de o app fechar.
     await rm(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
   },
-  port: async ({ profile }, provide) => {
-    const port = await freePort();
+  port: async ({}, provide) => provide(await freePort()),
+  child: async ({ profile, port }, provide) => {
     const child = spawn(EXE, [], {
       stdio: "inherit",
       env: { ...process.env, ENCAIXE_USER_DATA_DIR: profile, ENCAIXE_DEBUG_PORT: String(port) },
     });
     const exited = new Promise((done) => child.once("exit", done));
-    await provide(port);
+    await provide(child);
     if (child.exitCode === null && child.kill()) await exited;
   },
-  app: async ({ port }, provide) => {
+  app: async ({ port, child }, provide) => {
+    expect(child.pid).toBeDefined();
     let browser: Browser | undefined;
     await expect(async () => {
       browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`, { timeout: 5_000 });
@@ -109,7 +112,8 @@ export const test = base.extend<Fixtures>({
     await provide(browser!.contexts()[0].pages()[0]);
     await browser!.close();
   },
-  site: async ({ port }, provide) => {
+  site: async ({ port, child }, provide) => {
+    expect(child.pid).toBeDefined();
     const { close, ...site } = await connectToSite(port);
     await provide(site);
     close();

@@ -3,7 +3,9 @@ import {
   cashByDay,
   cashOf,
   clubOf,
+  clubTouchOf,
   commissionOf,
+  exceedsClub,
   formatBreakdown,
   formatVisitPayment,
   isValidCommission,
@@ -25,6 +27,25 @@ const igor = { ...createEmptyStudent("igor", "2026-01-01"), monthlyFee: { planId
 const club = pay({ method: "club", amount: 33.33 });
 const monthly: MonthlyPayment = { studentId: "igor", month: "2027-01", paid: true, paidAt: DAY, amount: 100 };
 const day = { start: DAY, end: DAY };
+
+describe("clube em dois aparelhos", () => {
+  const paid = (id: string, more: Partial<Appointment> = {}) => visit(id, { payment: club, ...more });
+  const three = ["a", "b", "c"].map((id) => paid(id));
+
+  it("só olha os usos novos, por pessoa e mês", () => {
+    expect(clubTouchOf([paid("a"), paid("b")], [])).toEqual([{ studentId: "igor", month: "2027-01" }]);
+    expect(clubTouchOf([paid("a", { status: "absent" })], [paid("a")])).toEqual([]);
+    expect(clubTouchOf([paid("a", { date: "2027-02-05" })], [paid("a")])).toHaveLength(1);
+    expect(clubTouchOf([visit("a", { payment: pay() })], [])).toEqual([]);
+  });
+
+  it("recusa passar do que o clube inclui, e não trava o que já passava", () => {
+    const touch = clubTouchOf([paid("d")], []);
+    expect(exceedsClub(touch, three.slice(0, 2), three, [igor], [plan])).toBe(false);
+    expect(exceedsClub(touch, three, [...three, paid("d")], [igor], [plan])).toBe(true);
+    expect(exceedsClub(touch, [...three, paid("d")], [...three, paid("d")], [igor], [plan])).toBe(false);
+  });
+});
 
 describe("recebimento", () => {
   it("aceita cortesia e recusa valor, data e comissão inválidos", () => {
@@ -111,5 +132,12 @@ describe("caixa", () => {
   it("centavos não acumulam erro de ponto flutuante", () => {
     const cents = [0.1, 0.2].map((amount, i) => visit(`x${i}`, { payment: pay({ amount }) }));
     expect(cashOf(day, cents, []).received).toBe(0.3);
+  });
+});
+
+describe("cortesia", () => {
+  it("atendimento de preço zero não fica como a receber", () => {
+    const { unpaid } = cashOf(day, [visit("pago"), visit("gratis", { price: 0 })], []);
+    expect(unpaid.map((a) => a.id)).toEqual(["pago"]);
   });
 });

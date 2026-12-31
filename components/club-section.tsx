@@ -4,6 +4,7 @@ import { useId, useRef, useState, type FormEvent } from "react";
 import { flushSync } from "react-dom";
 import { Field } from "@/components/field";
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, INPUT_CLASS } from "@/components/form-styles";
+import { PlanChange } from "@/components/plan-change";
 import { focusRecord, RecordList } from "@/components/record-list";
 import { useHoldReload, useStudio } from "@/hooks/use-studio";
 import { countOf } from "@/lib/business";
@@ -203,6 +204,7 @@ export const ClubSection = () => {
               />
             </Field>
           </div>
+          <PlanChange planId={editingId} amount={draft.amount} />
           <div className="flex flex-wrap gap-2">
             <button type="submit" className={BUTTON_PRIMARY}>
               Salvar plano

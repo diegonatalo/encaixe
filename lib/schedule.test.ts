@@ -17,8 +17,10 @@ import {
   setBookingStatus,
   sortBlockedPeriods,
   upcomingMakeupsIn,
+  upcomingVisitsOfSlot,
   validateBlockedPeriod,
   validateGuestName,
+  whoAndWhen,
 } from "@/lib/schedule";
 import { creditBalance, creditTotal } from "@/lib/credits";
 import { createEmptyStudent } from "@/lib/students";
@@ -522,5 +524,34 @@ describe("reactivationBlock", () => {
   it("não se aplica a quem não estava desmarcado", () => {
     const full = [booking({ id: "mc", kind: "makeup", studentId: "c", status: "scheduled" })];
     expect(reactivationBlock(session(full), "a", full, "present")).toBeNull();
+  });
+});
+
+describe("quem virou fixo com uma reposição já marcada no horário", () => {
+  it("ocupa uma vaga só", () => {
+    const makeup = booking({ kind: "makeup", studentId: "a", date: MONDAY });
+    const session = buildSession(slot, MONDAY, [student("a")], [makeup], []);
+    expect(session.attendees).toHaveLength(2);
+    expect(session.occupied).toBe(1);
+    // o fixo desmarcou o dia e vem pela reposição
+    const off = booking({ id: "off", kind: "regular", status: "cancelled", studentId: "a", date: MONDAY });
+    expect(buildSession(slot, MONDAY, [student("a")], [makeup, off], []).occupied).toBe(1);
+  });
+});
+
+describe("marcações que saem com o horário", () => {
+  it("só as que ainda vêm, em ordem e com nome", () => {
+    const visits = upcomingVisitsOfSlot(
+      "s1",
+      [
+        booking({ id: "2", kind: "trial", guestName: "Rui", studentId: null, date: "2026-11-23" }),
+        booking({ id: "1", kind: "makeup", studentId: "a", date: "2026-11-16" }),
+        booking({ id: "old", kind: "makeup", studentId: "a", date: "2026-11-02" }),
+        booking({ id: "off", kind: "makeup", studentId: "a", date: "2026-11-16", status: "cancelled" }),
+        booking({ id: "other", slotId: "s2", kind: "makeup", studentId: "a", date: "2026-11-16" }),
+      ],
+      MONDAY,
+    );
+    expect(whoAndWhen(visits, [student("a")], "Aluno")).toBe("Aluno a em 16/11/2026, Rui em 23/11/2026");
   });
 });

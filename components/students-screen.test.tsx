@@ -1,6 +1,7 @@
 import { fireEvent, screen, within } from "@testing-library/react";
 import { renderStudio, resetStudio, savedChanges, seed, stored } from "@/components/studio-test-utils";
 import userEvent from "@testing-library/user-event";
+import { Activity, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StudentsScreen } from "@/components/students-screen";
 import { creditBalance } from "@/lib/credits";
@@ -268,6 +269,7 @@ describe("StudentsScreen", () => {
       const row = screen.getByRole("button", { name: /^Ana/ }).closest("li")!;
       expect(within(row).getByText("Inativo")).toBeInTheDocument();
       await user.click(within(row).getByRole("button", { name: /marcar mensalidade de Ana/ }));
+      await user.click(screen.getByRole("button", { name: /^Receber/ }));
       expect(savedPayments()).toHaveLength(1);
     });
 
@@ -277,7 +279,10 @@ describe("StudentsScreen", () => {
       renderStudio(<StudentsScreen />);
 
       await user.click(screen.getByRole("button", { name: /marcar mensalidade de Ana/ }));
-      expect(screen.getByRole("button", { name: /desfazer pagamento de Ana/ })).toBeInTheDocument();
+      expect(savedPayments()).toEqual([]);
+      expect(screen.getByRole("button", { name: /^Receber R\$\s200,00$/ })).toHaveFocus();
+      await user.keyboard("{Enter}");
+      expect(screen.getByRole("button", { name: /desfazer pagamento de Ana/ })).toHaveFocus();
       expect(savedPayments()).toEqual([
         { studentId: "a", month: "2026-11", paid: true, paidAt: "2026-11-10", amount: 200 },
       ]);
@@ -325,11 +330,68 @@ describe("StudentsScreen", () => {
       expect(screen.queryByRole("group", { name: "Desfazer pagamento de Ana" })).toBeNull();
     });
 
+    it("aceita outro dia e outro valor, e recusa um dia que não chegou", async () => {
+      seedStudio([], [withFee("a", "Ana")]);
+      const user = userEvent.setup();
+      renderStudio(<StudentsScreen />);
+      await user.click(screen.getByRole("button", { name: /marcar mensalidade de Ana/ }));
+      const form = within(screen.getByRole("form", { name: "Receber mensalidade de Ana" }));
+      const day = form.getByLabelText("Data");
+      expect(day).toHaveValue("2026-11-10");
+
+      fireEvent.change(day, { target: { value: "2026-11-11" } });
+      await user.click(form.getByRole("button", { name: /^Receber/ }));
+      expect(form.getByText("A data do recebimento não pode ser depois de hoje.")).toBeInTheDocument();
+      expect(day).toHaveFocus();
+      expect(savedPayments()).toEqual([]);
+
+      fireEvent.change(day, { target: { value: "2026-11-05" } });
+      await user.clear(form.getByLabelText("Valor (R$)"));
+      await user.click(form.getByRole("button", { name: "Receber" }));
+      expect(form.getByLabelText("Valor (R$)")).toHaveFocus();
+      await user.type(form.getByLabelText("Valor (R$)"), "150");
+      await user.keyboard("{Enter}");
+      expect(savedPayments()).toEqual([
+        { studentId: "a", month: "2026-11", paid: true, paidAt: "2026-11-05", amount: 150 },
+      ]);
+    });
+
+    it("Esc e trocar de mês fecham o recebimento sem gravar", async () => {
+      seedStudio([], [withFee("a", "Ana")]);
+      const user = userEvent.setup();
+      renderStudio(<StudentsScreen />);
+      const badge = screen.getByRole("button", { name: /marcar mensalidade de Ana/ });
+      await user.click(badge);
+      await user.keyboard("{Escape}");
+      expect(badge).toHaveFocus();
+      expect(badge).toHaveAttribute("aria-expanded", "false");
+      await user.click(badge);
+      await user.click(screen.getByRole("button", { name: "Próximo mês" }));
+      expect(screen.queryByRole("form")).toBeNull();
+      expect(savedPayments()).toEqual([]);
+    });
+
+    it("mudar o valor na ficha diz quais meses em aberto mudam", async () => {
+      seedStudio([], [withFee("a", "Ana")]);
+      const user = userEvent.setup();
+      renderStudio(<StudentsScreen />);
+      await user.click(screen.getByRole("button", { name: /^Ana/ }));
+      expect(screen.queryByText(/^Ao salvar/)).toBeNull();
+      const amount = screen.getByLabelText("Valor (R$)");
+      await user.clear(amount);
+      expect(screen.queryByText(/^Ao salvar/)).toBeNull();
+      await user.type(amount, "300");
+      expect(screen.getByText(/^Ao salvar/)).toHaveTextContent(
+        /janeiro a novembro de 2026 passam de R\$ 200,00 para R\$ 300,00/,
+      );
+    });
+
     it("cada mês tem seu próprio status", async () => {
       seedStudio([], [withFee("a", "Ana")]);
       const user = userEvent.setup();
       renderStudio(<StudentsScreen />);
       await user.click(screen.getByRole("button", { name: /marcar mensalidade de Ana/ }));
+      await user.click(screen.getByRole("button", { name: /^Receber/ }));
 
       await user.click(screen.getByRole("button", { name: "Próximo mês" }));
       expect(
@@ -396,6 +458,7 @@ describe("StudentsScreen", () => {
         expect(screen.getByText(/2x por semana · R\$\s280,00 · vence dia 5/)).toBeInTheDocument();
 
         await user.click(screen.getByRole("button", { name: /marcar mensalidade de Marina/ }));
+        await user.click(screen.getByRole("button", { name: /^Receber/ }));
         expect(savedPayments()[0].amount).toBe(280);
       });
 
@@ -438,7 +501,9 @@ describe("StudentsScreen", () => {
       renderStudio(<StudentsScreen />);
       await user.click(screen.getByRole("button", { name: /^Ana/ }));
       await user.click(screen.getByRole("button", { name: "Excluir aluno" }));
-      await user.click(screen.getByRole("button", { name: "Confirmar exclusão" }));
+      const confirm = screen.getByRole("button", { name: "Confirmar exclusão" });
+      expect(confirm).toHaveAccessibleDescription(/1 mensalidade paga \(R\$\s200,00\).*desmarque “Aluno ativo”/);
+      await user.click(confirm);
 
       expect(savedPayments()).toEqual([]);
     });
@@ -463,6 +528,68 @@ describe("StudentsScreen", () => {
     await user.click(screen.getByRole("button", { name: "Confirmar exclusão" }));
 
     expect(screen.getByText("Nenhum aluno cadastrado ainda.")).toBeInTheDocument();
+  });
+});
+
+describe("StudentsScreen: ficha aberta", () => {
+  beforeEach(() => resetStudio());
+
+  const asksToStay = () => {
+    const event = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+
+  it("o rascunho segura a aba, mesmo com a tela escondida ao trocar de seção", async () => {
+    seedStudio([], [person("a", "Ana")]);
+    const user = userEvent.setup();
+    const Tabs = () => {
+      const [hidden, setHidden] = useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setHidden(!hidden)}>
+            Trocar de seção
+          </button>
+          <Activity mode={hidden ? "hidden" : "visible"}>
+            <StudentsScreen />
+          </Activity>
+        </>
+      );
+    };
+    renderStudio(<Tabs />);
+    await user.click(screen.getByRole("button", { name: /^Ana/ }));
+    expect(asksToStay()).toBe(false);
+    await user.type(screen.getByLabelText("Objetivos"), "Postura");
+    expect(asksToStay()).toBe(true);
+    await user.click(screen.getByRole("button", { name: "Trocar de seção" }));
+    expect(asksToStay()).toBe(true);
+    await user.click(screen.getByRole("button", { name: "Trocar de seção" }));
+    await user.click(screen.getByRole("button", { name: "Voltar" }));
+    await user.click(screen.getByRole("button", { name: "Sair sem salvar" }));
+    expect(asksToStay()).toBe(false);
+  });
+
+  it("salva sem o horário que foi excluído enquanto a ficha estava aberta", async () => {
+    seedStudio([slot("s1")], [person("a", "Ana", ["s1", "apagado"])]);
+    const user = userEvent.setup();
+    renderStudio(<StudentsScreen />);
+    await user.click(screen.getByRole("button", { name: /^Ana/ }));
+    await user.type(screen.getByLabelText("Objetivos"), "Postura");
+    await user.click(screen.getByRole("button", { name: "Salvar aluno" }));
+    expect(stored("students")[0]).toMatchObject({ goals: "Postura", slotIds: ["s1"] });
+  });
+
+  it("ao inativar, diz o que continua marcado na agenda", async () => {
+    seedStudio([slot("s1")], [person("a", "Ana")]);
+    seed("bookings", [
+      { id: "m", slotId: "s1", date: "2999-01-07", kind: "makeup", status: "scheduled", studentId: "a", guestName: null },
+    ]);
+    const user = userEvent.setup();
+    renderStudio(<StudentsScreen />);
+    await user.click(screen.getByRole("button", { name: /^Ana/ }));
+    expect(screen.queryByText(/Continua na agenda/)).toBeNull();
+    await user.click(screen.getByRole("checkbox", { name: "Aluno ativo" }));
+    expect(screen.getByText(/Continua na agenda: reposição em 07\/01\/2999/)).toBeInTheDocument();
   });
 });
 
@@ -521,6 +648,9 @@ describe("StudentsScreen: clientes inativos", () => {
 
     await user.click(screen.getByRole("button", { name: "Excluir ficha de Bia" }));
     expect(screen.getByRole("button", { name: "Confirmar exclusão da ficha de Bia" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Confirmar exclusão da ficha de Bia" })).toHaveAccessibleDescription(
+      "A ficha é apagada, e não dá para desfazer.",
+    );
     await user.keyboard("{Escape}");
     expect(screen.getByRole("button", { name: "Excluir ficha de Bia" })).toHaveFocus();
     expect(stored("students")).toHaveLength(3);

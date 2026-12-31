@@ -225,6 +225,6 @@ export type MonthlyPayment = {
   month: MonthKey;
   paid: boolean;
   paidAt: DateKey | null;
-  /** Valor recebido, gravado no pagamento: reajustes não mudam meses passados. */
+  /** Valor recebido, gravado no pagamento: reajustes não mudam um mês já pago. */
   amount: number;
 };
