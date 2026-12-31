@@ -4,6 +4,7 @@ Uma janela em [Tauri 2](https://tauri.app) para Windows, macOS e Linux, que abre
 
 - **Sem conexão:** mostra uma tela própria com "Tentar de novo", e reconecta sozinha quando a rede volta.
 - **Links de fora:** WhatsApp, e-mail e outros sites abrem no navegador.
+- **Ao fechar:** com uma ficha pela metade ou algo ainda por salvar, a janela pergunta antes, como a aba do navegador. No macOS ela ainda fecha sem perguntar.
 - **Arquivos exportados:** vão para a pasta Downloads, sem substituir os que já existem.
 - **Segurança:** o site não recebe acesso ao computador. A única exceção é a impressão no macOS, que só funciona pelo Tauri.
 
