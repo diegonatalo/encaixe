@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use tauri::webview::{NewWindowResponse, PageLoadEvent};
 use tauri::{AppHandle, Url, WebviewUrl, WebviewWindowBuilder};
 
-use crate::{downloads, offline};
+use crate::{closing, downloads, offline};
 
 /// The published app. `desktop/config.test.ts` keeps it equal to `lib/site.ts`.
 pub const SITE: &str = "https://dn-encaixe.vercel.app";
@@ -101,7 +101,9 @@ pub fn open(app: &AppHandle) -> tauri::Result<()> {
         }
     }
 
-    offline::watch(&builder.build()?)
+    let window = builder.build()?;
+    closing::watch(&window);
+    offline::watch(&window)
 }
 
 /// The debugging port the E2E drives the app through. Only read with a throwaway profile.
