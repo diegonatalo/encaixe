@@ -240,20 +240,20 @@ describe("summarizeMonth", () => {
 
 describe("setPayment", () => {
   it("marcar como pago grava a data e o valor", () => {
-    expect(setPayment([], "a", "2026-11", true, "2026-11-09", 250)).toEqual([
+    expect(setPayment([], "a", "2026-11", { paidAt: "2026-11-09", amount: 250 })).toEqual([
       { studentId: "a", month: "2026-11", paid: true, paidAt: "2026-11-09", amount: 250 },
     ]);
   });
 
   it("marcar de novo não duplica e atualiza a data", () => {
-    const result = setPayment([paid("a", "2026-11")], "a", "2026-11", true, "2026-11-20", 200);
+    const result = setPayment([paid("a", "2026-11")], "a", "2026-11", { paidAt: "2026-11-20", amount: 200 });
     expect(result).toHaveLength(1);
     expect(result[0].paidAt).toBe("2026-11-20");
   });
 
   it("desfazer apaga só aquele mês daquele aluno", () => {
     const list = [paid("a", "2026-11"), paid("a", "2026-10"), paid("b", "2026-11")];
-    const result = setPayment(list, "a", "2026-11", false, "2026-11-20", 200);
+    const result = setPayment(list, "a", "2026-11", null);
     expect(result.map((p) => `${p.studentId}:${p.month}`)).toEqual(["a:2026-10", "b:2026-11"]);
   });
 });

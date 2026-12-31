@@ -17,9 +17,16 @@ import { formatDateBr, secondsNow, todayKey, weekdayOf } from "@/lib/dates";
 import { newId } from "@/lib/ids";
 import { ACCOUNT_LIMITS, accountLimitText } from "@/lib/limits";
 import { validateQueueEntry } from "@/lib/queue";
-import { formatMonth, monthOf, removePaymentsOfStudent, setPayment } from "@/lib/payments";
 import {
-  feeAmount,
+  formatMonth,
+  FUTURE_RECEIPT,
+  monthOf,
+  removePaymentsOfStudent,
+  setPayment,
+  validateReceipt,
+  type Receipt,
+} from "@/lib/payments";
+import {
   sortPlans,
   studentsOnPlan,
   validatePlan,
@@ -329,7 +336,7 @@ export const useStudio = () => {
   ): string | null => {
     const s = current();
     const today = todayKey(s.settings.timeZone);
-    if (payment.paidAt > today) return "A data do recebimento não pode ser depois de hoje.";
+    if (payment.paidAt > today) return FUTURE_RECEIPT;
     const commission = s.professionals.find((x) => x.id === appointment.professionalId)?.commission ?? 0;
     const paid = { ...payment, commission };
     if (payment.method === "club") {
@@ -507,13 +514,18 @@ export const useStudio = () => {
       queue: s.queue.filter((q) => q.studentId !== studentId),
     }));
 
-  /** Ao marcar como pago, grava o valor atual da mensalidade do aluno. */
-  const markPayment = (studentId: string, month: MonthKey, paid: boolean, today: DateKey) =>
-    update((s) => {
-      const fee = s.students.find((x) => x.id === studentId)?.monthlyFee;
-      const amount = fee ? (feeAmount(fee, s.plans) ?? 0) : 0;
-      return { ...s, payments: setPayment(s.payments, studentId, month, paid, today, amount) };
-    });
+  /** Marca a mensalidade do mês como paga. Devolve a mensagem de erro, ou `null` quando gravou. */
+  const payMonth = (studentId: string, month: MonthKey, receipt: Receipt): string | null => {
+    const error = validateReceipt(receipt);
+    if (error) return error;
+    if (receipt.paidAt > todayKey(current().settings.timeZone)) return FUTURE_RECEIPT;
+    update((s) => ({ ...s, payments: setPayment(s.payments, studentId, month, receipt) }));
+    return null;
+  };
+
+  /** Desfaz o pagamento do mês: a data e o valor são apagados. */
+  const undoMonth = (studentId: string, month: MonthKey) =>
+    update((s) => ({ ...s, payments: setPayment(s.payments, studentId, month, null) }));
 
   const setBookings = (change: (bookings: Booking[]) => Booking[]) =>
     update((s) => ({ ...s, bookings: change(s.bookings) }));
@@ -604,7 +616,8 @@ export const useStudio = () => {
     slots,
     students,
     payments: state.payments,
-    markPayment,
+    payMonth,
+    undoMonth,
     bookings: state.bookings,
     blockedPeriods,
     addSlot,

@@ -1,3 +1,5 @@
+import { isValidDateKey } from "@/lib/dates";
+import { LIMITS } from "@/lib/limits";
 import { activePeriods } from "@/lib/pauses";
 import { feeAmount } from "@/lib/plans";
 import type {
@@ -133,21 +135,30 @@ export const summarizeMonth = (
   return summary;
 };
 
-/** Marcar como pago grava a data e o valor; desmarcar apaga o registro. */
+/** Quanto entrou, e quando. */
+export type Receipt = { amount: number; paidAt: DateKey };
+
+/** Confere o valor e a data de um recebimento, da mensalidade ou de um atendimento. */
+export const validateReceipt = ({ amount, paidAt }: Receipt): string | null => {
+  if (!Number.isFinite(amount) || amount < 0) return "Informe o valor recebido, ou 0 se foi cortesia.";
+  if (amount > LIMITS.amount) return `O valor recebido passou de R$ ${LIMITS.amount.toLocaleString("pt-BR")}.`;
+  return isValidDateKey(paidAt) ? null : "Informe a data do recebimento.";
+};
+
+/** O dinheiro que ainda não entrou não vai para o caixa. */
+export const FUTURE_RECEIPT = "A data do recebimento não pode ser depois de hoje.";
+
+/** Marcar como pago grava a data e o valor; sem `receipt`, apaga o registro. */
 export const setPayment = (
   payments: MonthlyPayment[],
   studentId: string,
   month: MonthKey,
-  paid: boolean,
-  today: DateKey,
-  amount: number,
+  receipt: Receipt | null,
 ): MonthlyPayment[] => {
   const others = payments.filter(
     (p) => !(p.studentId === studentId && p.month === month),
   );
-  return paid
-    ? [...others, { studentId, month, paid: true, paidAt: today, amount }]
-    : others;
+  return receipt ? [...others, { studentId, month, paid: true, ...receipt }] : others;
 };
 
 export const removePaymentsOfStudent = (

@@ -39,7 +39,8 @@ export const StudentsScreen = () => {
     payments,
     saveStudent,
     removeStudent,
-    markPayment,
+    payMonth,
+    undoMonth,
     plans,
     settings,
     business,
@@ -281,17 +282,22 @@ export const StudentsScreen = () => {
                 due={due.some((d) => d.student.id === student.id)}
                 credits={hasModule(business, "makeup") ? creditBalance(student.id, bookings) : 0}
                 status={status}
+                month={month}
+                today={today}
                 payment={month ? findPayment(payments, student.id, month) : null}
                 onOpen={() => setSelectedId(student.id)}
-                onTogglePaid={
-                  month && today && isBilledIn(student, month)
-                    ? () => {
-                        markPayment(student.id, month, status !== "paid", today);
-                        setNotice(
-                          status === "paid"
-                            ? `Pagamento de ${student.name} desfeito.`
-                            : `Mensalidade de ${student.name} marcada como paga.`,
-                        );
+                payments={
+                  month && isBilledIn(student, month)
+                    ? {
+                        pay: (receipt) => {
+                          const problem = payMonth(student.id, month, receipt);
+                          if (!problem) setNotice(`Mensalidade de ${student.name} marcada como paga.`);
+                          return problem;
+                        },
+                        undo: () => {
+                          undoMonth(student.id, month);
+                          setNotice(`Pagamento de ${student.name} desfeito.`);
+                        },
                       }
                     : null
                 }

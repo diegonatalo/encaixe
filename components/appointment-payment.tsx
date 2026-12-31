@@ -2,22 +2,16 @@
 
 import { useId, useRef, useState, type FormEvent } from "react";
 import { flushSync } from "react-dom";
-import { Field } from "@/components/field";
-import { BUTTON_DANGER, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, INPUT_CLASS } from "@/components/form-styles";
+import { BUTTON_DANGER, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD } from "@/components/form-styles";
 import { Option } from "@/components/option";
+import { PaymentFields, paymentFieldOf, toAmount } from "@/components/payment-fields";
 import { useStudio } from "@/hooks/use-studio";
 import { clubOf, formatVisitPayment, METHOD_LABELS } from "@/lib/cash";
 import { formatDateBr } from "@/lib/dates";
-import { fieldOfError } from "@/lib/field-error";
 import { formatCurrency, formatMonth, monthOf } from "@/lib/payments";
 import type { Appointment, DateKey, PaymentMethod, Student } from "@/types/pilates";
 
 type Props = { appointment: Appointment; student: Student | null; today: DateKey };
-
-const ERROR_FIELDS = {
-  amount: ["Informe o valor recebido", "O valor recebido passou"],
-  paidAt: ["Informe a data do recebimento", "A data do recebimento"],
-} as const;
 
 /** O recebimento de um atendimento: Pix, cartão, dinheiro ou clube. */
 export const AppointmentPayment = ({ appointment, student, today }: Props) => {
@@ -32,7 +26,7 @@ export const AppointmentPayment = ({ appointment, student, today }: Props) => {
   const [paidAt, setPaidAt] = useState(appointment.date < today ? appointment.date : today);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const errorField = fieldOfError(error, ERROR_FIELDS);
+  const errorField = paymentFieldOf(error);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const undoRef = useRef<HTMLButtonElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
@@ -45,11 +39,11 @@ export const AppointmentPayment = ({ appointment, student, today }: Props) => {
     event.preventDefault();
     const problem = payAppointment(appointment, {
       method,
-      amount: amount.trim() === "" ? Number.NaN : Number(amount),
+      amount: toAmount(amount),
       paidAt,
     });
     flushSync(() => setError(problem));
-    const field = fieldOfError(problem, ERROR_FIELDS);
+    const field = paymentFieldOf(problem);
     if (field) (field === "amount" ? amountRef : paidAtRef).current?.focus();
     // o formulário some: o foco vai para o título, e o leitor de tela lê o que ficou
     else if (!problem) titleRef.current?.focus();
@@ -148,32 +142,17 @@ export const AppointmentPayment = ({ appointment, student, today }: Props) => {
           />
         ))}
       </fieldset>
-      <div className="grid gap-4 sm:grid-cols-2">
-        {method === "club" ? null : (
-          <Field label="Valor (R$)" required error={errorField === "amount" ? error : null}>
-            <input
-              ref={amountRef}
-              type="number"
-              min="0"
-              step="0.01"
-              inputMode="decimal"
-              className={INPUT_CLASS}
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-            />
-          </Field>
-        )}
-        <Field label="Data" required error={errorField === "paidAt" ? error : null}>
-          <input
-            ref={paidAtRef}
-            type="date"
-            max={today}
-            className={INPUT_CLASS}
-            value={paidAt}
-            onChange={(e) => setPaidAt(e.target.value)}
-          />
-        </Field>
-      </div>
+      <PaymentFields
+        amount={amount}
+        onAmountChange={setAmount}
+        withAmount={method !== "club"}
+        paidAt={paidAt}
+        onPaidAtChange={setPaidAt}
+        today={today}
+        error={error}
+        amountRef={amountRef}
+        paidAtRef={paidAtRef}
+      />
       <p role="alert" className="text-sm font-medium text-danger empty:hidden">
         {error && !errorField ? error : ""}
       </p>

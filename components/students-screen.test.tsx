@@ -268,6 +268,7 @@ describe("StudentsScreen", () => {
       const row = screen.getByRole("button", { name: /^Ana/ }).closest("li")!;
       expect(within(row).getByText("Inativo")).toBeInTheDocument();
       await user.click(within(row).getByRole("button", { name: /marcar mensalidade de Ana/ }));
+      await user.click(screen.getByRole("button", { name: /^Receber/ }));
       expect(savedPayments()).toHaveLength(1);
     });
 
@@ -277,7 +278,10 @@ describe("StudentsScreen", () => {
       renderStudio(<StudentsScreen />);
 
       await user.click(screen.getByRole("button", { name: /marcar mensalidade de Ana/ }));
-      expect(screen.getByRole("button", { name: /desfazer pagamento de Ana/ })).toBeInTheDocument();
+      expect(savedPayments()).toEqual([]);
+      expect(screen.getByRole("button", { name: /^Receber R\$\s200,00$/ })).toHaveFocus();
+      await user.keyboard("{Enter}");
+      expect(screen.getByRole("button", { name: /desfazer pagamento de Ana/ })).toHaveFocus();
       expect(savedPayments()).toEqual([
         { studentId: "a", month: "2026-11", paid: true, paidAt: "2026-11-10", amount: 200 },
       ]);
@@ -325,11 +329,53 @@ describe("StudentsScreen", () => {
       expect(screen.queryByRole("group", { name: "Desfazer pagamento de Ana" })).toBeNull();
     });
 
+    it("aceita outro dia e outro valor, e recusa um dia que não chegou", async () => {
+      seedStudio([], [withFee("a", "Ana")]);
+      const user = userEvent.setup();
+      renderStudio(<StudentsScreen />);
+      await user.click(screen.getByRole("button", { name: /marcar mensalidade de Ana/ }));
+      const form = within(screen.getByRole("form", { name: "Receber mensalidade de Ana" }));
+      const day = form.getByLabelText("Data");
+      expect(day).toHaveValue("2026-11-10");
+
+      fireEvent.change(day, { target: { value: "2026-11-11" } });
+      await user.click(form.getByRole("button", { name: /^Receber/ }));
+      expect(form.getByText("A data do recebimento não pode ser depois de hoje.")).toBeInTheDocument();
+      expect(day).toHaveFocus();
+      expect(savedPayments()).toEqual([]);
+
+      fireEvent.change(day, { target: { value: "2026-11-05" } });
+      await user.clear(form.getByLabelText("Valor (R$)"));
+      await user.click(form.getByRole("button", { name: "Receber" }));
+      expect(form.getByLabelText("Valor (R$)")).toHaveFocus();
+      await user.type(form.getByLabelText("Valor (R$)"), "150");
+      await user.keyboard("{Enter}");
+      expect(savedPayments()).toEqual([
+        { studentId: "a", month: "2026-11", paid: true, paidAt: "2026-11-05", amount: 150 },
+      ]);
+    });
+
+    it("Esc e trocar de mês fecham o recebimento sem gravar", async () => {
+      seedStudio([], [withFee("a", "Ana")]);
+      const user = userEvent.setup();
+      renderStudio(<StudentsScreen />);
+      const badge = screen.getByRole("button", { name: /marcar mensalidade de Ana/ });
+      await user.click(badge);
+      await user.keyboard("{Escape}");
+      expect(badge).toHaveFocus();
+      expect(badge).toHaveAttribute("aria-expanded", "false");
+      await user.click(badge);
+      await user.click(screen.getByRole("button", { name: "Próximo mês" }));
+      expect(screen.queryByRole("form")).toBeNull();
+      expect(savedPayments()).toEqual([]);
+    });
+
     it("cada mês tem seu próprio status", async () => {
       seedStudio([], [withFee("a", "Ana")]);
       const user = userEvent.setup();
       renderStudio(<StudentsScreen />);
       await user.click(screen.getByRole("button", { name: /marcar mensalidade de Ana/ }));
+      await user.click(screen.getByRole("button", { name: /^Receber/ }));
 
       await user.click(screen.getByRole("button", { name: "Próximo mês" }));
       expect(
@@ -396,6 +442,7 @@ describe("StudentsScreen", () => {
         expect(screen.getByText(/2x por semana · R\$\s280,00 · vence dia 5/)).toBeInTheDocument();
 
         await user.click(screen.getByRole("button", { name: /marcar mensalidade de Marina/ }));
+        await user.click(screen.getByRole("button", { name: /^Receber/ }));
         expect(savedPayments()[0].amount).toBe(280);
       });
 
