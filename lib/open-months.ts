@@ -93,6 +93,17 @@ export const recordChangeText = (
   return parts.length > 0 ? `Ao salvar, a mudança altera meses ainda não pagos: ${parts.join("; ")}.` : null;
 };
 
+/**
+ * Os meses que uma ficha nova já nasce devendo, quando a data de início é de um mês que já
+ * passou, ou `null`. Só o mês atual não avisa: é o que se espera de quem começa agora.
+ */
+export const newRecordText = (draft: Student, plans: Plan[], today: DateKey): string | null => {
+  if (!isComplete(draft, plans)) return null;
+  const months = openMonths(draft, plans, new Set(), today).map((o) => o.month);
+  if (!months.length || months[0] >= monthOf(today)) return null;
+  return `Ao salvar, ${formatMonths(months)} ${months.length === 1 ? "passa a ser cobrado" : "passam a ser cobrados"}, pela data de início. Depois de salvar, marque como pagos os que você já recebeu.`;
+};
+
 /** De quem são os meses em aberto que o valor novo do plano altera, ou `null` se nenhum. */
 export const planChangeText = (
   plan: Plan | undefined,

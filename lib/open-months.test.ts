@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatMonths, planChangeText, recordChangeText } from "@/lib/open-months";
+import { formatMonths, newRecordText, planChangeText, recordChangeText } from "@/lib/open-months";
 import { createEmptyStudent } from "@/lib/students";
 import type { MonthlyPayment, Plan, Student } from "@/types/pilates";
 
@@ -43,6 +43,21 @@ describe("recordChangeText", () => {
     expect(change({ goals: "Postura" })).toBeNull();
     expect(change({ monthlyFee: { planId: "p", customAmount: Number.NaN, dueDay: 5 } })).toBeNull();
     expect(change({ startedAt: "" })).toBeNull();
+  });
+});
+
+describe("newRecordText", () => {
+  const text = (draft: Partial<Student>) => newRecordText({ ...ana, ...draft }, [plan], TODAY);
+
+  it("com início antigo, diz os meses que já nascem em aberto", () => {
+    expect(text({ startedAt: "2026-10-01" })).toMatch(/^Ao salvar, outubro de 2026 a janeiro de 2027 passam a ser cobrados/);
+    expect(text({ startedAt: "2026-12-20" })).toMatch(/^Ao salvar, dezembro de 2026 e janeiro de 2027 passam/);
+  });
+
+  it("quem começa neste mês, quem ainda vai começar e quem não paga mensalidade: sem aviso", () => {
+    expect(text({ startedAt: TODAY })).toBeNull();
+    expect(text({ startedAt: "2027-03-01" })).toBeNull();
+    expect(text({ monthlyFee: null })).toBeNull();
   });
 });
 

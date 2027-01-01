@@ -569,6 +569,19 @@ describe("StudentsScreen: ficha aberta", () => {
     expect(asksToStay()).toBe(false);
   });
 
+  it("ficha nova com início antigo diz quais meses já nascem em aberto", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2027-01-08T13:00:00Z"));
+    renderStudio(<StudentsScreen />);
+    fireEvent.click(screen.getByRole("button", { name: "Novo aluno" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /mensalidade/i }));
+    fireEvent.change(screen.getByLabelText("Valor (R$)"), { target: { value: "200" } });
+    expect(screen.queryByText(/passam? a ser cobrado/)).toBeNull();
+    fireEvent.change(screen.getByLabelText("Aluno desde"), { target: { value: "2026-10-01" } });
+    expect(screen.getByText(/outubro de 2026 a janeiro de 2027 passam a ser cobrados/)).toBeInTheDocument();
+    vi.useRealTimers();
+  });
+
   it("salva sem o horário que foi excluído enquanto a ficha estava aberta", async () => {
     seedStudio([slot("s1")], [person("a", "Ana", ["s1", "apagado"])]);
     const user = userEvent.setup();

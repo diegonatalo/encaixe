@@ -24,7 +24,7 @@ import { exportFileName, studentRecordText } from "@/lib/export";
 import { newId } from "@/lib/ids";
 import { ACCOUNT_LIMITS, accountLimitText } from "@/lib/limits";
 import { findPayment, isBilledIn, monthOf, paymentStatus, summarizeMonth } from "@/lib/payments";
-import { recordChangeText } from "@/lib/open-months";
+import { newRecordText, recordChangeText } from "@/lib/open-months";
 import { SITE_NAME } from "@/lib/site";
 import { inactiveStudents } from "@/lib/retention";
 import { dueReturns, dueReturnText } from "@/lib/returns";
@@ -166,7 +166,11 @@ export const StudentsScreen = () => {
           }}
           marked={today ? upcomingTextOf(current.id, { bookings, appointments }, today) : []}
           changeText={(draft) =>
-            today && !creating ? recordChangeText(current, draft, plans, payments, today) : null
+            !today
+              ? null
+              : creating
+                ? newRecordText(draft, plans, today)
+                : recordChangeText(current, draft, plans, payments, today)
           }
           deletionText={deletionText(current.id, { payments, bookings, appointments }, business)}
           onDraft={markDraft}
