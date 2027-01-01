@@ -86,6 +86,23 @@ test("fechar a janela com algo por salvar pergunta antes", async ({ app, child }
   await expect.poll(() => child.exitCode, { timeout: 10_000 }).toBe(0);
 });
 
+test("fechar de novo com a pergunta na tela não fecha nem pergunta outra vez", async ({ app, child }) => {
+  await expect(app).toHaveURL(`${SITE_URL}/entrar`);
+  await app.evaluate(() => window.addEventListener("beforeunload", (event) => event.preventDefault()));
+  const asked = app.waitForEvent("dialog");
+  closeWindow(child.pid);
+  const dialog = await asked;
+  let others = 0;
+  app.on("dialog", () => others++);
+  closeWindow(child.pid);
+  // mais do que o app espera por uma página que não responde (PATIENCE em closing.rs)
+  await new Promise((done) => setTimeout(done, 4_000));
+  expect(child.exitCode).toBeNull();
+  expect(others).toBe(0);
+  await dialog.accept().catch(() => {});
+  await expect.poll(() => child.exitCode, { timeout: 10_000 }).toBe(0);
+});
+
 test("links de fora abrem no navegador", async ({ site, profile }) => {
   await site.click('footer a[target="_blank"][href*="github.com"]');
   await expect.poll(() => opened(profile)).toBe("https://github.com/diegonatalo/encaixe");
