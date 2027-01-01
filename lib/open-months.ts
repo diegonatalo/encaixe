@@ -1,3 +1,5 @@
+import { isValidDateKey } from "@/lib/dates";
+import { exitOf } from "@/lib/pauses";
 import { addMonths, billingDueDate, formatCurrency, formatMonth, monthOf } from "@/lib/payments";
 import { feeAmount, studentsOnPlan } from "@/lib/plans";
 import { listText } from "@/lib/text";
@@ -51,12 +53,20 @@ export const formatMonths = (months: MonthKey[]): string => {
 };
 
 const isComplete = ({ monthlyFee: fee, startedAt }: Student, plans: Plan[]) =>
-  startedAt !== "" &&
+  // o ano sendo digitado passa por 0002, 0020 e 0202
+  isValidDateKey(startedAt) &&
   (fee === null ||
     (Number.isFinite(feeAmount(fee, plans) ?? Number.NaN) &&
       Number.isInteger(fee.dueDay) &&
       fee.dueDay >= 1 &&
       fee.dueDay <= 31));
+
+/** A saída ainda sem data, ou com o ano pela metade: salvar assim é recusado. */
+const isLeaving = (saved: Student, draft: Student) => {
+  const exit = exitOf(draft);
+  if (draft.active || (!saved.active && exit === exitOf(saved))) return false;
+  return exit === null || !isValidDateKey(exit);
+};
 
 /**
  * O que muda nos meses em aberto se a ficha `saved` virar `draft`, ou `null` se nada muda (ou
@@ -69,7 +79,7 @@ export const recordChangeText = (
   payments: MonthlyPayment[],
   today: DateKey,
 ): string | null => {
-  if (!isComplete(draft, plans)) return null;
+  if (!isComplete(draft, plans) || isLeaving(saved, draft)) return null;
   const paid = paidKeys(payments);
   const before = openMonths(saved, plans, paid, today);
   const after = openMonths(draft, plans, paid, today);

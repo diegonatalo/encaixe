@@ -44,6 +44,17 @@ describe("recordChangeText", () => {
     expect(change({ monthlyFee: { planId: "p", customAmount: Number.NaN, dueDay: 5 } })).toBeNull();
     expect(change({ startedAt: "" })).toBeNull();
   });
+
+  it.each(["0002-10-01", "0020-10-01", "0202-10-01"])("ano sendo digitado (%s): sem aviso, no início e na saída", (date) => {
+    expect(change({ startedAt: date })).toBeNull();
+    expect(change({ active: false, pauses: [{ from: date, to: null }] })).toBeNull();
+    expect(newRecordText({ ...ana, startedAt: date }, [plan], TODAY)).toBeNull();
+  });
+
+  it("saída sem data: sem aviso; com data, diz o que deixa de ser cobrado", () => {
+    expect(change({ active: false })).toBeNull();
+    expect(change({ active: false, pauses: [{ from: "2026-12-20", to: null }] })).toMatch(/janeiro de 2027 deixa de ser cobrado\./);
+  });
 });
 
 describe("newRecordText", () => {
