@@ -5,7 +5,7 @@ import { flushSync } from "react-dom";
 import { Field } from "@/components/field";
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, INPUT_CLASS } from "@/components/form-styles";
 import { PlacePicker, usePlace } from "@/components/place-picker";
-import { useStudio } from "@/hooks/use-studio";
+import { useKeptState, useStudio } from "@/hooks/use-studio";
 import { appointmentsOn, blockOn, formatRange, rangeOf } from "@/lib/appointments";
 import { formatDateBr, isValidDateKey, weekdayOf } from "@/lib/dates";
 import { fieldOfError } from "@/lib/field-error";
@@ -31,7 +31,7 @@ const ERROR_FIELDS = {
 /** Muda o dia, a hora ou o profissional de um atendimento já marcado. */
 export const AppointmentMove = ({ appointment, name, weekly, today, minutesNow, onMoved, onCancel }: Props) => {
   const studio = useStudio();
-  const [date, setDate] = useState(appointment.date);
+  const [date, setDate] = useKeptState("appointment", "date", appointment.date);
   const [error, setError] = useState<string | null>(null);
   const errorField = fieldOfError(error, ERROR_FIELDS);
   const headingRef = useRef<HTMLHeadingElement>(null);

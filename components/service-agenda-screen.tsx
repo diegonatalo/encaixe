@@ -12,7 +12,7 @@ import { EmptyState } from "@/components/empty-state";
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, LINK_BUTTON } from "@/components/form-styles";
 import { QueueForm } from "@/components/queue-form";
 import { QueueSection } from "@/components/queue-section";
-import { useHoldReload, useStudio } from "@/hooks/use-studio";
+import { useForget, useHoldReload, useKeptState, useStudio } from "@/hooks/use-studio";
 import { useStudioMinutes, useStudioToday } from "@/hooks/use-studio-today";
 import { appointmentsOn, blockOn, cancelledOn, formatRange, freeRanges, gapRange, rangeOf, servicesThatFit, workingRanges } from "@/lib/appointments";
 import { hasModule } from "@/lib/business";
@@ -33,14 +33,28 @@ export const ServiceAgendaScreen = () => {
   const { students, services, professionals, appointments, standings, queue, blockedPeriods, settings, business } = studio;
   const today = useStudioToday(settings.timeZone);
   const minutes = useStudioMinutes(settings.timeZone);
-  const [picked, setPicked] = useState<string | null>(null);
-  const [opened, setOpened] = useState<Opened | null>(null);
+  const [picked, setPicked] = useKeptState<string | null>("agenda", "picked", null);
+  const [opened, showOpened] = useKeptState<Opened | null>("appointment", "opened", null);
+  const forgetForm = useForget("appointment");
+  /** Troca a tela aberta: o que foi digitado na anterior não passa para ela. */
+  const setOpened = (next: Opened | null) => {
+    forgetForm();
+    showOpened(next);
+  };
   /** Aviso do que acabou de acontecer, lido pelo leitor de tela. */
   const [notice, setNotice] = useState("");
   const [error, setError] = useState<string | null>(null);
   const dayRef = useRef<HTMLHeadingElement>(null);
-  useHoldReload("appointment", opened !== null);
   const selected = picked ?? today;
+  const data = { appointments, standings, services, students, blockedPeriods };
+  const items = selected ? appointmentsOn(selected, data) : [];
+  const ready = services.length > 0 && professionals.length > 0;
+  const waiting = today ? queueOn(today, queue) : [];
+  const visit = opened?.view === "visit" || opened?.view === "move" ? items.find((a) => a.id === opened.id) : undefined;
+  const seat = opened?.view === "seat" && ready ? waiting.find((q) => q.id === opened.id) : undefined;
+  // pelo que está na tela: o atendimento aberto pode ter sumido (o horário fixo encerrado na
+  // ficha, por exemplo), e aí a agenda volta a receber o que os outros aparelhos gravam
+  useHoldReload("appointment", Boolean(visit ?? seat) || (ready && (opened?.view === "new" || opened?.view === "queue")));
 
   if (!selected || !today) {
     return (
@@ -50,22 +64,16 @@ export const ServiceAgendaScreen = () => {
     );
   }
 
-  const data = { appointments, standings, services, students, blockedPeriods };
-  const items = appointmentsOn(selected, data);
   const cancelled = cancelledOn(selected, appointments);
   const block = blockOn(selected, blockedPeriods);
   const now = selected === today ? minutes : null;
   const past = selected < today;
   const nameOf = (a: Appointment) =>
     a.guestName ?? students.find((s) => s.id === a.studentId)?.name ?? business.client.One;
-  const visit = opened?.view === "visit" || opened?.view === "move" ? items.find((a) => a.id === opened.id) : undefined;
 
-  const ready = services.length > 0 && professionals.length > 0;
-  const waiting = queueOn(today, queue);
   const day = { date: today, professionals, services, items: appointmentsOn(today, data), now: minutes };
   const queueName = (q: QueueEntry) =>
     q.guestName ?? students.find((s) => s.id === q.studentId)?.name ?? business.client.One;
-  const seat = opened?.view === "seat" ? waiting.find((q) => q.id === opened.id) : undefined;
 
   /** Volta para a agenda: o foco vai para o atendimento que estava aberto ou para o título do dia. */
   const close = (message = "", focusId: string | null = null) => {
@@ -93,7 +101,7 @@ export const ServiceAgendaScreen = () => {
     </p>
   );
 
-  if (opened?.view === "new") {
+  if (opened?.view === "new" && ready) {
     return (
       <main>
         {status}
@@ -136,7 +144,7 @@ export const ServiceAgendaScreen = () => {
     );
   }
 
-  if (seat && ready && opened?.view === "seat") {
+  if (seat && opened?.view === "seat") {
     return (
       <main>
         {status}

@@ -7,7 +7,7 @@ import { BUTTON_PRIMARY, BUTTON_SECONDARY, CARD } from "@/components/form-styles
 import { PlacePicker, usePlace } from "@/components/place-picker";
 import { ServicePicker } from "@/components/service-picker";
 import { useWho, WhoPicker } from "@/components/who-picker";
-import type { AppointmentDraft } from "@/hooks/use-studio";
+import { useKeptState, type AppointmentDraft } from "@/hooks/use-studio";
 import { openingsFor, weeklyLabel } from "@/lib/appointments";
 import { cn } from "@/lib/cn";
 import { formatDateBr, weekdayOf } from "@/lib/dates";
@@ -54,7 +54,7 @@ export const AppointmentForm = ({
 }: Props) => {
   const who = useWho(students);
   // veio de um espaço livre: começa por um serviço que cabe nele
-  const [serviceId, setServiceId] = useState(() => {
+  const [serviceId, setServiceId] = useKeptState("appointment", "serviceId", () => {
     if (queued) return queued.entry.serviceId;
     if (!from) return services[0].id;
     const fits = (s: Service) =>
@@ -63,7 +63,7 @@ export const AppointmentForm = ({
       );
     return (services.find(fits) ?? services[0]).id;
   });
-  const [weekly, setWeekly] = useState(false);
+  const [weekly, setWeekly] = useKeptState("appointment", "weekly", false);
   const [error, setError] = useState<string | null>(null);
   const errorField = fieldOfError(error, ERROR_FIELDS);
   const headingRef = useRef<HTMLHeadingElement>(null);

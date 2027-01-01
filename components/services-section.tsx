@@ -7,7 +7,7 @@ import { Field } from "@/components/field";
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, INPUT_CLASS } from "@/components/form-styles";
 import { focusRecord, RecordList } from "@/components/record-list";
 import { hasModule } from "@/lib/business";
-import { useHoldReload, useStudio } from "@/hooks/use-studio";
+import { useHoldReload, useKeptState, useStudio } from "@/hooks/use-studio";
 import { fieldOfError } from "@/lib/field-error";
 import { LIMITS } from "@/lib/limits";
 import { formatDays, formatService, RETURN_DAYS, SERVICE_MINUTES } from "@/lib/services";
@@ -28,8 +28,8 @@ const toNumber = (text: string) => (text.trim() === "" ? Number.NaN : Number(tex
 
 export const ServicesSection = () => {
   const { services, business, saveService, removeService } = useStudio();
-  const [draft, setDraft] = useState(EMPTY);
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const [draft, setDraft] = useKeptState("service", "draft", EMPTY);
+  const [editingId, setEditingId] = useKeptState<string | null>("service", "editingId", null);
   useHoldReload("service", editingId !== null);
   const [error, setError] = useState<string | null>(null);
   /** Por que um serviço da lista não foi excluído. */

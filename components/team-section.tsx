@@ -7,7 +7,7 @@ import { Field } from "@/components/field";
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, INPUT_CLASS } from "@/components/form-styles";
 import { focusRecord, RecordList } from "@/components/record-list";
 import { WeekdayPicker } from "@/components/weekday-picker";
-import { useHoldReload, useStudio } from "@/hooks/use-studio";
+import { useHoldReload, useKeptState, useStudio } from "@/hooks/use-studio";
 import { fieldOfError } from "@/lib/field-error";
 import { LIMITS } from "@/lib/limits";
 import { formatProfessional, type ProfessionalDraft } from "@/lib/team";
@@ -35,9 +35,9 @@ const ERROR_FIELDS = {
 export const TeamSection = () => {
   const id = useId();
   const { professionals, saveProfessional, removeProfessional } = useStudio();
-  const [draft, setDraft] = useState(EMPTY);
+  const [draft, setDraft] = useKeptState("professional", "draft", EMPTY);
   /** `null`: formulário fechado; `"new"`: cadastro; senão, o profissional em edição. */
-  const [formId, setFormId] = useState<string | null>(null);
+  const [formId, setFormId] = useKeptState<string | null>("professional", "formId", null);
   useHoldReload("professional", formId !== null);
   const [error, setError] = useState<string | null>(null);
   /** Por que um profissional da lista não foi excluído. */

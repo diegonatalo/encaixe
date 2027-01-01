@@ -104,7 +104,7 @@ const RetryNotice = ({ failed, stuck, onRetry }: { failed: SaveFailure; stuck: b
  */
 const SyncNotice = ({ store }: { store: StudioStore }) => {
   const { saving, failed, stuck, refused } = useSyncStatus();
-  // aqui, e não na ficha: o Next esconde a tela de onde a pessoa saiu, com o rascunho nela
+  // aqui, e não na ficha: o Next esconde ou descarta a tela de onde a pessoa saiu, e o rascunho continua no store
   const drafting = useSyncExternalStore(store.subscribe, store.hasDraft, store.hasDraft);
   useLeaveWarning(saving || drafting);
 

@@ -10,7 +10,7 @@ import {
   SESSION_MINUTES_RANGE,
   TIME_ZONE_OPTIONS,
 } from "@/lib/settings";
-import { useHoldReload } from "@/hooks/use-studio";
+import { useHoldReload, useKeptState } from "@/hooks/use-studio";
 import { businessOf } from "@/lib/business";
 import { fieldOfError } from "@/lib/field-error";
 import type { StudioSettings } from "@/types/pilates";
@@ -46,8 +46,8 @@ const toNumber = (value: string) => (value.trim() === "" ? Number.NaN : Number(v
 
 export const StudioSettingsSection = ({ settings, onSave }: Props) => {
   const id = useId();
-  const [draft, setDraft] = useState<Draft>(() => toDraft(settings));
-  const [shown, setShown] = useState(settings);
+  const [draft, setDraft] = useKeptState<Draft>("settings", "draft", () => toDraft(settings));
+  const [shown, setShown] = useKeptState("settings", "shown", settings);
   // outro aparelho mudou as configurações: sem isso, salvar aqui voltaria as antigas
   if (shown !== settings) {
     setShown(settings);

@@ -68,6 +68,11 @@ export const createStudioStore = (initial: StudioState, save: SaveChanges, load?
   const held = new Set<string>();
   /** Which of them have something typed that is not in the data yet (see `markDraft`). */
   const drafts = new Set<string>();
+  /**
+   * What is typed in each open form, by form and field. The router throws away the screens
+   * visited longest ago, with their state; this lives above the routes, and only in memory.
+   */
+  const kept = new Map<string, Map<string, unknown>>();
   let reading = false;
   let lastRead = Date.now();
   const listeners = new Set<() => void>();
@@ -187,9 +192,21 @@ export const createStudioStore = (initial: StudioState, save: SaveChanges, load?
     hold: (name: string, open: boolean) => {
       if (open) held.add(name);
       else {
-        held.delete(name);
+        // closed (saved or given up): what was typed goes with it
+        if (held.delete(name)) kept.delete(name);
         setDraft(name, false);
       }
+    },
+    /** Keeps the value of a field of the form called `name`, for when its screen is built again. */
+    keep: (name: string, field: string, value: unknown) => {
+      const fields = kept.get(name) ?? new Map<string, unknown>();
+      kept.set(name, fields.set(field, value));
+    },
+    isKept: (name: string, field: string) => kept.get(name)?.has(field) ?? false,
+    getKept: (name: string, field: string) => kept.get(name)?.get(field),
+    /** Forgets what was typed in the form called `name`, when another takes its place. */
+    forget: (name: string) => {
+      kept.delete(name);
     },
     /** The form called `name` has something typed that closing the tab would lose. */
     markDraft: setDraft,

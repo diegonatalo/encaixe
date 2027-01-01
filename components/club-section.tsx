@@ -6,7 +6,7 @@ import { Field } from "@/components/field";
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, INPUT_CLASS } from "@/components/form-styles";
 import { PlanChange } from "@/components/plan-change";
 import { focusRecord, RecordList } from "@/components/record-list";
-import { useHoldReload, useStudio } from "@/hooks/use-studio";
+import { useHoldReload, useKeptState, useStudio } from "@/hooks/use-studio";
 import { countOf } from "@/lib/business";
 import { fieldOfError } from "@/lib/field-error";
 import { LIMITS } from "@/lib/limits";
@@ -30,9 +30,9 @@ const toNumber = (text: string) => (text.trim() === "" ? Number.NaN : Number(tex
 export const ClubSection = () => {
   const id = useId();
   const { plans, services, students, business, savePlan, removePlan } = useStudio();
-  const [draft, setDraft] = useState(EMPTY);
+  const [draft, setDraft] = useKeptState("club", "draft", EMPTY);
   /** `null`: formulário fechado; `"new"`: cadastro; senão, o plano em edição. */
-  const [formId, setFormId] = useState<string | null>(null);
+  const [formId, setFormId] = useKeptState<string | null>("club", "formId", null);
   useHoldReload("club", formId !== null);
   const [error, setError] = useState<string | null>(null);
   /** Por que um plano da lista não foi excluído. */

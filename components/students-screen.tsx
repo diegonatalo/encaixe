@@ -15,7 +15,7 @@ import { StudentRow } from "@/components/student-row";
 import { formatStanding, upcomingTextOf } from "@/lib/appointments";
 import { countOf, hasModule } from "@/lib/business";
 import { cn } from "@/lib/cn";
-import { useHoldReload, useMarkDraft, useStudio } from "@/hooks/use-studio";
+import { useHoldReload, useKeptState, useMarkDraft, useStudio } from "@/hooks/use-studio";
 import { useStudioToday } from "@/hooks/use-studio-today";
 import { creditBalance } from "@/lib/credits";
 import { todayKey } from "@/lib/dates";
@@ -60,8 +60,8 @@ export const StudentsScreen = () => {
           .map((s) => ({ id: s.id, text: formatStanding(s, professionals, services) }))
       : undefined;
   const today = useStudioToday(settings.timeZone);
-  const [creating, setCreating] = useState<Student | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [creating, setCreating] = useKeptState<Student | null>("record", "creating", null);
+  const [selectedId, setSelectedId] = useKeptState<string | null>("record", "selectedId", null);
   const [query, setQuery] = useState("");
   const [pickedMonth, setPickedMonth] = useState<string | null>(null);
   const [onlyUnpaid, setOnlyUnpaid] = useState(false);
