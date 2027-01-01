@@ -9,6 +9,7 @@ import {
   paymentStatus,
   removePaymentsOfStudent,
   setPayment,
+  validateReceipt,
   summarizeMonth,
 } from "@/lib/payments";
 import { createEmptyStudent } from "@/lib/students";
@@ -235,6 +236,13 @@ describe("summarizeMonth", () => {
     // Ana pagou 280 antes do reajuste para 300.
     const summary = summarizeMonth(students, plans, month, [paid("a", month, 280)], "2026-11-15");
     expect(summary).toMatchObject({ paid: 1, received: 280, expected: 580 });
+  });
+});
+
+describe("validateReceipt", () => {
+  it("aceita até duas casas no valor", () => {
+    expect(validateReceipt({ amount: 33.33, paidAt: "2026-11-05" })).toBeNull();
+    expect(validateReceipt({ amount: 33.333, paidAt: "2026-11-05" })).toMatch(/^Informe o valor recebido com até duas casas/);
   });
 });
 

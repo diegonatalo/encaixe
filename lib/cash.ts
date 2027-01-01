@@ -1,4 +1,5 @@
 import { feeAmount, findPlan } from "@/lib/plans";
+import { hasCents } from "@/lib/limits";
 import { formatCurrency, monthOf, validateReceipt } from "@/lib/payments";
 import type {
   Appointment,
@@ -50,7 +51,7 @@ export const validateVisitPayment = (
 
 /** De 0 a 100, com até duas casas, como no banco. */
 export const isValidCommission = (value: number): boolean =>
-  Number.isFinite(value) && value >= 0 && value <= 100 && Number(value.toFixed(2)) === value;
+  Number.isFinite(value) && value >= 0 && value <= 100 && hasCents(value);
 
 /** "R$ 50,00 em Pix", "Clube". */
 export const formatVisitPayment = ({ method, amount }: VisitPayment): string =>

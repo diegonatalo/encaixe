@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { validateAppointment, validateStanding } from "@/lib/appointments";
 import { isValidDateKey } from "@/lib/dates";
-import { LEGACY_LIMITS, LIMITS } from "@/lib/limits";
+import { hasCents, LEGACY_LIMITS, LIMITS } from "@/lib/limits";
 import { validatePlanFields } from "@/lib/plans";
 import { validateBlockedPeriod, validateGuestName } from "@/lib/schedule";
 import { validateServiceFields } from "@/lib/services";
@@ -43,6 +43,8 @@ const idSchema = z.string().min(1).max(LIMITS.shortText);
 const dateSchema = z.string().refine(isValidDateKey);
 const monthSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 const amountSchema = z.number().min(0).max(LIMITS.amount);
+/** Money in a `numeric(12, 2)` column: a third decimal would come back different from what the screen has. */
+const centsSchema = amountSchema.refine(hasCents);
 const intIn = (min: number, max: number) => z.number().int().min(min).max(max);
 
 const BUSINESS_TYPES = ["pilates", "personal", "tutor", "psychology", "barber", "manicure", "salon"] as const;
@@ -171,7 +173,7 @@ const appointmentShape = z.object({
   professionalId: idSchema,
   serviceId: idSchema,
   serviceName: text(LIMITS.shortText),
-  price: amountSchema,
+  price: centsSchema,
   studentId: idSchema.nullable(),
   guestName: text(LIMITS.shortText).nullable(),
   status: statusSchema,
@@ -199,7 +201,7 @@ const paymentKeyShape = z.object({ studentId: idSchema, month: monthSchema });
 const paymentShape = paymentKeyShape.extend({
   paid: z.boolean(),
   paidAt: dateSchema.nullable(),
-  amount: amountSchema,
+  amount: centsSchema,
 });
 
 const fits = (schema: z.ZodType, value: unknown) => schema.safeParse(value).success;

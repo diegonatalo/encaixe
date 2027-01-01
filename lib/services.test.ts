@@ -27,6 +27,7 @@ describe("validateService", () => {
   it("recusa preço vazio, negativo ou acima do teto", () => {
     expect(validateService({ ...draft, price: Number.NaN }, [])).toMatch(/Informe o preço/);
     expect(validateService({ ...draft, price: -1 }, [])).toMatch(/Informe o preço/);
+    expect(validateService({ ...draft, price: 33.333 }, [])).toMatch(/Informe o preço com até duas casas/);
     expect(validateService({ ...draft, price: LIMITS.amount + 1 }, [])).toMatch(/passou de R\$ 1\.000\.000/);
   });
 

@@ -1,4 +1,4 @@
-import { LIMITS } from "@/lib/limits";
+import { hasCents, LIMITS } from "@/lib/limits";
 import { formatCurrency } from "@/lib/payments";
 import { formatMinutes } from "@/lib/settings";
 import type { Service, ServiceGap } from "@/types/pilates";
@@ -33,6 +33,7 @@ export const validateServiceFields = (draft: ServiceDraft): string | null => {
   // zero vale: avaliação ou retoque de cortesia
   if (!Number.isFinite(draft.price) || draft.price < 0) return "Informe o preço, ou 0 se for cortesia.";
   if (draft.price > LIMITS.amount) return `O preço passou de R$ ${LIMITS.amount.toLocaleString("pt-BR")}.`;
+  if (!hasCents(draft.price)) return "Informe o preço com até duas casas.";
   if (
     draft.returnDays !== undefined &&
     (!Number.isInteger(draft.returnDays) || draft.returnDays < RETURN_DAYS.min || draft.returnDays > RETURN_DAYS.max)

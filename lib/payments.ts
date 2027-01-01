@@ -1,5 +1,5 @@
 import { isValidDateKey } from "@/lib/dates";
-import { LIMITS } from "@/lib/limits";
+import { hasCents, LIMITS } from "@/lib/limits";
 import { activePeriods } from "@/lib/pauses";
 import { feeAmount } from "@/lib/plans";
 import type {
@@ -142,6 +142,7 @@ export type Receipt = { amount: number; paidAt: DateKey };
 export const validateReceipt = ({ amount, paidAt }: Receipt): string | null => {
   if (!Number.isFinite(amount) || amount < 0) return "Informe o valor recebido, ou 0 se foi cortesia.";
   if (amount > LIMITS.amount) return `O valor recebido passou de R$ ${LIMITS.amount.toLocaleString("pt-BR")}.`;
+  if (!hasCents(amount)) return "Informe o valor recebido com até duas casas.";
   return isValidDateKey(paidAt) ? null : "Informe a data do recebimento.";
 };
 
