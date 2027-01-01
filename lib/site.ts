@@ -5,7 +5,7 @@ import type { BusinessType } from "@/types/pilates";
  * (lib/auth.ts). Para outro domínio, defina NEXT_PUBLIC_SITE_URL no build.
  */
 export const SITE_URL = (
-  process.env.NEXT_PUBLIC_SITE_URL ?? "https://dn-encaixe.vercel.app"
+  process.env.NEXT_PUBLIC_SITE_URL || "https://dn-encaixe.vercel.app"
 ).replace(/\/+$/, "");
 
 export const SITE_NAME = "Encaixe";
