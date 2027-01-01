@@ -90,6 +90,7 @@ export const AppointmentForm = ({
     event.preventDefault();
     const problem =
       (queued ? null : who.problem) ??
+      place.problem ??
       onSave({
         date,
         start,
@@ -103,6 +104,7 @@ export const AppointmentForm = ({
 
   const end = isValidTime(start) ? minutesToTime(timeToMinutes(start) + service.minutes) : null;
   const professional = professionals.find((p) => p.id === professionalId);
+  const withWhom = professional ? ` com ${professional.name}` : "";
 
   return (
     <form onSubmit={handleSubmit} className="mx-auto flex w-full max-w-2xl flex-col gap-5" noValidate>
@@ -157,9 +159,9 @@ export const AppointmentForm = ({
       </p>
       <button type="submit" className={cn(BUTTON_PRIMARY, "min-h-12")}>
         {end && queued
-          ? `Encaixar às ${start}${professional ? ` com ${professional.name}` : ""}`
+          ? `Encaixar às ${start}${withWhom}`
           : end
-            ? `Marcar das ${start} às ${end}`
+            ? `Marcar das ${start} às ${end}${withWhom}`
             : queued
               ? "Encaixar"
               : "Marcar atendimento"}

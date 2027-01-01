@@ -10,6 +10,7 @@ import {
   formatStanding,
   freeRanges,
   occurrenceId,
+  openingOf,
   openingsFor,
   upcomingOf,
   validateAppointment,
@@ -225,5 +226,18 @@ describe("pausa no meio do serviço", () => {
   it("recusa a pausa que não cabe no atendimento", () => {
     expect(validateAppointment(renata)).toBeNull();
     expect(validateAppointment({ ...renata, minutes: 60 })).toMatch(/A pausa/);
+  });
+});
+
+describe("o lugar de quem já estava escolhido", () => {
+  const open = (professional: Professional, start: number) => ({ professional, start, rest: 0 });
+  const openings = [open(duda, 600), open(caio, 605), open(duda, 800), open(caio, 900)];
+
+  it("fica no mesmo começo ou no próximo dele, nunca com outro", () => {
+    expect(openingOf({ professionalId: "duda", start: 600 }, openings)).toBe(openings[0]);
+    expect(openingOf({ professionalId: "caio", start: 600 }, openings)).toBe(openings[1]);
+    expect(openingOf({ professionalId: "caio", start: 606 }, openings)).toBe(openings[3]);
+    expect(openingOf({ professionalId: "caio", start: 1000 }, openings)).toBe(openings[1]);
+    expect(openingOf({ professionalId: "caio", start: 600 }, [openings[0]])).toBeUndefined();
   });
 });

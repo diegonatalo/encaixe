@@ -59,13 +59,13 @@ describe("agenda por serviço", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Novo atendimento" })).toHaveFocus();
     expect(screen.getByRole("radio", { name: /11:20 com Caio/ })).toBeChecked();
     await radio("Cliente avulso");
-    await click("Marcar das 11:20 às 11:50");
+    await click("Marcar das 11:20 às 11:50 com Caio");
     const name = screen.getByRole("textbox");
     expect(name).toHaveFocus();
     expect(name).toBeInvalid();
     await userEvent.type(name, "Rui");
     await radio(/^Corte/);
-    await click("Marcar das 11:20 às 12:00");
+    await click("Marcar das 11:20 às 12:00 com Caio");
     expect(stored("appointments")).toEqual([
       expect.objectContaining({ start: "11:20", minutes: 40, price: 50, guestName: "Rui", studentId: null, status: "scheduled" }),
     ]);
@@ -78,7 +78,7 @@ describe("agenda por serviço", () => {
     await click("Novo atendimento");
     await radio(/^Corte/);
     await userEvent.click(screen.getByRole("checkbox", { name: /Repetir toda sexta/ }));
-    await click("Marcar das 10:00 às 10:40");
+    await click("Marcar das 10:00 às 10:40 com Caio");
     expect(stored("appointments")).toEqual([]);
     expect(stored("standings")).toEqual([expect.objectContaining({ weekday: 5, start: "10:00", since: "2027-01-08" })]);
     await click("Próxima semana");

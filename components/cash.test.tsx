@@ -117,7 +117,7 @@ describe("mudar horário", () => {
     const time = screen.getByLabelText("Hora");
     await userEvent.clear(time);
     await userEvent.type(time, "10:30");
-    await click("Mudar para 08/01 às 10:30");
+    await click("Mudar para 08/01 às 10:30 com Caio");
     expect(stored("appointments")).toEqual([expect.objectContaining({ id: "v", start: "10:30" })]);
     expect(screen.getByText("Horário de Igor Prado mudado.")).toBeInTheDocument();
   });
@@ -145,7 +145,7 @@ describe("mudar horário", () => {
     await userEvent.clear(date);
     await userEvent.type(date, "2027-01-11");
     // o mesmo horário já vem escolhido no dia novo
-    await click("Mudar para 11/01 às 10:40");
+    await click("Mudar para 11/01 às 10:40 com Caio");
     expect(stored("standings")).toEqual([weekly]);
     expect(stored("appointments")).toEqual([
       expect.objectContaining({ id: "f:2027-01-08", status: "cancelled" }),

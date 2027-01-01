@@ -335,6 +335,18 @@ export const openingsFor = (
     })
     .sort((a, b) => a.start - b.start || a.rest - b.rest);
 
+/**
+ * A abertura de quem já estava escolhido: o mesmo começo ou o próximo dele (e, se não há
+ * próximo, o primeiro). `undefined` se não cabe mais com ele: outro profissional nunca entra no lugar.
+ */
+export const openingOf = <T extends Opening>(
+  { professionalId, start }: { professionalId: string; start: number },
+  openings: T[],
+): T | undefined => {
+  const own = openings.filter((o) => o.professional.id === professionalId);
+  return own.find((o) => o.start >= start) ?? own[0];
+};
+
 /* ---------- Validação ---------- */
 
 type Timed = Pick<Appointment, "start" | "minutes" | "gap">;

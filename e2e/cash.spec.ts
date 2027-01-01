@@ -57,7 +57,7 @@ test("recebe pelo clube e em Pix, muda a hora, e o caixa continua lá depois de 
   await page.getByRole("button", { name: "Mudar horário" }).click();
   await page.getByRole("radio", { name: "Outro horário" }).check();
   await page.getByLabel("Hora").fill("10:30");
-  await page.getByRole("button", { name: /^Mudar para .* às 10:30$/ }).click();
+  await page.getByRole("button", { name: /^Mudar para .* às 10:30 com Caio$/ }).click();
   await page.getByRole("button", { name: /10:30 às 11:10 Rui/ }).click();
   await page.getByRole("button", { name: /^Receber R\$/ }).click();
   await page.getByRole("button", { name: "Voltar" }).click();

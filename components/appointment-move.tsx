@@ -48,6 +48,8 @@ export const AppointmentMove = ({ appointment, name, weekly, today, minutesNow, 
     from: { professionalId: appointment.professionalId, start: timeToMinutes(appointment.start) },
   });
 
+  const professional = studio.professionals.find((p) => p.id === place.professionalId);
+
   useEffect(() => {
     headingRef.current?.focus();
   }, []);
@@ -58,7 +60,8 @@ export const AppointmentMove = ({ appointment, name, weekly, today, minutesNow, 
       ? "Escolha o dia do atendimento."
       : blockOn(date, studio.blockedPeriods)
         ? "Este dia está bloqueado."
-        : studio.moveAppointment(appointment, { date, start: place.start, professionalId: place.professionalId });
+        : (place.problem ??
+          studio.moveAppointment(appointment, { date, start: place.start, professionalId: place.professionalId }));
     if (!problem) return onMoved(date);
     flushSync(() => setError(problem));
     const field = fieldOfError(problem, ERROR_FIELDS);
@@ -102,7 +105,9 @@ export const AppointmentMove = ({ appointment, name, weekly, today, minutesNow, 
         {error && !errorField ? error : ""}
       </p>
       <button type="submit" className={`${BUTTON_PRIMARY} min-h-12`}>
-        {valid && place.start ? `Mudar para ${formatDateBr(date).slice(0, 5)} às ${place.start}` : "Mudar horário"}
+        {valid && place.start
+          ? `Mudar para ${formatDateBr(date).slice(0, 5)} às ${place.start}${professional ? ` com ${professional.name}` : ""}`
+          : "Mudar horário"}
       </button>
     </form>
   );
