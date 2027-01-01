@@ -1,6 +1,6 @@
 [package]
 name = "encaixe"
-version = "0.1.1"
+version = "0.1.2"
 description = "Desktop window for Encaixe, the scheduling app."
 authors = ["Diego Natalo"]
 edition = "2024"
