@@ -9,6 +9,7 @@ import {
   paymentStatus,
   removePaymentsOfStudent,
   setPayment,
+  validateReceipt,
   summarizeMonth,
 } from "@/lib/payments";
 import { createEmptyStudent } from "@/lib/students";
@@ -119,6 +120,18 @@ describe("saída e volta", () => {
     expect(paymentStatus(late, "2026-11", [], "2026-11-30")).toBe("pending");
     expect(paymentStatus(late, "2026-11", [], "2026-12-01")).toBe("overdue");
     expect(paymentStatus(late, "2026-12", [], "2026-12-06")).toBe("overdue");
+  });
+
+  it("quem começa depois do vencimento e sai antes do prazo dele não deve aquele mês", () => {
+    const stay = (to: string, dueDay: number) =>
+      student("a", { startedAt: "2026-02-10", active: false, pauses: [{ from: to, to: null }], monthlyFee: fee(200, dueDay) });
+    // a mesma passagem dá o mesmo resultado com qualquer dia de vencimento
+    expect([5, 20].map((day) => isBilledIn(stay("2026-02-15", day), "2026-02"))).toEqual([false, false]);
+    // no último dia ainda estava ativo
+    expect(isBilledIn(stay("2026-02-28", 5), "2026-02")).toBe(true);
+    // saiu, voltou no mesmo mês e ficou: deve
+    const back = student("a", { startedAt: "2026-02-10", pauses: [{ from: "2026-02-15", to: "2026-02-20" }] });
+    expect(isBilledIn(back, "2026-02")).toBe(true);
   });
 
   it("várias saídas contam cada uma", () => {
@@ -235,6 +248,13 @@ describe("summarizeMonth", () => {
     // Ana pagou 280 antes do reajuste para 300.
     const summary = summarizeMonth(students, plans, month, [paid("a", month, 280)], "2026-11-15");
     expect(summary).toMatchObject({ paid: 1, received: 280, expected: 580 });
+  });
+});
+
+describe("validateReceipt", () => {
+  it("aceita até duas casas no valor", () => {
+    expect(validateReceipt({ amount: 33.33, paidAt: "2026-11-05" })).toBeNull();
+    expect(validateReceipt({ amount: 33.333, paidAt: "2026-11-05" })).toMatch(/^Informe o valor recebido com até duas casas/);
   });
 });
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { LIMITS } from "@/lib/limits";
 import { createEmptyStudent } from "@/lib/students";
 import { emptyChanges } from "@/lib/studio-changes";
-import { isBlocked, isBooking, isPlan, isProfessional, isService, isSettings, isStudent, parseChanges } from "@/lib/schema";
+import { isAppointment, isBlocked, isBooking, isPayment, isPlan, isProfessional, isService, isSettings, isStudent, parseChanges } from "@/lib/schema";
 import type { Booking } from "@/types/pilates";
 
 describe("isSettings", () => {
@@ -226,5 +226,40 @@ describe("serviços e equipe", () => {
   it("uma lista antiga que falta continua sendo erro", () => {
     const { before, upsert, remove } = emptyChanges();
     expect(parseChanges({ before, upsert: { ...upsert, plans: undefined }, remove })).toBeNull();
+  });
+});
+
+describe("dinheiro com fração de centavo", () => {
+  // o banco guardaria 33,33, e a alteração seguinte pareceria um conflito com outro aparelho
+  const plan = { id: "p1", name: "2x", weeklyClasses: 2, amount: 33.33 };
+  const service = { id: "s1", name: "Corte", minutes: 40, price: 33.33 };
+  const receipt = { studentId: "a", month: "2026-11", paid: true, paidAt: "2026-11-05", amount: 33.33 };
+  const visit = {
+    id: "v", date: "2027-01-08", start: "10:00", minutes: 40, professionalId: "caio", serviceId: "s1", serviceName: "Corte",
+    price: 33.33, studentId: null, guestName: "Rui", status: "present", standingId: null,
+    payment: { method: "pix", amount: 33.33, paidAt: "2027-01-08", commission: 50 },
+  };
+  const record = (customAmount: number) => ({
+    ...createEmptyStudent("a", "2026-01-01"), name: "Ana", monthlyFee: { planId: null, customAmount, dueDay: 5 },
+  });
+
+  it("aceita até duas casas", () => {
+    expect([isPlan(plan), isService(service), isPayment(receipt), isAppointment(visit), isStudent(record(33.33))]).not.toContain(false);
+    expect([0.01, 0.07, 0.29, 1.1, 19.99, 4.35, 999_999.99].every((amount) => isPayment({ ...receipt, amount }))).toBe(true);
+  });
+
+  it("recusa a terceira casa em todo valor", () => {
+    expect([
+      isPlan({ ...plan, amount: 33.333 }),
+      isService({ ...service, price: 33.333 }),
+      isPayment({ ...receipt, amount: 33.333 }),
+      isAppointment({ ...visit, price: 33.333 }),
+      isAppointment({ ...visit, payment: { ...visit.payment, amount: 33.333 } }),
+      isStudent(record(33.333)),
+    ]).not.toContain(true);
+  });
+
+  it("uma ficha antiga com fração continua salvando o resto", () => {
+    expect(isStudent({ ...record(33.333), goals: "Postura" }, record(33.333))).toBe(true);
   });
 });

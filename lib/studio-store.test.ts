@@ -231,6 +231,18 @@ describe("createStudioStore: outro aparelho", () => {
     expect(store.getState()).toBe(fromOther);
   });
 
+  it("esquece o que foi digitado quando o formulário fecha, e não quando ele ainda não abriu", () => {
+    const store = createStudioStore(initial, async () => {});
+    store.keep("plan", "draft", "3x");
+    store.hold("plan", false);
+    expect(store.getKept("plan", "draft")).toBe("3x");
+    store.hold("plan", true);
+    store.hold("record", false);
+    expect(store.isKept("plan", "draft")).toBe(true);
+    store.hold("plan", false);
+    expect(store.isKept("plan", "draft")).toBe(false);
+  });
+
   it("descarta a leitura se algo mudou aqui no meio dela", async () => {
     let finish: (state: StudioState) => void = () => {};
     const store = createStudioStore(initial, async () => {}, () => new Promise((resolve) => (finish = resolve)));

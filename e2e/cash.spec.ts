@@ -13,6 +13,9 @@ const test = base.extend({
   },
 });
 
+/** O atendimento na agenda; durante a hora dele, o botão diz "Agora" antes do nome. */
+const at = (range: string, name: string) => new RegExp(`${range}( Agora)? ${name}`);
+
 const go = (page: Page, name: string) => page.getByRole("navigation").getByRole("link", { name }).click();
 
 /** Um serviço, um profissional com 50% de comissão, um clube e dois atendimentos de hoje. */
@@ -53,12 +56,12 @@ const setUp = async (page: Page) => {
 
 test("recebe pelo clube e em Pix, muda a hora, e o caixa continua lá depois de recarregar", async ({ page }) => {
   await setUp(page);
-  await page.getByRole("button", { name: /09:40 às 10:20 Rui/ }).click();
+  await page.getByRole("button", { name: at("09:40 às 10:20", "Rui") }).click();
   await page.getByRole("button", { name: "Mudar horário" }).click();
   await page.getByRole("radio", { name: "Outro horário" }).check();
   await page.getByLabel("Hora").fill("10:30");
-  await page.getByRole("button", { name: /^Mudar para .* às 10:30$/ }).click();
-  await page.getByRole("button", { name: /10:30 às 11:10 Rui/ }).click();
+  await page.getByRole("button", { name: /^Mudar para .* às 10:30 com Caio$/ }).click();
+  await page.getByRole("button", { name: at("10:30 às 11:10", "Rui") }).click();
   await page.getByRole("button", { name: /^Receber R\$/ }).click();
   await page.getByRole("button", { name: "Voltar" }).click();
   await page.getByRole("button", { name: /Igor Prado/ }).click();
@@ -86,10 +89,10 @@ test("dois aparelhos não usam o mesmo último atendimento do clube", async ({ p
 
   const other = await context.newPage();
   await other.goto("/app");
-  await other.getByRole("button", { name: /10:20 às 11:00 Igor Prado/ }).click();
+  await other.getByRole("button", { name: at("10:20 às 11:00", "Igor Prado") }).click();
   await expect(other.getByRole("button", { name: "Usar o clube" })).toBeVisible();
 
-  await page.getByRole("button", { name: /09:00 às 09:40 Igor Prado/ }).click();
+  await page.getByRole("button", { name: at("09:00 às 09:40", "Igor Prado") }).click();
   await page.getByRole("button", { name: "Usar o clube" }).click();
   await saved(page);
 

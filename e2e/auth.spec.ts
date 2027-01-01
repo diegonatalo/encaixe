@@ -179,6 +179,40 @@ test("sair de todos os aparelhos tira a conta dos outros navegadores", async ({ 
   await other.close();
 });
 
+test("sessão encerrada em outro aparelho: a tela avisa e guarda a ficha, que é salva ao entrar de novo", async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  const email = await signUpByApi(page.request, baseURL!);
+  await chooseBusiness(page);
+  await page.goto("/app/alunos");
+  await page.getByRole("button", { name: "Novo aluno" }).click();
+  await page.getByRole("textbox", { name: "Nome", exact: true }).fill("Ana Teste");
+
+  const other = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { origin: baseURL! } });
+  expect((await other.post("/api/auth/sign-in/email", { data: { email, password: PASSWORD } })).ok()).toBe(true);
+  expect((await other.post("/api/auth/revoke-other-sessions", { data: {} })).ok()).toBe(true);
+  await other.dispose();
+
+  await page.getByRole("button", { name: "Salvar aluno" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "a sua sessão terminou" })).toBeVisible();
+  await expect(page).toHaveURL("/app/alunos");
+  await expect(page.getByRole("button", { name: /Ana Teste/ })).toBeVisible();
+
+  // o cookie velho não atrapalha a entrada em outra aba
+  const tab = await page.context().newPage();
+  await tab.goto("/app");
+  await expect(tab).toHaveURL(/\/entrar/);
+  await signIn(tab, email);
+  await expect(tab).toHaveURL("/app");
+  // tenta já; sozinho ele também tentaria, em alguns segundos
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await saved(page);
+  await page.reload();
+  await expect(page.getByRole("button", { name: /Ana Teste/ })).toBeVisible();
+});
+
 test("o que a pessoa digita antes de a página carregar não se perde", async ({ page }) => {
   // Internet lenta: o HTML chega antes do JavaScript.
   let release = () => {};

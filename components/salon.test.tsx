@@ -58,7 +58,7 @@ describe("pausa na agenda", () => {
     expect(screen.getByRole("radio", { name: /^Corte/ })).toBeChecked();
     await userEvent.click(screen.getByRole("radio", { name: "Cliente avulso" }));
     await userEvent.type(screen.getByRole("textbox"), "Rui");
-    await click("Marcar das 10:40 às 11:10");
+    await click("Marcar das 10:40 às 11:10 com Lívia");
     expect(stored("appointments")).toContainEqual(expect.objectContaining({ start: "10:40", minutes: 30, guestName: "Rui" }));
     await click(/10:00 às 10:40/);
     expect(screen.queryByRole("button", { name: "Encaixar alguém na pausa" })).not.toBeInTheDocument();
@@ -69,7 +69,7 @@ describe("pausa na agenda", () => {
     renderStudio(<ServiceAgendaScreen />);
     await click("Novo atendimento");
     await userEvent.click(screen.getByRole("radio", { name: /^Coloração/ }));
-    await click("Marcar das 10:00 às 12:00");
+    await click("Marcar das 10:00 às 12:00 com Lívia");
     expect(stored("appointments")).toEqual([expect.objectContaining({ minutes: 120, gap, studentId: "renata" })]);
   });
 });

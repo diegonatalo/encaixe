@@ -9,7 +9,7 @@ import {
   CARD,
   INPUT_CLASS,
 } from "@/components/form-styles";
-import { useBusiness, useStudio } from "@/hooks/use-studio";
+import { useBusiness, useKeptState, useStudio } from "@/hooks/use-studio";
 import { hasModule } from "@/lib/business";
 import { formatDateBr, todayKey } from "@/lib/dates";
 import { fieldOfError } from "@/lib/field-error";
@@ -27,9 +27,9 @@ export const BlockedPeriodsSection = () => {
   const { ready, appointments, blockedPeriods, bookings, students, settings, addBlockedPeriod, removeBlockedPeriod } =
     useStudio();
   const business = useBusiness();
-  const [startDate, setStartDate] = useState("");
-  const [endDate, setEndDate] = useState("");
-  const [reason, setReason] = useState("");
+  const [startDate, setStartDate] = useKeptState("blocked", "startDate", "");
+  const [endDate, setEndDate] = useKeptState("blocked", "endDate", "");
+  const [reason, setReason] = useKeptState("blocked", "reason", "");
   const [error, setError] = useState<string | null>(null);
   /** Aviso do que acabou de acontecer, lido pelo leitor de tela. */
   const [notice, setNotice] = useState("");

@@ -1,8 +1,8 @@
-import { useId, useState, type RefObject } from "react";
+import { useId, type RefObject } from "react";
 import { Field } from "@/components/field";
 import { CARD, INPUT_CLASS } from "@/components/form-styles";
 import { Option } from "@/components/option";
-import { useBusiness } from "@/hooks/use-studio";
+import { useBusiness, useKeptState } from "@/hooks/use-studio";
 import { LIMITS } from "@/lib/limits";
 import { validateGuestName } from "@/lib/schedule";
 import type { Student } from "@/types/pilates";
@@ -10,9 +10,9 @@ import type { Student } from "@/types/pilates";
 /** Quem vem: alguém com ficha ativa ou um avulso, só pelo nome. */
 export const useWho = (students: Student[]) => {
   const active = students.filter((s) => s.active);
-  const [guest, setGuest] = useState(active.length === 0);
-  const [studentId, setStudentId] = useState(active[0]?.id ?? "");
-  const [guestName, setGuestName] = useState("");
+  const [guest, setGuest] = useKeptState("appointment", "guest", active.length === 0);
+  const [studentId, setStudentId] = useKeptState("appointment", "studentId", active[0]?.id ?? "");
+  const [guestName, setGuestName] = useKeptState("appointment", "guestName", "");
   return {
     active,
     guest,

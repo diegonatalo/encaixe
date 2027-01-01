@@ -55,6 +55,7 @@ describe("validatePlan", () => {
     expect(validatePlan({ ...draft, weeklyClasses: 1.5 }, plans)).toMatch(/frequência/);
     expect(validatePlan({ ...draft, amount: 0 }, plans)).toMatch(/valor/);
     expect(validatePlan({ ...draft, amount: Number.NaN }, plans)).toMatch(/valor/);
+    expect(validatePlan({ ...draft, amount: 33.333 }, plans)).toMatch(/até duas casas/);
   });
 
   it("recusa valor acima do teto; um já salvo assim só é cobrado quando muda", () => {

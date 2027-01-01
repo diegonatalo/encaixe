@@ -46,6 +46,17 @@ describe("PlansScreen", () => {
     ]);
   });
 
+  it("recusa fração de centavo no próprio campo", async () => {
+    const user = userEvent.setup();
+    renderStudio(<PlansScreen />);
+    await fillPlan(user, "2x por semana", "2", "33.333");
+    await user.click(screen.getByRole("button", { name: "Adicionar plano" }));
+    const amount = screen.getByLabelText("Mensalidade (R$)");
+    expect(amount).toHaveFocus();
+    expect(amount).toHaveAccessibleDescription(/até duas casas/);
+    expect(savedPlans()).toEqual([]);
+  });
+
   it("a confirmação de exclusão recebe o foco; Esc cancela e devolve o foco", async () => {
     seed("plans", [{ id: "p1", name: "1x", weeklyClasses: 1, amount: 150 }]);
     const user = userEvent.setup();

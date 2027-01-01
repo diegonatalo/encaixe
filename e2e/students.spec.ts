@@ -34,3 +34,16 @@ test("nascimento digitado pela metade avisa em vez de salvar sem data", async ({
   await expect(page.getByText("Informe uma data de nascimento válida.")).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Nome", exact: true })).toHaveValue("Ana Teste");
 });
+
+test("a ficha pela metade continua depois de passar por todas as outras abas", async ({ page }) => {
+  await page.goto("/app/alunos");
+  await page.getByRole("button", { name: "Novo aluno" }).click();
+  await page.getByRole("textbox", { name: "Nome", exact: true }).fill("Ana Teste");
+  const nav = page.getByRole("navigation", { name: "Principal" });
+  for (const [tab, heading] of [["Planos", "Planos"], ["Horários", "Horários"], ["Conta", "Conta"], ["Agenda", "Agenda"]]) {
+    await nav.getByRole("link", { name: tab }).click();
+    await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible();
+  }
+  await nav.getByRole("link", { name: "Alunos" }).click();
+  await expect(page.getByRole("textbox", { name: "Nome", exact: true })).toHaveValue("Ana Teste");
+});

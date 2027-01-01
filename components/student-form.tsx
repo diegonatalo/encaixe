@@ -15,6 +15,7 @@ import {
   LINK_BUTTON,
 } from "@/components/form-styles";
 import { businessOf, hasModule, recordFieldsOf } from "@/lib/business";
+import { useKeptState } from "@/hooks/use-studio";
 import { fieldOfError } from "@/lib/field-error";
 import { todayKey } from "@/lib/dates";
 import { newId } from "@/lib/ids";
@@ -119,11 +120,11 @@ export const StudentForm = ({
   exportRecord,
 }: Props) => {
   const id = useId();
-  const [draft, setDraft] = useState<Student>(initial);
+  const [draft, setDraft] = useKeptState<Student>("record", `draft/${initial.id}`, initial);
   const [error, setError] = useState<string | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [confirmingLeave, setConfirmingLeave] = useState(false);
-  const [noteText, setNoteText] = useState("");
+  const [noteText, setNoteText] = useKeptState("record", `note/${initial.id}`, "");
   /** Há algo digitado que "Voltar" (ou recarregar a página) perderia. */
   const dirty = noteText.trim() !== "" || JSON.stringify(draft) !== JSON.stringify(initial);
   useEffect(() => onDraft?.(dirty), [onDraft, dirty]);

@@ -312,3 +312,46 @@ describe("trocar a senha", () => {
     expect((await post("sign-in/email", { email: users()[0].email, password: PASSWORD })).status).toBe(200);
   });
 });
+
+describe("o cookie da sessão numa Server Action", () => {
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  const sessions = () => store.session as { expiresAt: Date }[];
+  /** O que o `nextCookies` gravaria depois de `auth.api.getSession`, como em lib/session.ts. */
+  const ask = async (cookie: string) => {
+    const { headers, response } = await auth.api.getSession({ headers: new Headers({ cookie }), returnHeaders: true });
+    return { user: response?.user.email ?? null, cookies: headers?.getSetCookie() ?? [] };
+  };
+
+  it("sessão vencida: responde sem ninguém e não mexe no cookie", async () => {
+    const { cookie } = await signUp();
+    sessions()[0].expiresAt = new Date(Date.now() - 1000);
+    expect(await ask(cookie)).toEqual({ user: null, cookies: [] });
+  });
+
+  it("sessão encerrada em outro aparelho: idem", async () => {
+    const { cookie } = await signUp();
+    store.session = [];
+    expect(await ask(cookie)).toEqual({ user: null, cookies: [] });
+  });
+
+  it("sessão válida: a renovação diária continua gravando o cookie", async () => {
+    const { cookie } = await signUp();
+    expect((await ask(cookie)).cookies).toEqual([]);
+    sessions()[0].expiresAt = new Date(Date.now() + 20 * DAY_MS);
+    const { user, cookies } = await ask(cookie);
+    expect(user).toBe(users()[0].email);
+    expect(cookies.join()).toMatch(/session_token=[^;]+;.*Max-Age=2592000/);
+    expect(sessions()[0].expiresAt.getTime()).toBeGreaterThan(Date.now() + 29 * DAY_MS);
+  });
+
+  it("pela rota HTTP, o cookie que não vale mais continua saindo", async () => {
+    const { cookie } = await signUp();
+    store.session = [];
+    const response = await auth.handler(new Request(`${ORIGIN}/api/auth/get-session`, { headers: { cookie } }));
+    expect(response.headers.getSetCookie().join()).toMatch(/session_token=;.*Max-Age=0/);
+  });
+
+  it("vem logo antes do nextCookies, o último", () => {
+    expect(auth.options.plugins.map((plugin) => plugin.id).slice(-2)).toEqual(["keep-session-cookie", "next-cookies"]);
+  });
+});

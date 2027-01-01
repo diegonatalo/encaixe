@@ -21,7 +21,8 @@ type Props = {
  * quem só quer confirmar aperta Enter ou toca mais uma vez.
  */
 export const MonthPayment = ({ name, month, amount: fee, today, onPay, onCancel }: Props) => {
-  const [amount, setAmount] = useState(String(fee));
+  // um valor combinado antigo pode ter fração de centavo, que o recebimento não aceita
+  const [amount, setAmount] = useState(String(Number(fee.toFixed(2))));
   const [paidAt, setPaidAt] = useState<string>(today);
   const [error, setError] = useState<string | null>(null);
   const amountRef = useRef<HTMLInputElement>(null);

@@ -1,5 +1,5 @@
 import { isValidDateKey } from "@/lib/dates";
-import { LIMITS } from "@/lib/limits";
+import { hasCents, LIMITS } from "@/lib/limits";
 import { activePeriods } from "@/lib/pauses";
 import { feeAmount } from "@/lib/plans";
 import type {
@@ -67,14 +67,14 @@ export const dueDateOf = (month: MonthKey, dueDay: number): DateKey => {
  * O vencimento da mensalidade daquele mês, ou `null` se ele não é cobrado. Cobra-se quem tem
  * mensalidade e estava ativo no dia do vencimento: a dívida de antes da saída continua, e os
  * meses parados ficam de fora. Quem começa ou volta depois do dia de vencer paga até o fim
- * daquele mês.
+ * daquele mês: esse é o vencimento dele, e quem sai antes também não deve aquele mês.
  */
 export const billingDueDate = (student: Student, month: MonthKey): DateKey | null => {
   if (!student.monthlyFee) return null;
   const due = dueDateOf(month, student.monthlyFee.dueDay);
   for (const { start, end } of activePeriods(student)) {
-    if (monthOf(start) === month && start > due) return dueDateOf(month, 31);
-    if (start <= due && (end === null || due <= end)) return due;
+    const ownDue = monthOf(start) === month && start > due ? dueDateOf(month, 31) : due;
+    if (start <= ownDue && (end === null || ownDue <= end)) return ownDue;
   }
   return null;
 };
@@ -142,6 +142,7 @@ export type Receipt = { amount: number; paidAt: DateKey };
 export const validateReceipt = ({ amount, paidAt }: Receipt): string | null => {
   if (!Number.isFinite(amount) || amount < 0) return "Informe o valor recebido, ou 0 se foi cortesia.";
   if (amount > LIMITS.amount) return `O valor recebido passou de R$ ${LIMITS.amount.toLocaleString("pt-BR")}.`;
+  if (!hasCents(amount)) return "Informe o valor recebido com até duas casas.";
   return isValidDateKey(paidAt) ? null : "Informe a data do recebimento.";
 };
 

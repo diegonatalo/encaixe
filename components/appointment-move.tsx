@@ -5,7 +5,7 @@ import { flushSync } from "react-dom";
 import { Field } from "@/components/field";
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, INPUT_CLASS } from "@/components/form-styles";
 import { PlacePicker, usePlace } from "@/components/place-picker";
-import { useStudio } from "@/hooks/use-studio";
+import { useKeptState, useStudio } from "@/hooks/use-studio";
 import { appointmentsOn, blockOn, formatRange, rangeOf } from "@/lib/appointments";
 import { formatDateBr, isValidDateKey, weekdayOf } from "@/lib/dates";
 import { fieldOfError } from "@/lib/field-error";
@@ -31,7 +31,7 @@ const ERROR_FIELDS = {
 /** Muda o dia, a hora ou o profissional de um atendimento já marcado. */
 export const AppointmentMove = ({ appointment, name, weekly, today, minutesNow, onMoved, onCancel }: Props) => {
   const studio = useStudio();
-  const [date, setDate] = useState(appointment.date);
+  const [date, setDate] = useKeptState("appointment", "date", appointment.date);
   const [error, setError] = useState<string | null>(null);
   const errorField = fieldOfError(error, ERROR_FIELDS);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -48,6 +48,8 @@ export const AppointmentMove = ({ appointment, name, weekly, today, minutesNow, 
     from: { professionalId: appointment.professionalId, start: timeToMinutes(appointment.start) },
   });
 
+  const professional = studio.professionals.find((p) => p.id === place.professionalId);
+
   useEffect(() => {
     headingRef.current?.focus();
   }, []);
@@ -58,7 +60,8 @@ export const AppointmentMove = ({ appointment, name, weekly, today, minutesNow, 
       ? "Escolha o dia do atendimento."
       : blockOn(date, studio.blockedPeriods)
         ? "Este dia está bloqueado."
-        : studio.moveAppointment(appointment, { date, start: place.start, professionalId: place.professionalId });
+        : (place.problem ??
+          studio.moveAppointment(appointment, { date, start: place.start, professionalId: place.professionalId }));
     if (!problem) return onMoved(date);
     flushSync(() => setError(problem));
     const field = fieldOfError(problem, ERROR_FIELDS);
@@ -102,7 +105,9 @@ export const AppointmentMove = ({ appointment, name, weekly, today, minutesNow, 
         {error && !errorField ? error : ""}
       </p>
       <button type="submit" className={`${BUTTON_PRIMARY} min-h-12`}>
-        {valid && place.start ? `Mudar para ${formatDateBr(date).slice(0, 5)} às ${place.start}` : "Mudar horário"}
+        {valid && place.start
+          ? `Mudar para ${formatDateBr(date).slice(0, 5)} às ${place.start}${professional ? ` com ${professional.name}` : ""}`
+          : "Mudar horário"}
       </button>
     </form>
   );

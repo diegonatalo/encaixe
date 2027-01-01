@@ -1,8 +1,8 @@
 import { DEFAULT_SETTINGS } from "@/lib/constants";
 import { isValidDateKey, todayKey } from "@/lib/dates";
-import { LIMITS } from "@/lib/limits";
+import { hasCents, LIMITS } from "@/lib/limits";
 import { exitOf, latestExit } from "@/lib/pauses";
-import { AMOUNT_TOO_HIGH, findPlan } from "@/lib/plans";
+import { AMOUNT_DECIMALS, AMOUNT_TOO_HIGH, findPlan } from "@/lib/plans";
 import type { DateKey, Plan, Student } from "@/types/pilates";
 
 export const createEmptyStudent = (id: string, today: DateKey): Student => ({
@@ -122,6 +122,7 @@ export const validateStudentFields = (student: Student, saved?: Student): string
     )
       return "Informe um valor de mensalidade válido.";
     if (fee.customAmount !== null && fee.customAmount > LIMITS.amount) return AMOUNT_TOO_HIGH;
+    if (fee.customAmount !== null && !hasCents(fee.customAmount)) return AMOUNT_DECIMALS;
     if (!Number.isInteger(fee.dueDay) || fee.dueDay < 1 || fee.dueDay > 31)
       return "O dia de vencimento deve estar entre 1 e 31.";
   }

@@ -11,6 +11,7 @@ import { db } from "@/lib/db";
 import * as schema from "@/lib/db/schema";
 import { ACCOUNT_HEADER, NAME_MAX, PASSWORD_MAX, PASSWORD_MIN } from "@/lib/auth-form";
 import { guardAccountRoutes, limitUser } from "@/lib/auth-guard";
+import { keepSessionCookie } from "@/lib/keep-session-cookie";
 import { saveLimitKey } from "@/lib/limits";
 import { SITE_NAME, SITE_URL } from "@/lib/site";
 
@@ -113,6 +114,9 @@ export const auth = betterAuth({
     // e os pedidos que mandam e-mail têm limite próprio (lib/account-emails.ts)
     customRules: { "/delete-user": { window: 60, max: 5 }, ...ACCOUNT_EMAIL_RATE_LIMITS },
   },
-  // precisa ser o último: grava o cookie quando o login roda numa Server Action
-  plugins: [nextCookies()],
+  plugins: [
+    keepSessionCookie(),
+    // precisa ser o último: grava o cookie quando o login roda numa Server Action
+    nextCookies(),
+  ],
 });

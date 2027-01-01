@@ -1,6 +1,7 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { renderStudio } from "@/components/studio-test-utils";
 import { DEFAULT_SETTINGS } from "@/lib/constants";
 import { todayKey } from "@/lib/dates";
 import { LIMITS } from "@/lib/limits";
@@ -26,7 +27,7 @@ const setup = (overrides: Partial<Student> = {}, props: { isNew?: boolean; plans
     exportRecord: vi.fn((student: Student) => ({ name: "ficha.txt", content: student.name, type: "text/plain" })),
   };
   const initial = { ...createEmptyStudent("a1", "2026-03-01"), ...overrides };
-  render(
+  renderStudio(
     <StudentForm
       initial={initial}
       isNew={props.isNew ?? true}
@@ -365,7 +366,7 @@ describe("StudentForm: dados de outro ramo", () => {
 
 describe("StudentForm: cada ramo com a sua ficha", () => {
   const renderFor = (businessType: "psychology" | "barber" | "tutor") =>
-    render(
+    renderStudio(
       <StudentForm
         initial={createEmptyStudent("a1", "2026-03-01")}
         isNew

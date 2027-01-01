@@ -1,4 +1,4 @@
-import { LIMITS } from "@/lib/limits";
+import { hasCents, LIMITS } from "@/lib/limits";
 import type { MonthlyFee, Plan, Student } from "@/types/pilates";
 
 export type PlanDraft = Pick<Plan, "name" | "weeklyClasses" | "amount" | "club">;
@@ -8,6 +8,9 @@ export const CLUB_VISITS = { min: 1, max: 31 } as const;
 
 /** Erro de um valor acima do teto, no plano e no valor combinado da ficha. */
 export const AMOUNT_TOO_HIGH = `O valor da mensalidade passou de R$ ${LIMITS.amount.toLocaleString("pt-BR")}.`;
+
+/** Erro de um valor com fração de centavo, no plano e no valor combinado da ficha. */
+export const AMOUNT_DECIMALS = "Informe um valor de mensalidade com até duas casas.";
 
 /**
  * Confere os campos do plano, sem comparar com os outros planos. Um valor que
@@ -26,6 +29,7 @@ export const validatePlanFields = (draft: PlanDraft, saved?: PlanDraft): string 
   if (!kept("amount") && (!Number.isFinite(draft.amount) || draft.amount <= 0))
     return "Informe um valor de mensalidade maior que zero.";
   if (!kept("amount") && draft.amount > LIMITS.amount) return AMOUNT_TOO_HIGH;
+  if (!kept("amount") && !hasCents(draft.amount)) return AMOUNT_DECIMALS;
   if (draft.club) {
     const { serviceId, visits } = draft.club;
     if (!serviceId) return "Escolha o serviço do clube.";

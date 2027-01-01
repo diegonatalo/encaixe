@@ -1,3 +1,5 @@
+import { isValidDateKey } from "@/lib/dates";
+import { exitOf } from "@/lib/pauses";
 import { addMonths, billingDueDate, formatCurrency, formatMonth, monthOf } from "@/lib/payments";
 import { feeAmount, studentsOnPlan } from "@/lib/plans";
 import { listText } from "@/lib/text";
@@ -51,12 +53,20 @@ export const formatMonths = (months: MonthKey[]): string => {
 };
 
 const isComplete = ({ monthlyFee: fee, startedAt }: Student, plans: Plan[]) =>
-  startedAt !== "" &&
+  // o ano sendo digitado passa por 0002, 0020 e 0202
+  isValidDateKey(startedAt) &&
   (fee === null ||
     (Number.isFinite(feeAmount(fee, plans) ?? Number.NaN) &&
       Number.isInteger(fee.dueDay) &&
       fee.dueDay >= 1 &&
       fee.dueDay <= 31));
+
+/** A saída ainda sem data, ou com o ano pela metade: salvar assim é recusado. */
+const isLeaving = (saved: Student, draft: Student) => {
+  const exit = exitOf(draft);
+  if (draft.active || (!saved.active && exit === exitOf(saved))) return false;
+  return exit === null || !isValidDateKey(exit);
+};
 
 /**
  * O que muda nos meses em aberto se a ficha `saved` virar `draft`, ou `null` se nada muda (ou
@@ -69,7 +79,7 @@ export const recordChangeText = (
   payments: MonthlyPayment[],
   today: DateKey,
 ): string | null => {
-  if (!isComplete(draft, plans)) return null;
+  if (!isComplete(draft, plans) || isLeaving(saved, draft)) return null;
   const paid = paidKeys(payments);
   const before = openMonths(saved, plans, paid, today);
   const after = openMonths(draft, plans, paid, today);
@@ -91,6 +101,17 @@ export const recordChangeText = (
     ...say(started, "passa", "passam", "a ser cobrado".concat(started.length === 1 ? "" : "s")),
   ];
   return parts.length > 0 ? `Ao salvar, a mudança altera meses ainda não pagos: ${parts.join("; ")}.` : null;
+};
+
+/**
+ * Os meses que uma ficha nova já nasce devendo, quando a data de início é de um mês que já
+ * passou, ou `null`. Só o mês atual não avisa: é o que se espera de quem começa agora.
+ */
+export const newRecordText = (draft: Student, plans: Plan[], today: DateKey): string | null => {
+  if (!isComplete(draft, plans)) return null;
+  const months = openMonths(draft, plans, new Set(), today).map((o) => o.month);
+  if (!months.length || months[0] >= monthOf(today)) return null;
+  return `Ao salvar, ${formatMonths(months)} ${months.length === 1 ? "passa a ser cobrado" : "passam a ser cobrados"}, pela data de início. Depois de salvar, marque como pagos os que você já recebeu.`;
 };
 
 /** De quem são os meses em aberto que o valor novo do plano altera, ou `null` se nenhum. */

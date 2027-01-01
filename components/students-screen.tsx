@@ -15,7 +15,7 @@ import { StudentRow } from "@/components/student-row";
 import { formatStanding, upcomingTextOf } from "@/lib/appointments";
 import { countOf, hasModule } from "@/lib/business";
 import { cn } from "@/lib/cn";
-import { useHoldReload, useMarkDraft, useStudio } from "@/hooks/use-studio";
+import { useHoldReload, useKeptState, useMarkDraft, useStudio } from "@/hooks/use-studio";
 import { useStudioToday } from "@/hooks/use-studio-today";
 import { creditBalance } from "@/lib/credits";
 import { todayKey } from "@/lib/dates";
@@ -24,7 +24,7 @@ import { exportFileName, studentRecordText } from "@/lib/export";
 import { newId } from "@/lib/ids";
 import { ACCOUNT_LIMITS, accountLimitText } from "@/lib/limits";
 import { findPayment, isBilledIn, monthOf, paymentStatus, summarizeMonth } from "@/lib/payments";
-import { recordChangeText } from "@/lib/open-months";
+import { newRecordText, recordChangeText } from "@/lib/open-months";
 import { SITE_NAME } from "@/lib/site";
 import { inactiveStudents } from "@/lib/retention";
 import { dueReturns, dueReturnText } from "@/lib/returns";
@@ -60,8 +60,8 @@ export const StudentsScreen = () => {
           .map((s) => ({ id: s.id, text: formatStanding(s, professionals, services) }))
       : undefined;
   const today = useStudioToday(settings.timeZone);
-  const [creating, setCreating] = useState<Student | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [creating, setCreating] = useKeptState<Student | null>("record", "creating", null);
+  const [selectedId, setSelectedId] = useKeptState<string | null>("record", "selectedId", null);
   const [query, setQuery] = useState("");
   const [pickedMonth, setPickedMonth] = useState<string | null>(null);
   const [onlyUnpaid, setOnlyUnpaid] = useState(false);
@@ -166,7 +166,11 @@ export const StudentsScreen = () => {
           }}
           marked={today ? upcomingTextOf(current.id, { bookings, appointments }, today) : []}
           changeText={(draft) =>
-            today && !creating ? recordChangeText(current, draft, plans, payments, today) : null
+            !today
+              ? null
+              : creating
+                ? newRecordText(draft, plans, today)
+                : recordChangeText(current, draft, plans, payments, today)
           }
           deletionText={deletionText(current.id, { payments, bookings, appointments }, business)}
           onDraft={markDraft}

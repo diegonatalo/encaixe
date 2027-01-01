@@ -22,6 +22,9 @@ export const LIMITS = {
   amount: 1_000_000,
 } as const;
 
+/** At most two decimal places, as the database keeps money: a third one would come back different. */
+export const hasCents = (value: number): boolean => Number(value.toFixed(2)) === value;
+
 /**
  * What earlier versions accepted. Rows saved back then may be this large: they
  * still load and save, as long as the oversized field does not grow (see

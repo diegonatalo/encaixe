@@ -6,7 +6,7 @@ import { Field } from "@/components/field";
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, INPUT_CLASS } from "@/components/form-styles";
 import { ServicePicker } from "@/components/service-picker";
 import { useWho, WhoPicker } from "@/components/who-picker";
-import type { QueueDraft } from "@/hooks/use-studio";
+import { useKeptState, type QueueDraft } from "@/hooks/use-studio";
 import { cn } from "@/lib/cn";
 import type { Professional, Service, Student } from "@/types/pilates";
 
@@ -24,8 +24,8 @@ type Props = {
 /** Põe na fila quem chegou sem hora, já dizendo quanto vai esperar. */
 export const QueueForm = ({ professionals, services, students, waitFor, onSave, onCancel }: Props) => {
   const who = useWho(students);
-  const [picked, setPicked] = useState(services[0].id);
-  const [professionalId, setProfessionalId] = useState("");
+  const [picked, setPicked] = useKeptState("appointment", "serviceId", services[0].id);
+  const [professionalId, setProfessionalId] = useKeptState("appointment", "professionalId", "");
   const [error, setError] = useState<string | null>(null);
   /** O erro é do nome do avulso, e aparece junto dele. */
   const [onName, setOnName] = useState(false);

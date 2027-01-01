@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useSyncExternalStore } from "react";
+import { createContext, useCallback, useContext, useEffect, useState, useSyncExternalStore } from "react";
 import {
   appointmentsOn,
   clashOfAppointment,
@@ -90,8 +90,8 @@ export const useSyncStatus = () => {
 /**
  * Enquanto o formulário `name` estiver aberto com um rascunho, os dados embaixo dele
  * não mudam sozinhos (`store.reload`): salvar depois passaria por cima do que o outro
- * aparelho gravou. Sem limpeza no efeito de propósito: a tela escondida pelo Next roda
- * a limpeza, mas o rascunho continua lá.
+ * aparelho gravou. Sem limpeza no efeito de propósito: a tela escondida ou descartada pelo
+ * Next roda a limpeza, mas o rascunho continua lá (ver `useKeptState`).
  */
 export const useHoldReload = (name: string, open: boolean) => {
   const store = useStudioStore();
@@ -105,6 +105,32 @@ export const useHoldReload = (name: string, open: boolean) => {
 export const useMarkDraft = (name: string) => {
   const store = useStudioStore();
   return useCallback((dirty: boolean) => store.markDraft(name, dirty), [store, name]);
+};
+
+/**
+ * `useState` para o que se preenche no formulário `name`: o valor também fica no store, que mora
+ * acima das rotas, e volta com a tela quando ela é montada de novo. O Next descarta as telas
+ * visitadas há mais tempo, e o app tem mais abas do que ele guarda. Só na memória da aba: nada
+ * vai para o armazenamento do navegador. Fechar o formulário (`useHoldReload`) esquece tudo.
+ */
+export const useKeptState = <T,>(name: string, field: string, initial: T | (() => T)) => {
+  const store = useStudioStore();
+  const [value, setValue] = useState<T>(() =>
+    store.isKept(name, field)
+      ? (store.getKept(name, field) as T)
+      : initial instanceof Function
+        ? initial()
+        : initial,
+  );
+  // em todo render de propósito: reabrir o formulário com os mesmos valores também guarda
+  useEffect(() => store.keep(name, field, value));
+  return [value, setValue] as const;
+};
+
+/** Esquece o que foi digitado no formulário `name`, quando outro toma o lugar dele. */
+export const useForget = (name: string) => {
+  const store = useStudioStore();
+  return useCallback(() => store.forget(name), [store, name]);
 };
 
 /** Vocabulário e ficha do ramo da conta, para componentes que só exibem dados. */

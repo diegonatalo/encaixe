@@ -7,7 +7,7 @@ import { BUTTON_PRIMARY, BUTTON_SECONDARY, CARD } from "@/components/form-styles
 import { PlacePicker, usePlace } from "@/components/place-picker";
 import { ServicePicker } from "@/components/service-picker";
 import { useWho, WhoPicker } from "@/components/who-picker";
-import type { AppointmentDraft } from "@/hooks/use-studio";
+import { useKeptState, type AppointmentDraft } from "@/hooks/use-studio";
 import { openingsFor, weeklyLabel } from "@/lib/appointments";
 import { cn } from "@/lib/cn";
 import { formatDateBr, weekdayOf } from "@/lib/dates";
@@ -54,7 +54,7 @@ export const AppointmentForm = ({
 }: Props) => {
   const who = useWho(students);
   // veio de um espaço livre: começa por um serviço que cabe nele
-  const [serviceId, setServiceId] = useState(() => {
+  const [serviceId, setServiceId] = useKeptState("appointment", "serviceId", () => {
     if (queued) return queued.entry.serviceId;
     if (!from) return services[0].id;
     const fits = (s: Service) =>
@@ -63,7 +63,7 @@ export const AppointmentForm = ({
       );
     return (services.find(fits) ?? services[0]).id;
   });
-  const [weekly, setWeekly] = useState(false);
+  const [weekly, setWeekly] = useKeptState("appointment", "weekly", false);
   const [error, setError] = useState<string | null>(null);
   const errorField = fieldOfError(error, ERROR_FIELDS);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -90,6 +90,7 @@ export const AppointmentForm = ({
     event.preventDefault();
     const problem =
       (queued ? null : who.problem) ??
+      place.problem ??
       onSave({
         date,
         start,
@@ -103,6 +104,7 @@ export const AppointmentForm = ({
 
   const end = isValidTime(start) ? minutesToTime(timeToMinutes(start) + service.minutes) : null;
   const professional = professionals.find((p) => p.id === professionalId);
+  const withWhom = professional ? ` com ${professional.name}` : "";
 
   return (
     <form onSubmit={handleSubmit} className="mx-auto flex w-full max-w-2xl flex-col gap-5" noValidate>
@@ -157,9 +159,9 @@ export const AppointmentForm = ({
       </p>
       <button type="submit" className={cn(BUTTON_PRIMARY, "min-h-12")}>
         {end && queued
-          ? `Encaixar às ${start}${professional ? ` com ${professional.name}` : ""}`
+          ? `Encaixar às ${start}${withWhom}`
           : end
-            ? `Marcar das ${start} às ${end}`
+            ? `Marcar das ${start} às ${end}${withWhom}`
             : queued
               ? "Encaixar"
               : "Marcar atendimento"}
