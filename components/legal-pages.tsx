@@ -352,7 +352,7 @@ export const TermsPage = () => (
           content: (
             <p>
               O {SITE_NAME} é oferecido &quot;como está&quot;, sem garantia de que vai funcionar sempre ou sem
-              erros. Ela pode mudar ou sair do ar.
+              erros. Ele pode mudar ou sair do ar.
             </p>
           ),
         },
