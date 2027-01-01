@@ -122,6 +122,18 @@ describe("saída e volta", () => {
     expect(paymentStatus(late, "2026-12", [], "2026-12-06")).toBe("overdue");
   });
 
+  it("quem começa depois do vencimento e sai antes do prazo dele não deve aquele mês", () => {
+    const stay = (to: string, dueDay: number) =>
+      student("a", { startedAt: "2026-02-10", active: false, pauses: [{ from: to, to: null }], monthlyFee: fee(200, dueDay) });
+    // a mesma passagem dá o mesmo resultado com qualquer dia de vencimento
+    expect([5, 20].map((day) => isBilledIn(stay("2026-02-15", day), "2026-02"))).toEqual([false, false]);
+    // no último dia ainda estava ativo
+    expect(isBilledIn(stay("2026-02-28", 5), "2026-02")).toBe(true);
+    // saiu, voltou no mesmo mês e ficou: deve
+    const back = student("a", { startedAt: "2026-02-10", pauses: [{ from: "2026-02-15", to: "2026-02-20" }] });
+    expect(isBilledIn(back, "2026-02")).toBe(true);
+  });
+
   it("várias saídas contam cada uma", () => {
     const s = student("a", {
       active: false,

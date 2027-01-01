@@ -67,14 +67,14 @@ export const dueDateOf = (month: MonthKey, dueDay: number): DateKey => {
  * O vencimento da mensalidade daquele mês, ou `null` se ele não é cobrado. Cobra-se quem tem
  * mensalidade e estava ativo no dia do vencimento: a dívida de antes da saída continua, e os
  * meses parados ficam de fora. Quem começa ou volta depois do dia de vencer paga até o fim
- * daquele mês.
+ * daquele mês: esse é o vencimento dele, e quem sai antes também não deve aquele mês.
  */
 export const billingDueDate = (student: Student, month: MonthKey): DateKey | null => {
   if (!student.monthlyFee) return null;
   const due = dueDateOf(month, student.monthlyFee.dueDay);
   for (const { start, end } of activePeriods(student)) {
-    if (monthOf(start) === month && start > due) return dueDateOf(month, 31);
-    if (start <= due && (end === null || due <= end)) return due;
+    const ownDue = monthOf(start) === month && start > due ? dueDateOf(month, 31) : due;
+    if (start <= ownDue && (end === null || ownDue <= end)) return ownDue;
   }
   return null;
 };
